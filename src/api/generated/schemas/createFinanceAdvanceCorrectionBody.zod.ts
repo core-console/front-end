@@ -22,6 +22,12 @@ export const CreateFinanceAdvanceCorrectionBody = zod.strictObject({
       ),
     currency: zod.enum(["CNY", "JPY", "USD"]),
   }),
+  debtorAttribution: zod
+    .strictObject({
+      correctedParticipantId: zod.uuid(),
+      originalParticipantId: zod.uuid(),
+    })
+    .optional(),
   fundingAccountId: zod.uuid(),
   note: zod.union([zod.string(), zod.null()]).optional(),
   ownerShare: zod.strictObject({

@@ -6,6 +6,7 @@ import type {
 } from "@/api/generated/schemas";
 import { advanceObligations } from "./advance-source";
 import { CorrectionCreditReturns } from "./correction-credit-returns";
+import { CorrectionParticipantPositions } from "./correction-participant-positions";
 import { formatFinanceMoney as money } from "./finance-money";
 export function CorrectionConsequences({
   plan,
@@ -24,15 +25,26 @@ export function CorrectionConsequences({
     const p = participants.find((p) => p.id === id);
     return p ? `${p.name} (${p.status}) · ${id}` : id;
   };
-  const returnedOrigins = plan.returnedCreditOrigins ?? [];
-  const returnedIds = new Set(
-    returnedOrigins.map((item) => item.origin.settlementId),
+  const affectedOrigins = [
+    ...(plan.returnedCreditOrigins ?? []),
+    ...(plan.appliedCreditOrigins ?? []),
+  ];
+  const affectedOriginIds = new Set(
+    affectedOrigins.map((item) => item.origin.settlementId),
   );
   const otherApplications = plan.creditApplications?.filter(
-    (item) => !returnedIds.has(item.origin.settlementId),
+    (item) => !affectedOriginIds.has(item.origin.settlementId),
   );
   return (
     <div className="flex min-w-0 flex-col gap-3 [overflow-wrap:anywhere]">
+      {plan.debtorAttribution && (
+        <dl>
+          <dt>Originally recorded debtor</dt>
+          <dd>{person(plan.debtorAttribution.originalParticipantId)}</dd>
+          <dt>Corrected debtor</dt>
+          <dd>{person(plan.debtorAttribution.correctedParticipantId)}</dd>
+        </dl>
+      )}
       <p>
         {plan.fundingChanged
           ? "Funding changed: recorded amount or funding Account is corrected."
@@ -141,6 +153,12 @@ export function CorrectionConsequences({
                 {release.transactionDate} · confirmed {release.confirmedAt} ·
                 order {release.confirmationOrder}
               </p>
+              {release.payerParticipantId && (
+                <p>
+                  Actual payer and receipt owner{" "}
+                  {person(release.payerParticipantId)}
+                </p>
+              )}
               <p>
                 Obligation {release.obligationId} · Allocation{" "}
                 {release.position} · Cash applied {money(release.cashBefore)} →{" "}
@@ -165,13 +183,21 @@ export function CorrectionConsequences({
           ))}
         </section>
       ) : null}
-      {returnedOrigins.map((item) => (
+      {affectedOrigins.map((item) => (
         <section
           key={item.origin.settlementId}
-          aria-label="Credit origin with actual returns"
+          aria-label={
+            item.returns.length
+              ? "Credit origin with actual returns"
+              : "Credit origin with applications"
+          }
           className="flex flex-col gap-3 rounded-md border p-3"
         >
-          <h4 className="font-semibold">Credit origin with actual returns</h4>
+          <h4 className="font-semibold">
+            {item.returns.length
+              ? "Credit origin with actual returns"
+              : "Credit origin with applications"}
+          </h4>
           <p>
             <Link
               className="underline underline-offset-4"
@@ -188,12 +214,14 @@ export function CorrectionConsequences({
             {money(item.retainedAfter)} · Available Credit{" "}
             {money(item.origin.available)} → {money(item.availableAfter)}
           </p>
-          <CorrectionCreditReturns
-            returns={item.returns}
-            ledgerId={plan.after.ledgerId}
-            participantId={item.origin.participantId}
-            accountLabel={account}
-          />
+          {item.returns.length > 0 && (
+            <CorrectionCreditReturns
+              returns={item.returns}
+              ledgerId={plan.after.ledgerId}
+              participantId={item.origin.participantId}
+              accountLabel={account}
+            />
+          )}
           {item.applications.length > 0 && (
             <div>
               <h5 className="font-semibold">Applications from this receipt</h5>
@@ -277,26 +305,10 @@ export function CorrectionConsequences({
         </section>
       ) : null}
       {plan.participantPositions?.length ? (
-        <section
-          aria-label="Gross Participant positions"
-          className="flex flex-col gap-2 rounded-md border p-3"
-        >
-          <h4 className="font-semibold">Gross Participant positions</h4>
-          {plan.participantPositions.map((position) => (
-            <div key={position.participantId}>
-              <p>{person(position.participantId)}</p>
-              <p>
-                Outstanding receivables{" "}
-                {money(position.outstandingReceivablesBefore)} →{" "}
-                {money(position.outstandingReceivablesAfter)}
-              </p>
-              <p>
-                Available Credit {money(position.availableCreditBefore)} →{" "}
-                {money(position.availableCreditAfter)}
-              </p>
-            </div>
-          ))}
-        </section>
+        <CorrectionParticipantPositions
+          positions={plan.participantPositions}
+          person={person}
+        />
       ) : null}
       <section
         aria-label="Affected Account balances"

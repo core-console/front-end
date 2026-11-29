@@ -198,7 +198,8 @@ function validCashPlan(p: SettlementCorrectionPreview, ledgerId: string) {
       if (
         !affectedIds.has(o.id) ||
         o.ledgerId !== ledgerId ||
-        o.participantId !== p.participantId ||
+        (o.participantId !== p.participantId &&
+          o.participantId !== p.originalScopeParticipantId) ||
         ![
           o.principal,
           o.cashPaid,
@@ -285,6 +286,40 @@ function validCashPlan(p: SettlementCorrectionPreview, ledgerId: string) {
 }
 function validPlan(p: SettlementCorrectionPreview, ledgerId: string) {
   if (!validCreditCorrection(p, ledgerId)) return false;
+  if (p.correctedParticipantId) {
+    const positions = p.participantPositions ?? [];
+    const selected = new Set(p.selectedObligationIds);
+    return (
+      p.participantId !== p.correctedParticipantId &&
+      !p.creditCorrection?.returns?.length &&
+      p.before.amount.currency === p.after.amount.currency &&
+      equal(p.before.amount.amount, p.after.amount.amount) &&
+      equal(p.before.acceptedSurplus.amount, p.after.acceptedSurplus.amount) &&
+      p.before.categoryId === p.after.categoryId &&
+      positions.length === 2 &&
+      positions.some((row) => row.participantId === p.participantId) &&
+      positions.some((row) => row.participantId === p.correctedParticipantId) &&
+      p.before.allocations.length === p.after.allocations.length &&
+      p.after.allocations.every((row, index) => {
+        const original = p.before.allocations[index]!;
+        return (
+          row.position === original.position &&
+          row.obligationId === original.obligationId &&
+          (!selected.size || selected.has(row.obligationId)) &&
+          equal(row.cashPaid.amount, "0") &&
+          (!row.forgiven || equal(row.forgiven.amount, "0"))
+        );
+      }) &&
+      [...p.obligationsBefore, ...p.obligationsAfter].every(
+        (o) => o.ledgerId === ledgerId,
+      ) &&
+      equal(
+        p.after.amount.amount,
+        sum([p.after.retainedCredit.amount, p.after.acceptedSurplus.amount]),
+      )
+    );
+  }
+  if (p.participantPositions?.length) return false;
   if (!p.before.forgivenessAmount) return validCashPlan(p, ledgerId);
   const selected = new Set(p.selectedObligationIds);
   const downstream = new Set(
@@ -300,7 +335,8 @@ function validPlan(p: SettlementCorrectionPreview, ledgerId: string) {
       (o) =>
         (selected.has(o.id) || downstream.has(o.id)) &&
         o.ledgerId === ledgerId &&
-        o.participantId === p.participantId,
+        (o.participantId === p.participantId ||
+          o.participantId === p.originalScopeParticipantId),
     )
   );
 }
@@ -316,6 +352,8 @@ export function parseSettlementCorrectionPreview(
       p.settlementId === source.id &&
       p.settlementId === draft.settlementId &&
       p.participantId === source.participantId &&
+      (p.correctedParticipantId ?? undefined) ===
+        draft.correctedParticipantId &&
       p.receivingAccountId ===
         ("receivingAccountId" in source ? source.receivingAccountId : null) &&
       p.transactionDate === source.transactionDate &&
@@ -324,17 +362,21 @@ export function parseSettlementCorrectionPreview(
       p.before.amount.currency === source.amount.currency &&
       p.after.amount.currency === draft.amount.currency &&
       equal(p.after.amount.amount, draft.amount.amount) &&
-      (draft.forgivenessAmount
-        ? p.after.forgivenessAmount?.currency ===
-            draft.forgivenessAmount.currency &&
-          equal(
-            p.after.forgivenessAmount.amount,
-            draft.forgivenessAmount.amount,
-          )
-        : !p.after.forgivenessAmount) &&
+      (draft.correctedParticipantId
+        ? !p.after.forgivenessAmount ||
+          equal(p.after.forgivenessAmount.amount, "0")
+        : draft.forgivenessAmount
+          ? p.after.forgivenessAmount?.currency ===
+              draft.forgivenessAmount.currency &&
+            equal(
+              p.after.forgivenessAmount.amount,
+              draft.forgivenessAmount.amount,
+            )
+          : !p.after.forgivenessAmount) &&
       p.reason === correctionText(draft.reason) &&
       p.excessDisposition === draft.excessDisposition &&
-      p.after.categoryId === draft.categoryId &&
+      (Boolean(draft.correctedParticipantId) ||
+        p.after.categoryId === draft.categoryId) &&
       JSON.stringify(p.selectedObligationIds) ===
         JSON.stringify(
           "selectedObligationIds" in source

@@ -149,6 +149,7 @@ export * from "./creditSettlementResponse.zod.ts";
 export * from "./currencyCode.zod.ts";
 export * from "./currencyResponse.zod.ts";
 export * from "./dayActivityByCurrencyResponse.zod.ts";
+export * from "./debtorAttribution.zod.ts";
 export * from "./expenseTransactionResponse.zod.ts";
 export * from "./financeOverviewDayResponse.zod.ts";
 export * from "./financeOverviewMonth.zod.ts";

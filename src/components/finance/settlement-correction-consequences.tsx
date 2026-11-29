@@ -1,14 +1,20 @@
-import type { SettlementCorrectionPreview } from "@/api/generated/schemas";
+import type {
+  ParticipantResponse,
+  SettlementCorrectionPreview,
+} from "@/api/generated/schemas";
 import { formatFinanceMoney as money } from "./finance-money";
 import { Link } from "react-router";
 import { CorrectionCreditReturns } from "./correction-credit-returns";
+import { CorrectionParticipantPositions } from "./correction-participant-positions";
 
 export function SettlementCorrectionConsequences({
   plan: p,
   ledgerId,
+  participants = [],
 }: {
   plan: SettlementCorrectionPreview;
   ledgerId: string;
+  participants?: ParticipantResponse[];
 }) {
   const forgiveness = !!p.before.forgivenessAmount;
   const credit = p.creditCorrection;
@@ -16,12 +22,31 @@ export function SettlementCorrectionConsequences({
   const creditHeading = returns.length
     ? "Credit applications and actual returns"
     : "Applied credit consequences";
+  const person = (id: string) => {
+    const participant = participants.find((item) => item.id === id);
+    return participant ? `${participant.name} · ${id}` : id;
+  };
   return (
     <div className="flex min-w-0 flex-col gap-3 [overflow-wrap:anywhere]">
       <p>
-        Settlement {p.settlementId} · Participant {p.participantId}
+        Settlement {p.settlementId}
+        {!p.correctedParticipantId && ` · Participant ${p.participantId}`}
         {p.receivingAccountId && ` · Receiving Account ${p.receivingAccountId}`}
       </p>
+      {p.correctedParticipantId && (
+        <dl>
+          <dt>
+            Originally recorded {p.receivingAccountId ? "payer" : "Participant"}
+          </dt>
+          <dd>{person(p.participantId)}</dd>
+          <dt>
+            {p.receivingAccountId
+              ? "Corrected payer and receipt owner"
+              : "Corrected Participant"}
+          </dt>
+          <dd>{person(p.correctedParticipantId)}</dd>
+        </dl>
+      )}
       <p>
         {forgiveness ? "Original financial date" : "Original receipt date"}{" "}
         {p.transactionDate} · Confirmed {p.originalConfirmedAt} · Confirmation
@@ -46,16 +71,20 @@ export function SettlementCorrectionConsequences({
             {money(p.after.retainedCredit)} · Available from receipt{" "}
             {money(credit.origin.available)} → {money(credit.availableAfter)}
           </p>
-          <p>
-            Participant outstanding receivables{" "}
-            {money(credit.participantPosition.outstandingReceivablesBefore)} →{" "}
-            {money(credit.participantPosition.outstandingReceivablesAfter)}
-          </p>
-          <p>
-            Participant available credit{" "}
-            {money(credit.participantPosition.availableCreditBefore)} →{" "}
-            {money(credit.participantPosition.availableCreditAfter)}
-          </p>
+          {!p.correctedParticipantId && (
+            <p>
+              Participant outstanding receivables{" "}
+              {money(credit.participantPosition.outstandingReceivablesBefore)} →{" "}
+              {money(credit.participantPosition.outstandingReceivablesAfter)}
+            </p>
+          )}
+          {!p.correctedParticipantId && (
+            <p>
+              Participant available credit{" "}
+              {money(credit.participantPosition.availableCreditBefore)} →{" "}
+              {money(credit.participantPosition.availableCreditAfter)}
+            </p>
+          )}
           {returns.length > 0 && (
             <CorrectionCreditReturns
               returns={returns}
@@ -157,6 +186,9 @@ export function SettlementCorrectionConsequences({
                 applied {money(o.creditApplied)} · Remaining{" "}
                 {money(o.remaining)}
               </p>
+              {p.correctedParticipantId && (
+                <p>Debtor {person(o.participantId)}</p>
+              )}
             </div>
           ))}
           <h5 className="font-semibold">Linked financial snapshots</h5>
@@ -186,6 +218,12 @@ export function SettlementCorrectionConsequences({
           ))}
         </section>
       ))}
+      {!!p.participantPositions?.length && (
+        <CorrectionParticipantPositions
+          positions={p.participantPositions}
+          person={person}
+        />
+      )}
       <section
         aria-label="Affected Account balances"
         className="flex flex-col gap-2"

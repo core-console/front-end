@@ -102,6 +102,7 @@ const creditAccountId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const releaseTransactionId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 export const cashBefore = {
   ...before,
+  hasConfirmedAllocations: true,
   obligation: {
     ...before.obligation,
     cashPaid: correctionMoney("20.00"),
@@ -126,6 +127,7 @@ export const cashCorrectionPreview = AdvanceCorrectionPreview.parse({
   before: cashBefore,
   after: {
     ...correctionPreview.after,
+    hasConfirmedAllocations: true,
     transactionDate: before.transactionDate,
     note: before.note,
     ownerShare: correctionMoney("10.00"),

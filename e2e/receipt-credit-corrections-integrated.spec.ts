@@ -329,13 +329,13 @@ test("reviews preserved and released applied credit, reconfirms stale changes an
   expect(errors).toEqual([]);
 });
 
-test("blocks the correction on a receipt that has a real credit return", async ({
+test("corrects a receipt while preserving its actual credit return", async ({
   page,
   context,
   request,
 }) => {
   const seeded = await seedReceipt(request);
-  await seeded.confirm(
+  const returned = await seeded.confirm(
     seeded.settlements,
     {
       kind: "creditReturn",
@@ -346,6 +346,8 @@ test("blocks the correction on a receipt that has a real credit return", async (
     },
     "8",
   );
+  const returnPath = `${seeded.settlements}/${returned}`;
+  const originalReturn = await seeded.read(returnPath);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
@@ -360,14 +362,24 @@ test("blocks the correction on a receipt that has a real credit return", async (
     });
   });
   await page.goto(seeded.url);
+  await page
+    .getByRole("button", { name: "Correct cash repayment", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Reason").fill("The bank recorded 25 instead of 30");
+  await dialog.getByLabel("Corrected cash receipt").fill("25.00");
+  await dialog.getByRole("button", { name: "Preview Correction" }).click();
   await expect(
-    page.getByText(/Credit from this receipt has been returned/),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Correct cash repayment", exact: true }),
-  ).toHaveCount(0);
-  await expect(
-    page.getByRole("region", { name: "Cash repayment Correction history" }),
-  ).toContainText("No cash repayment Corrections recorded");
+    dialog.getByRole("region", {
+      name: "Credit applications and actual returns",
+    }),
+  ).toContainText("5.00 CNY");
+  await dialog.getByRole("button", { name: "Confirm Correction" }).click();
+  await expect(dialog).toBeHidden();
+  const [history] = SettlementCorrectionResponse.array().parse(
+    await seeded.read(seeded.historyPath),
+  );
+  expect(history?.creditCorrection?.returns?.[0]?.settlementId).toBe(returned);
+  expect(await seeded.read(returnPath)).toEqual(originalReturn);
   expect(errors).toEqual([]);
 });

@@ -7,6 +7,9 @@
  */
 import * as zod from "zod";
 
+export const advanceCorrectionPreviewAfterHasConfirmedAllocationsDefault = false;
+export const advanceCorrectionPreviewBeforeOneHasConfirmedAllocationsDefault = false;
+export const advanceCorrectionPreviewBeforeTwoHasConfirmedAllocationsDefault = false;
 export const AdvanceCorrectionPreview = zod.strictObject({
   accountEffects: zod.array(
     zod.strictObject({
@@ -36,6 +39,9 @@ export const AdvanceCorrectionPreview = zod.strictObject({
       .describe("Closed public projection of exact Finance Money."),
     confirmedAt: zod.iso.datetime({ offset: true }),
     fundingAccountId: zod.uuid(),
+    hasConfirmedAllocations: zod
+      .boolean()
+      .default(advanceCorrectionPreviewAfterHasConfirmedAllocationsDefault),
     id: zod.uuid(),
     ledgerId: zod.uuid(),
     note: zod.union([zod.string(), zod.null()]),
@@ -88,6 +94,113 @@ export const AdvanceCorrectionPreview = zod.strictObject({
     transactionDate: zod.iso.date(),
     transactionIds: zod.array(zod.uuid()),
   }),
+  appliedCreditOrigins: zod
+    .array(
+      zod.strictObject({
+        applications: zod.array(
+          zod.strictObject({
+            applicationTransactionId: zod.uuid(),
+            appliedAfter: zod
+              .strictObject({
+                amount: zod.string(),
+                currency: zod.enum(["CNY", "JPY", "USD"]),
+              })
+              .describe("Closed public projection of exact Finance Money."),
+            appliedBefore: zod
+              .strictObject({
+                amount: zod.string(),
+                currency: zod.enum(["CNY", "JPY", "USD"]),
+              })
+              .describe("Closed public projection of exact Finance Money."),
+            confirmationOrder: zod.int(),
+            obligationId: zod.uuid(),
+            originalApplied: zod
+              .strictObject({
+                amount: zod.string(),
+                currency: zod.enum(["CNY", "JPY", "USD"]),
+              })
+              .describe("Closed public projection of exact Finance Money."),
+            position: zod.int(),
+            released: zod
+              .strictObject({
+                amount: zod.string(),
+                currency: zod.enum(["CNY", "JPY", "USD"]),
+              })
+              .describe("Closed public projection of exact Finance Money."),
+            restatementTransactionId: zod.union([zod.uuid(), zod.null()]),
+            settlementId: zod.uuid(),
+            transactionDate: zod.iso.date(),
+          }),
+        ),
+        availableAfter: zod
+          .strictObject({
+            amount: zod.string(),
+            currency: zod.enum(["CNY", "JPY", "USD"]),
+          })
+          .describe("Closed public projection of exact Finance Money."),
+        origin: zod.strictObject({
+          amount: zod
+            .strictObject({
+              amount: zod.string(),
+              currency: zod.enum(["CNY", "JPY", "USD"]),
+            })
+            .describe("Closed public projection of exact Finance Money."),
+          available: zod
+            .strictObject({
+              amount: zod.string(),
+              currency: zod.enum(["CNY", "JPY", "USD"]),
+            })
+            .describe("Closed public projection of exact Finance Money."),
+          confirmationOrder: zod.int(),
+          confirmedAt: zod.iso.datetime({ offset: true }),
+          hasReturnedCredit: zod
+            .union([zod.literal(true), zod.null()])
+            .optional(),
+          ledgerId: zod.uuid(),
+          liabilityAccountId: zod.uuid(),
+          participantId: zod.uuid(),
+          receivingAccountId: zod.uuid(),
+          settlementId: zod.uuid(),
+          transactionDate: zod.iso.date(),
+          transactionId: zod.uuid(),
+        }),
+        receiptAmount: zod
+          .strictObject({
+            amount: zod.string(),
+            currency: zod.enum(["CNY", "JPY", "USD"]),
+          })
+          .describe("Closed public projection of exact Finance Money."),
+        retainedAfter: zod
+          .strictObject({
+            amount: zod.string(),
+            currency: zod.enum(["CNY", "JPY", "USD"]),
+          })
+          .describe("Closed public projection of exact Finance Money."),
+        returns: zod.array(
+          zod.strictObject({
+            confirmationOrder: zod.int(),
+            originAmount: zod
+              .strictObject({
+                amount: zod.string(),
+                currency: zod.enum(["CNY", "JPY", "USD"]),
+              })
+              .describe("Closed public projection of exact Finance Money."),
+            payingAccountId: zod.uuid(),
+            position: zod.int(),
+            returnAmount: zod
+              .strictObject({
+                amount: zod.string(),
+                currency: zod.enum(["CNY", "JPY", "USD"]),
+              })
+              .describe("Closed public projection of exact Finance Money."),
+            settlementId: zod.uuid(),
+            transactionDate: zod.iso.date(),
+            transactionId: zod.uuid(),
+          }),
+        ),
+      }),
+    )
+    .optional(),
   before: zod.union([
     zod.strictObject({
       amount: zod
@@ -98,6 +211,11 @@ export const AdvanceCorrectionPreview = zod.strictObject({
         .describe("Closed public projection of exact Finance Money."),
       confirmedAt: zod.iso.datetime({ offset: true }),
       fundingAccountId: zod.uuid(),
+      hasConfirmedAllocations: zod
+        .boolean()
+        .default(
+          advanceCorrectionPreviewBeforeOneHasConfirmedAllocationsDefault,
+        ),
       id: zod.uuid(),
       ledgerId: zod.uuid(),
       note: zod.union([zod.string(), zod.null()]),
@@ -157,6 +275,11 @@ export const AdvanceCorrectionPreview = zod.strictObject({
         .describe("Closed public projection of exact Finance Money."),
       confirmedAt: zod.iso.datetime({ offset: true }),
       fundingAccountId: zod.uuid(),
+      hasConfirmedAllocations: zod
+        .boolean()
+        .default(
+          advanceCorrectionPreviewBeforeTwoHasConfirmedAllocationsDefault,
+        ),
       id: zod.uuid(),
       ledgerId: zod.uuid(),
       note: zod.union([zod.string(), zod.null()]),
@@ -265,6 +388,7 @@ export const AdvanceCorrectionPreview = zod.strictObject({
           transactionId: zod.uuid(),
         }),
         obligationId: zod.uuid(),
+        payerParticipantId: zod.union([zod.uuid(), zod.null()]).optional(),
         position: zod.int(),
         receiptAmount: zod
           .strictObject({
@@ -371,6 +495,15 @@ export const AdvanceCorrectionPreview = zod.strictObject({
         transactionDate: zod.iso.date(),
       }),
     )
+    .optional(),
+  debtorAttribution: zod
+    .union([
+      zod.strictObject({
+        correctedParticipantId: zod.uuid(),
+        originalParticipantId: zod.uuid(),
+      }),
+      zod.null(),
+    ])
     .optional(),
   financialEffectsAfter: zod.array(
     zod.strictObject({

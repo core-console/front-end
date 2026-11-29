@@ -13,6 +13,7 @@ import {
   CategoryResponse,
   ProblemDetails,
   type SettlementCorrectionPreview,
+  type ParticipantResponse,
   type PreviewFinanceSettlementCorrectionBody,
 } from "@/api/generated/schemas";
 import type { SettlementSource } from "./settlement-source";
@@ -21,6 +22,7 @@ import {
   settlementCorrectionDraft,
 } from "./settlement-correction";
 import { correctionText } from "./advance-correction";
+import { equalDecimal } from "./combined-settlement";
 import { SettlementCorrectionConsequences } from "./settlement-correction-consequences";
 import { useFinanceSubmissions } from "./finance-submission-context";
 import { errorBody } from "./submission-evidence";
@@ -51,31 +53,43 @@ import { Alert, AlertTitle } from "@/components/ui/alert";
 
 export function SettlementCorrectionFormDialog({
   source,
+  participants = [],
+  attribution = false,
+  refreshingSource = false,
+  refreshSource,
   onClose,
   onConfirmed,
   finalFocus,
 }: {
   source: SettlementSource;
+  participants?: ParticipantResponse[];
+  attribution?: boolean;
+  refreshingSource?: boolean;
+  refreshSource?: () => Promise<unknown>;
   onClose: () => void;
-  onConfirmed: () => void;
+  onConfirmed: (correctedParticipantId?: string) => void;
   finalFocus: ComponentProps<typeof DialogContent>["finalFocus"];
 }) {
   const variant = "kind" in source ? source.kind : "cash";
+  const recordedParticipant = participants.find(
+    (p) => p.id === source.participantId,
+  );
   const standalone = variant === "forgiveness";
   const cashOnly = variant === "cash";
-  const title = cashOnly
-    ? "Correct cash repayment"
-    : standalone
-      ? "Correct forgiveness"
-      : "Correct combined Settlement";
+  const title = attribution
+    ? "Correct Settlement attribution"
+    : cashOnly
+      ? "Correct cash repayment"
+      : standalone
+        ? "Correct forgiveness"
+        : "Correct combined Settlement";
   const [reason, setReason] = useState("");
-  const [amount, setAmount] = useState(
-    standalone
-      ? "0"
-      : ("effectiveCashAmount" in source &&
-          source.effectiveCashAmount?.amount) ||
-          source.amount.amount,
-  );
+  const [correctedParticipantId, setCorrectedParticipantId] = useState("");
+  const recordedCash = standalone
+    ? "0"
+    : ("effectiveCashAmount" in source && source.effectiveCashAmount?.amount) ||
+      source.amount.amount;
+  const [amount, setAmount] = useState(recordedCash);
   const [forgiveness, setForgiveness] = useState(
     ("effectiveForgivenessAmount" in source &&
       source.effectiveForgivenessAmount?.amount) ||
@@ -105,7 +119,7 @@ export function SettlementCorrectionFormDialog({
   }, []);
   const journal = useFinanceSubmissions();
   const create = useFinanceCreate(
-    onConfirmed,
+    () => onConfirmed(review?.plan.correctedParticipantId ?? undefined),
     `${source.ledgerId}|${source.id}`,
     true,
     { operation: "createFinanceSettlementCorrection" },
@@ -120,13 +134,20 @@ export function SettlementCorrectionFormDialog({
     },
   });
   const shown = create.rejected ? null : review;
-  const busy = create.pending || create.unresolved || preview.isPending;
+  const busy =
+    create.pending ||
+    create.unresolved ||
+    preview.isPending ||
+    (attribution && refreshingSource);
   useEffect(() => {
     if (shown) confirm.current?.focus();
   }, [shown]);
   useEffect(() => {
-    if (create.rejected) first.current?.focus();
-  }, [create.rejected]);
+    if (create.rejected && !refreshingSource) first.current?.focus();
+  }, [create.rejected, refreshingSource]);
+  useEffect(() => {
+    if (attribution && create.rejected) void refreshSource?.();
+  }, [attribution, create.rejected, refreshSource]);
   function edit() {
     create.edited();
     setReview(null);
@@ -149,14 +170,30 @@ export function SettlementCorrectionFormDialog({
       (value.split(".")[1]?.length ?? 0) <=
         (source.amount.currency === "JPY" ? 0 : 2) &&
       value.split(".")[0]!.replace(/^0+/, "").length <= 131072;
-    if (!standalone && !exact(amount, cashOnly))
+    if (
+      attribution &&
+      !participants.some(
+        (p) =>
+          p.id === correctedParticipantId &&
+          p.id !== source.participantId &&
+          p.ledgerId === source.ledgerId &&
+          p.status === "active",
+      )
+    )
+      invalid.participant = "Choose a different active Participant.";
+    if (!attribution && !standalone && !exact(amount, cashOnly))
       invalid.amount = cashOnly
         ? "Enter a positive exact amount in the original currency."
         : "Enter an exact cash amount in the original currency.";
-    if (!cashOnly && !exact(forgiveness, standalone || !/[1-9]/.test(amount)))
+    if (
+      !attribution &&
+      !cashOnly &&
+      !exact(forgiveness, standalone || !/[1-9]/.test(amount))
+    )
       invalid.forgiveness =
         "Enter an exact forgiveness amount in the original currency.";
     if (
+      !attribution &&
       disposition === "acceptIncome" &&
       (!categories.isSuccess ||
         (categoryId &&
@@ -173,18 +210,34 @@ export function SettlementCorrectionFormDialog({
         ?.focus();
       return;
     }
+    const retainsCredit = !equalDecimal(
+      recordedCash,
+      ("acceptedSurplus" in source && source.acceptedSurplus?.amount) || "0",
+    );
     const draft = settlementCorrectionDraft.parse({
       settlementId: source.id,
-      amount: { amount, currency: source.amount.currency },
-      ...(!cashOnly && {
-        forgivenessAmount: {
-          amount: forgiveness,
-          currency: source.amount.currency,
-        },
-      }),
+      amount: {
+        amount: attribution ? recordedCash : amount,
+        currency: source.amount.currency,
+      },
+      ...(!attribution &&
+        !cashOnly && {
+          forgivenessAmount: {
+            amount: forgiveness,
+            currency: source.amount.currency,
+          },
+        }),
       reason,
-      excessDisposition: disposition,
-      categoryId: disposition === "acceptIncome" ? categoryId || null : null,
+      excessDisposition: attribution
+        ? retainsCredit
+          ? "retainCredit"
+          : "none"
+        : disposition,
+      categoryId:
+        !attribution && disposition === "acceptIncome"
+          ? categoryId || null
+          : null,
+      ...(attribution && { correctedParticipantId }),
     });
     try {
       const response = await preview.mutateAsync({
@@ -222,9 +275,13 @@ export function SettlementCorrectionFormDialog({
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
-            {cashOnly
-              ? "Restate an incorrectly entered receipt amount. Review all consequences before confirming."
-              : "Restate the facts on the original date and within the confirmed selection. Record any later concession as a new forgiveness event."}
+            {attribution
+              ? standalone
+                ? "Identify the Participant who was originally intended. Review the effect on confirmed Forgiveness."
+                : "Identify the actual payer and receipt owner. Released cash becomes their Credit on the original receipt."
+              : cashOnly
+                ? "Restate an incorrectly entered receipt amount. Review all consequences before confirming."
+                : "Restate the facts on the original date and within the confirmed selection. Record any later concession as a new forgiveness event."}
           </DialogDescription>
         </DialogHeader>
         <form
@@ -234,6 +291,57 @@ export function SettlementCorrectionFormDialog({
         >
           <FieldSet disabled={busy}>
             <FieldGroup>
+              {attribution && (
+                <Field data-invalid={!!errors.participant}>
+                  <p>
+                    Recorded {standalone ? "Participant" : "payer"}{" "}
+                    {recordedParticipant
+                      ? `${recordedParticipant.name} · `
+                      : ""}
+                    {source.participantId}
+                  </p>
+                  <FieldLabel htmlFor="cash-correction-participant">
+                    {standalone
+                      ? "Correct Participant"
+                      : "Actual payer and receipt owner"}
+                  </FieldLabel>
+                  <NativeSelect
+                    id="cash-correction-participant"
+                    value={correctedParticipantId}
+                    aria-invalid={!!errors.participant}
+                    aria-describedby={
+                      errors.participant
+                        ? "cash-correction-participant-error"
+                        : undefined
+                    }
+                    onChange={(e) => {
+                      edit();
+                      setCorrectedParticipantId(e.target.value);
+                    }}
+                  >
+                    <NativeSelectOption value="">
+                      Choose Participant
+                    </NativeSelectOption>
+                    {participants
+                      .filter(
+                        (p) =>
+                          p.id !== source.participantId &&
+                          p.ledgerId === source.ledgerId &&
+                          p.status === "active",
+                      )
+                      .map((p) => (
+                        <NativeSelectOption key={p.id} value={p.id}>
+                          {p.name} · {p.id}
+                        </NativeSelectOption>
+                      ))}
+                  </NativeSelect>
+                  {errors.participant && (
+                    <FieldError id="cash-correction-participant-error">
+                      {errors.participant}
+                    </FieldError>
+                  )}
+                </Field>
+              )}
               <Field data-disabled={busy} data-invalid={!!errors.reason}>
                 <FieldLabel htmlFor="cash-correction-reason">Reason</FieldLabel>
                 <Textarea
@@ -255,7 +363,7 @@ export function SettlementCorrectionFormDialog({
                   </FieldError>
                 ) : null}
               </Field>
-              {!standalone ? (
+              {!attribution && !standalone ? (
                 <Field data-disabled={busy} data-invalid={!!errors.amount}>
                   <FieldLabel htmlFor="cash-correction-amount">
                     Corrected cash receipt
@@ -280,7 +388,7 @@ export function SettlementCorrectionFormDialog({
                   ) : null}
                 </Field>
               ) : null}
-              {!cashOnly ? (
+              {!attribution && !cashOnly ? (
                 <Field data-disabled={busy} data-invalid={!!errors.forgiveness}>
                   <FieldLabel htmlFor="cash-correction-forgiveness">
                     Corrected forgiveness
@@ -309,11 +417,11 @@ export function SettlementCorrectionFormDialog({
               ) : null}
               <p>
                 Currency {source.amount.currency}
-                {variant === "combined"
+                {!attribution && variant === "combined"
                   ? ". Cash is applied before forgiveness."
                   : "."}
               </p>
-              {!standalone ? (
+              {!attribution && !standalone ? (
                 <Field data-disabled={busy}>
                   <FieldLabel htmlFor="cash-correction-disposition">
                     Excess disposition
@@ -338,7 +446,7 @@ export function SettlementCorrectionFormDialog({
                   </NativeSelect>
                 </Field>
               ) : null}
-              {disposition === "acceptIncome" ? (
+              {!attribution && disposition === "acceptIncome" ? (
                 <Field data-disabled={busy} data-invalid={!!errors.category}>
                   <FieldLabel htmlFor="cash-correction-category">
                     Income Category
@@ -412,21 +520,26 @@ export function SettlementCorrectionFormDialog({
           {shown ? (
             <section
               aria-label={
-                cashOnly
-                  ? "Cash Correction preview"
-                  : "Settlement Correction preview"
+                attribution
+                  ? "Settlement attribution preview"
+                  : cashOnly
+                    ? "Cash Correction preview"
+                    : "Settlement Correction preview"
               }
               className="flex flex-col gap-3"
             >
               <h3 className="font-semibold">
-                {cashOnly
-                  ? "Cash Correction preview"
-                  : "Settlement Correction preview"}
+                {attribution
+                  ? "Settlement attribution preview"
+                  : cashOnly
+                    ? "Cash Correction preview"
+                    : "Settlement Correction preview"}
               </h3>
               <p>Reason: {shown.plan.reason}</p>
               <SettlementCorrectionConsequences
                 plan={shown.plan}
                 ledgerId={source.ledgerId}
+                participants={participants}
               />
             </section>
           ) : null}

@@ -16,6 +16,28 @@ export const CashAllocationResponse = zod.strictObject({
     })
     .describe("Closed public projection of exact Finance Money."),
   obligationId: zod.uuid(),
+  originalCashPaid: zod
+    .union([
+      zod
+        .strictObject({
+          amount: zod.string(),
+          currency: zod.enum(["CNY", "JPY", "USD"]),
+        })
+        .describe("Closed public projection of exact Finance Money."),
+      zod.null(),
+    ])
+    .optional(),
+  originalRemainingAfter: zod
+    .union([
+      zod
+        .strictObject({
+          amount: zod.string(),
+          currency: zod.enum(["CNY", "JPY", "USD"]),
+        })
+        .describe("Closed public projection of exact Finance Money."),
+      zod.null(),
+    ])
+    .optional(),
   position: zod.int(),
   remainingAfter: zod
     .strictObject({

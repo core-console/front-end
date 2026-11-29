@@ -54,7 +54,7 @@ import {
 import { Alert, AlertTitle } from "@/components/ui/alert";
 export function AdvanceCorrectionFormDialog({
   source,
-  hasCorrectedAllocations,
+  attribution = false,
   accounts,
   participants,
   onClose,
@@ -63,7 +63,7 @@ export function AdvanceCorrectionFormDialog({
   refreshDependencies,
 }: {
   source: AdvanceSource;
-  hasCorrectedAllocations: boolean;
+  attribution?: boolean;
   accounts: AccountResponse[];
   participants: ParticipantResponse[];
   onClose: () => void;
@@ -72,15 +72,11 @@ export function AdvanceCorrectionFormDialog({
   refreshDependencies: () => Promise<void>;
 }) {
   const ledgerId = source.ledgerId;
-  const hasAllocations =
-    hasCorrectedAllocations ||
-    advanceObligations(source).some(
-      (o) =>
-        !correctionEqual(o.cashPaid.amount, "0") ||
-        !correctionEqual(o.forgiven.amount, "0") ||
-        !correctionEqual(o.creditApplied.amount, "0"),
-    );
+  const hasAllocations = source.hasConfirmedAllocations ?? false;
   const [reason, setReason] = useState("");
+  const [originalDebtor, setOriginalDebtor] = useState("");
+  const [correctedDebtor, setCorrectedDebtor] = useState("");
+  const [attributedAmount, setAttributedAmount] = useState("");
   const [funding, setFunding] = useState(source.fundingAccountId);
   const [date, setDate] = useState(source.transactionDate);
   const [amount, setAmount] = useState(source.amount.amount);
@@ -94,6 +90,9 @@ export function AdvanceCorrectionFormDialog({
         participantId: o.participantId,
         amount: o.principal.amount,
       })),
+  );
+  const currentShares = advanceObligations(source).filter(
+    (o) => !correctionEqual(o.principal.amount, "0"),
   );
   const [review, setReview] = useState<{
     draft: PreviewFinanceAdvanceCorrectionBody;
@@ -142,7 +141,11 @@ export function AdvanceCorrectionFormDialog({
     if (create.rejected) create.startAnother();
     setReview(null);
     const invalid: Record<string, string> = {};
-    const account = accounts.find((a) => a.id === funding);
+    const fundingAccountId = attribution ? source.fundingAccountId : funding;
+    const financialDate = attribution ? source.transactionDate : date;
+    const fundedTotal = attribution ? source.amount.amount : amount;
+    const ownerShare = attribution ? source.ownerShare.amount : owner;
+    const account = accounts.find((a) => a.id === fundingAccountId);
     const precision = source.amount.currency === "JPY" ? 0 : 2;
     const validMoney = (value: string, allowZero = false) =>
       /^\d+(?:\.\d+)?$/.test(value) &&
@@ -153,42 +156,99 @@ export function AdvanceCorrectionFormDialog({
       invalid.reason = "Enter a reason of 1 to 500 characters.";
     if (
       !account ||
-      account.status !== "active" ||
+      (!attribution && account.status !== "active") ||
       account.currency !== source.amount.currency
     )
       invalid.funding =
         "Choose an active funding Account in the original currency.";
     if (
-      !FinanceRequestDate.safeParse(date).success ||
-      (account && date < account.trackingStartDate)
+      !FinanceRequestDate.safeParse(financialDate).success ||
+      (account && financialDate < account.trackingStartDate)
     )
       invalid.date =
         "Enter a valid original financial date on or after Tracking Start Date.";
-    if (!validMoney(amount))
+    if (!validMoney(fundedTotal))
       invalid.amount =
         "Enter positive exact funding within currency precision. Amounts are never rounded.";
-    if (!validMoney(owner, true))
+    if (!validMoney(ownerShare, true))
       invalid.owner = "Enter an exact non-negative owner share.";
+    let correctedShares = shares.map(({ participantId, amount }) => ({
+      participantId,
+      amount,
+    }));
+    if (attribution) {
+      correctedShares = currentShares.map((o) => ({
+        participantId: o.participantId,
+        amount: o.principal.amount,
+      }));
+      const original = correctedShares.find(
+        (s) => s.participantId === originalDebtor,
+      );
+      const corrected = participants.find(
+        (p) =>
+          p.id === correctedDebtor &&
+          p.ledgerId === ledgerId &&
+          p.status === "active",
+      );
+      if (!original) invalid["original-debtor"] = "Choose the recorded debtor.";
+      if (!corrected || originalDebtor === correctedDebtor)
+        invalid["corrected-debtor"] = "Choose a different active Participant.";
+      if (!validMoney(attributedAmount)) {
+        invalid["attributed-amount"] =
+          "Enter the exact amount attributed to the corrected debtor.";
+      } else if (original) {
+        const remaining = subtractExactDecimals(
+          original.amount,
+          attributedAmount,
+        );
+        if (remaining.startsWith("-")) {
+          invalid["attributed-amount"] =
+            "The amount exceeds the original debtor’s share.";
+        } else if (!Object.keys(invalid).length) {
+          const current = correctedShares.find(
+            (s) => s.participantId === correctedDebtor,
+          );
+          correctedShares = correctedShares.filter(
+            (s) =>
+              s.participantId !== originalDebtor &&
+              s.participantId !== correctedDebtor,
+          );
+          if (!correctionEqual(remaining, "0"))
+            correctedShares.push({
+              participantId: originalDebtor,
+              amount: remaining,
+            });
+          correctedShares.push({
+            participantId: correctedDebtor,
+            amount: subtractExactDecimals(
+              current?.amount ?? "0",
+              `-${attributedAmount}`,
+            ),
+          });
+        }
+      }
+    }
     const seen = new Set<string>();
-    shares.forEach((s, i) => {
-      const p = participants.find(
-        (p) => p.id === s.participantId && p.ledgerId === ledgerId,
-      );
-      const existing = advanceObligations(source).some(
-        (o) =>
-          o.participantId === s.participantId &&
-          !correctionEqual(o.principal.amount, "0"),
-      );
-      if (!p || seen.has(p.id) || (p.status !== "active" && !existing))
-        invalid[`participant-${i}`] =
-          "Choose a distinct active Participant, or retain existing archived attribution.";
-      seen.add(s.participantId);
-      if (!validMoney(s.amount))
-        invalid[`share-${i}`] = "Enter a positive exact Participant share.";
-    });
+    if (!attribution)
+      shares.forEach((s, i) => {
+        const p = participants.find(
+          (p) => p.id === s.participantId && p.ledgerId === ledgerId,
+        );
+        const existing = advanceObligations(source).some(
+          (o) =>
+            o.participantId === s.participantId &&
+            !correctionEqual(o.principal.amount, "0"),
+        );
+        if (!p || seen.has(p.id) || (p.status !== "active" && !existing))
+          invalid[`participant-${i}`] =
+            "Choose a distinct active Participant, or retain existing archived attribution.";
+        seen.add(s.participantId);
+        if (!validMoney(s.amount))
+          invalid[`share-${i}`] = "Enter a positive exact Participant share.";
+      });
     if (!Object.keys(invalid).length) {
-      let remainder = subtractExactDecimals(amount, owner);
-      for (const s of shares)
+      let remainder = subtractExactDecimals(fundedTotal, ownerShare);
+      for (const s of correctedShares)
         remainder = subtractExactDecimals(remainder, s.amount);
       if (!correctionEqual(remainder, "0"))
         invalid.amount =
@@ -208,15 +268,21 @@ export function AdvanceCorrectionFormDialog({
     const draft = correctionDraftBody.parse({
       advanceId: source.id,
       reason,
-      fundingAccountId: funding,
-      transactionDate: date,
-      amount: m(amount),
-      ownerShare: m(owner),
-      participantShares: shares.map((s) => ({
+      fundingAccountId,
+      transactionDate: financialDate,
+      amount: m(fundedTotal),
+      ownerShare: m(ownerShare),
+      participantShares: correctedShares.map((s) => ({
         participantId: s.participantId,
         amount: m(s.amount),
       })),
-      note: note || null,
+      note: attribution ? source.note : note || null,
+      ...(attribution && {
+        debtorAttribution: {
+          originalParticipantId: originalDebtor,
+          correctedParticipantId: correctedDebtor,
+        },
+      }),
     });
     setError("");
     try {
@@ -335,11 +401,13 @@ export function AdvanceCorrectionFormDialog({
         className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-3xl"
       >
         <DialogHeader>
-          <DialogTitle>Correct Advance</DialogTitle>
+          <DialogTitle>
+            {attribution ? "Correct debtor attribution" : "Correct Advance"}
+          </DialogTitle>
           <DialogDescription>
-            Correct the original funding and shares after cash repayment or
-            forgiveness. If the funded amount stays the same, allocate the
-            difference to the owner share or another existing share.
+            {attribution
+              ? "Identify the correct debtor and the share they originally owed. Actual payers and receipt ownership are preserved."
+              : "Correct the original funding and shares after cash repayment or forgiveness. If the funded amount stays the same, allocate the difference to the owner share or another existing share."}
           </DialogDescription>
         </DialogHeader>
         <form
@@ -351,150 +419,249 @@ export function AdvanceCorrectionFormDialog({
               Corrected Advance facts
             </FieldLegend>
             <FieldGroup>
-              {fields.map((f) => (
-                <Field key={f.id} data-invalid={!!errors[f.id]}>
-                  <FieldLabel htmlFor={`correction-${f.id}`}>
-                    {f.label}
-                  </FieldLabel>
-                  {cloneElement(f.control, {
-                    "aria-invalid": !!errors[f.id],
-                    "aria-describedby": errors[f.id]
-                      ? `correction-${f.id}-error`
-                      : undefined,
-                  })}
-                  {errors[f.id] ? (
-                    <FieldError id={`correction-${f.id}-error`}>
-                      {errors[f.id]}
-                    </FieldError>
-                  ) : null}
-                </Field>
-              ))}
-              {shares.map((share, i) => (
-                <FieldSet key={share.key}>
-                  <FieldLegend>Participant {i + 1}</FieldLegend>
-                  <FieldGroup>
-                    <Field data-invalid={!!errors[`participant-${i}`]}>
-                      <FieldLabel htmlFor={`correction-participant-${i}`}>
-                        Participant {i + 1}
+              {attribution && (
+                <>
+                  {(
+                    [
+                      [
+                        "original-debtor",
+                        "Recorded debtor",
+                        originalDebtor,
+                        setOriginalDebtor,
+                      ],
+                      [
+                        "corrected-debtor",
+                        "Correct debtor",
+                        correctedDebtor,
+                        setCorrectedDebtor,
+                      ],
+                    ] as const
+                  ).map(([id, label, value, setValue]) => (
+                    <Field key={id} data-invalid={!!errors[id]}>
+                      <FieldLabel htmlFor={`correction-${id}`}>
+                        {label}
                       </FieldLabel>
                       <NativeSelect
-                        id={`correction-participant-${i}`}
-                        value={share.participantId}
-                        disabled={hasAllocations}
-                        aria-invalid={!!errors[`participant-${i}`]}
+                        id={`correction-${id}`}
+                        value={value}
+                        aria-invalid={!!errors[id]}
                         aria-describedby={
-                          errors[`participant-${i}`]
-                            ? `correction-participant-${i}-error`
-                            : undefined
+                          errors[id] ? `correction-${id}-error` : undefined
                         }
-                        onChange={(e) => {
+                        onChange={(event) => {
                           edit();
-                          setShares((rows) =>
-                            rows.map((s) =>
-                              s.key === share.key
-                                ? { ...s, participantId: e.target.value }
-                                : s,
-                            ),
-                          );
+                          setValue(event.target.value);
                         }}
                       >
                         <NativeSelectOption value="">
                           Choose Participant
                         </NativeSelectOption>
                         {participants
-                          .filter((p) => p.ledgerId === ledgerId)
+                          .filter(
+                            (p) =>
+                              p.ledgerId === ledgerId &&
+                              (id === "original-debtor"
+                                ? currentShares.some(
+                                    (s) => s.participantId === p.id,
+                                  )
+                                : p.status === "active" &&
+                                  p.id !== originalDebtor),
+                          )
                           .map((p) => (
                             <NativeSelectOption key={p.id} value={p.id}>
-                              {p.name} ({p.status}) · {p.id}
+                              {p.name} · {p.id}
                             </NativeSelectOption>
                           ))}
                       </NativeSelect>
-                      {errors[`participant-${i}`] ? (
-                        <FieldError id={`correction-participant-${i}-error`}>
-                          {errors[`participant-${i}`]}
+                      {errors[id] && (
+                        <FieldError id={`correction-${id}-error`}>
+                          {errors[id]}
                         </FieldError>
-                      ) : null}
+                      )}
                     </Field>
-                    <Field data-invalid={!!errors[`share-${i}`]}>
-                      <FieldLabel htmlFor={`correction-share-${i}`}>
-                        Participant {i + 1} share
-                      </FieldLabel>
-                      <Input
-                        id={`correction-share-${i}`}
-                        inputMode="decimal"
-                        value={share.amount}
-                        aria-invalid={!!errors[`share-${i}`]}
-                        aria-describedby={
-                          errors[`share-${i}`]
-                            ? `correction-share-${i}-error`
-                            : undefined
-                        }
-                        onChange={(e) => {
+                  ))}
+                  <Field data-invalid={!!errors["attributed-amount"]}>
+                    <FieldLabel htmlFor="correction-attributed-amount">
+                      Share attributed to correct debtor
+                    </FieldLabel>
+                    <Input
+                      id="correction-attributed-amount"
+                      inputMode="decimal"
+                      value={attributedAmount}
+                      aria-invalid={!!errors["attributed-amount"]}
+                      aria-describedby={
+                        errors["attributed-amount"]
+                          ? "correction-attributed-amount-error"
+                          : undefined
+                      }
+                      onChange={(event) => {
+                        edit();
+                        setAttributedAmount(event.target.value);
+                      }}
+                    />
+                    {errors["attributed-amount"] && (
+                      <FieldError id="correction-attributed-amount-error">
+                        {errors["attributed-amount"]}
+                      </FieldError>
+                    )}
+                  </Field>
+                </>
+              )}
+              {fields
+                .filter((f) => !attribution || f.id === "reason")
+                .map((f) => (
+                  <Field key={f.id} data-invalid={!!errors[f.id]}>
+                    <FieldLabel htmlFor={`correction-${f.id}`}>
+                      {f.label}
+                    </FieldLabel>
+                    {cloneElement(f.control, {
+                      "aria-invalid": !!errors[f.id],
+                      "aria-describedby": errors[f.id]
+                        ? `correction-${f.id}-error`
+                        : undefined,
+                    })}
+                    {errors[f.id] ? (
+                      <FieldError id={`correction-${f.id}-error`}>
+                        {errors[f.id]}
+                      </FieldError>
+                    ) : null}
+                  </Field>
+                ))}
+              {!attribution &&
+                shares.map((share, i) => (
+                  <FieldSet key={share.key}>
+                    <FieldLegend>Participant {i + 1}</FieldLegend>
+                    <FieldGroup>
+                      <Field data-invalid={!!errors[`participant-${i}`]}>
+                        <FieldLabel htmlFor={`correction-participant-${i}`}>
+                          Participant {i + 1}
+                        </FieldLabel>
+                        <NativeSelect
+                          id={`correction-participant-${i}`}
+                          value={share.participantId}
+                          disabled={hasAllocations}
+                          aria-invalid={!!errors[`participant-${i}`]}
+                          aria-describedby={
+                            errors[`participant-${i}`]
+                              ? `correction-participant-${i}-error`
+                              : undefined
+                          }
+                          onChange={(e) => {
+                            edit();
+                            setShares((rows) =>
+                              rows.map((s) =>
+                                s.key === share.key
+                                  ? { ...s, participantId: e.target.value }
+                                  : s,
+                              ),
+                            );
+                          }}
+                        >
+                          <NativeSelectOption value="">
+                            Choose Participant
+                          </NativeSelectOption>
+                          {participants
+                            .filter((p) => p.ledgerId === ledgerId)
+                            .map((p) => (
+                              <NativeSelectOption key={p.id} value={p.id}>
+                                {p.name} ({p.status}) · {p.id}
+                              </NativeSelectOption>
+                            ))}
+                        </NativeSelect>
+                        {errors[`participant-${i}`] ? (
+                          <FieldError id={`correction-participant-${i}-error`}>
+                            {errors[`participant-${i}`]}
+                          </FieldError>
+                        ) : null}
+                      </Field>
+                      <Field data-invalid={!!errors[`share-${i}`]}>
+                        <FieldLabel htmlFor={`correction-share-${i}`}>
+                          Participant {i + 1} share
+                        </FieldLabel>
+                        <Input
+                          id={`correction-share-${i}`}
+                          inputMode="decimal"
+                          value={share.amount}
+                          aria-invalid={!!errors[`share-${i}`]}
+                          aria-describedby={
+                            errors[`share-${i}`]
+                              ? `correction-share-${i}-error`
+                              : undefined
+                          }
+                          onChange={(e) => {
+                            edit();
+                            setShares((rows) =>
+                              rows.map((s) =>
+                                s.key === share.key
+                                  ? { ...s, amount: e.target.value }
+                                  : s,
+                              ),
+                            );
+                          }}
+                        />
+                        {errors[`share-${i}`] ? (
+                          <FieldError id={`correction-share-${i}-error`}>
+                            {errors[`share-${i}`]}
+                          </FieldError>
+                        ) : null}
+                      </Field>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => {
                           edit();
                           setShares((rows) =>
-                            rows.map((s) =>
-                              s.key === share.key
-                                ? { ...s, amount: e.target.value }
-                                : s,
-                            ),
+                            rows.filter((s) => s.key !== share.key),
                           );
                         }}
-                      />
-                      {errors[`share-${i}`] ? (
-                        <FieldError id={`correction-share-${i}-error`}>
-                          {errors[`share-${i}`]}
-                        </FieldError>
-                      ) : null}
-                    </Field>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => {
-                        edit();
-                        setShares((rows) =>
-                          rows.filter((s) => s.key !== share.key),
-                        );
-                      }}
-                    >
-                      Remove Participant {i + 1}
-                    </Button>
-                  </FieldGroup>
-                </FieldSet>
-              ))}
-              <Button
-                type="button"
-                variant="outline"
-                disabled={hasAllocations}
-                onClick={() => {
-                  edit();
-                  setShares((rows) => [
-                    ...rows,
-                    { key: crypto.randomUUID(), participantId: "", amount: "" },
-                  ]);
-                }}
-              >
-                Add Participant
-              </Button>
-              <Field data-invalid={!!errors.note}>
-                <FieldLabel htmlFor="correction-note">Note</FieldLabel>
-                <Textarea
-                  id="correction-note"
-                  value={note}
-                  aria-invalid={!!errors.note}
-                  aria-describedby={
-                    errors.note ? "correction-note-error" : undefined
-                  }
-                  onChange={(e) => {
+                      >
+                        Remove Participant {i + 1}
+                      </Button>
+                    </FieldGroup>
+                  </FieldSet>
+                ))}
+              {!attribution && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={hasAllocations}
+                  onClick={() => {
                     edit();
-                    setNote(e.target.value);
+                    setShares((rows) => [
+                      ...rows,
+                      {
+                        key: crypto.randomUUID(),
+                        participantId: "",
+                        amount: "",
+                      },
+                    ]);
                   }}
-                />
-                {errors.note ? (
-                  <FieldError id="correction-note-error">
-                    {errors.note}
-                  </FieldError>
-                ) : null}
-              </Field>
+                >
+                  Add Participant
+                </Button>
+              )}
+              {!attribution && (
+                <Field data-invalid={!!errors.note}>
+                  <FieldLabel htmlFor="correction-note">Note</FieldLabel>
+                  <Textarea
+                    id="correction-note"
+                    value={note}
+                    aria-invalid={!!errors.note}
+                    aria-describedby={
+                      errors.note ? "correction-note-error" : undefined
+                    }
+                    onChange={(e) => {
+                      edit();
+                      setNote(e.target.value);
+                    }}
+                  />
+                  {errors.note ? (
+                    <FieldError id="correction-note-error">
+                      {errors.note}
+                    </FieldError>
+                  ) : null}
+                </Field>
+              )}
             </FieldGroup>
           </FieldSet>
           <p>

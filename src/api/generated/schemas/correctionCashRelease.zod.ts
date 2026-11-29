@@ -60,6 +60,7 @@ export const CorrectionCashRelease = zod.strictObject({
     transactionId: zod.uuid(),
   }),
   obligationId: zod.uuid(),
+  payerParticipantId: zod.union([zod.uuid(), zod.null()]).optional(),
   position: zod.int(),
   receiptAmount: zod
     .strictObject({

@@ -201,6 +201,28 @@ export const SettlementSource = zod.union([
             .default(settlementSourceThreeAllocationsItemOneKindDefault)
             .meta({ title: "Kind" }),
           obligationId: zod.uuid(),
+          originalCashPaid: zod
+            .union([
+              zod
+                .strictObject({
+                  amount: zod.string(),
+                  currency: zod.enum(["CNY", "JPY", "USD"]),
+                })
+                .describe("Closed public projection of exact Finance Money."),
+              zod.null(),
+            ])
+            .optional(),
+          originalRemainingAfter: zod
+            .union([
+              zod
+                .strictObject({
+                  amount: zod.string(),
+                  currency: zod.enum(["CNY", "JPY", "USD"]),
+                })
+                .describe("Closed public projection of exact Finance Money."),
+              zod.null(),
+            ])
+            .optional(),
           position: zod.int(),
           remainingAfter: zod
             .strictObject({
@@ -334,6 +356,7 @@ export const SettlementSource = zod.union([
       .meta({ title: "Kind" }),
     ledgerId: zod.uuid(),
     note: zod.union([zod.string(), zod.null()]),
+    originalParticipantId: zod.union([zod.uuid(), zod.null()]).optional(),
     participantId: zod.uuid(),
     reason: zod.string(),
     receivingAccountId: zod.uuid(),
@@ -417,6 +440,7 @@ export const SettlementSource = zod.union([
       .meta({ title: "Kind" }),
     ledgerId: zod.uuid(),
     note: zod.union([zod.string(), zod.null()]),
+    originalParticipantId: zod.union([zod.uuid(), zod.null()]).optional(),
     participantId: zod.uuid(),
     reason: zod.string(),
     selectedObligationIds: zod.array(zod.uuid()).min(1),
@@ -440,6 +464,28 @@ export const SettlementSource = zod.union([
           })
           .describe("Closed public projection of exact Finance Money."),
         obligationId: zod.uuid(),
+        originalCashPaid: zod
+          .union([
+            zod
+              .strictObject({
+                amount: zod.string(),
+                currency: zod.enum(["CNY", "JPY", "USD"]),
+              })
+              .describe("Closed public projection of exact Finance Money."),
+            zod.null(),
+          ])
+          .optional(),
+        originalRemainingAfter: zod
+          .union([
+            zod
+              .strictObject({
+                amount: zod.string(),
+                currency: zod.enum(["CNY", "JPY", "USD"]),
+              })
+              .describe("Closed public projection of exact Finance Money."),
+            zod.null(),
+          ])
+          .optional(),
         position: zod.int(),
         remainingAfter: zod
           .strictObject({
@@ -493,6 +539,7 @@ export const SettlementSource = zod.union([
     incomeTransactionId: zod.uuid(),
     ledgerId: zod.uuid(),
     note: zod.union([zod.string(), zod.null()]),
+    originalParticipantId: zod.union([zod.uuid(), zod.null()]).optional(),
     participantId: zod.uuid(),
     receivingAccountId: zod.uuid(),
     selectedObligationIds: zod.array(zod.uuid()).min(1),
@@ -510,6 +557,28 @@ export const SettlementSource = zod.union([
           })
           .describe("Closed public projection of exact Finance Money."),
         obligationId: zod.uuid(),
+        originalCashPaid: zod
+          .union([
+            zod
+              .strictObject({
+                amount: zod.string(),
+                currency: zod.enum(["CNY", "JPY", "USD"]),
+              })
+              .describe("Closed public projection of exact Finance Money."),
+            zod.null(),
+          ])
+          .optional(),
+        originalRemainingAfter: zod
+          .union([
+            zod
+              .strictObject({
+                amount: zod.string(),
+                currency: zod.enum(["CNY", "JPY", "USD"]),
+              })
+              .describe("Closed public projection of exact Finance Money."),
+            zod.null(),
+          ])
+          .optional(),
         position: zod.int(),
         remainingAfter: zod
           .strictObject({
@@ -555,6 +624,7 @@ export const SettlementSource = zod.union([
     id: zod.uuid(),
     ledgerId: zod.uuid(),
     note: zod.union([zod.string(), zod.null()]),
+    originalParticipantId: zod.union([zod.uuid(), zod.null()]).optional(),
     participantId: zod.uuid(),
     receivingAccountId: zod.uuid(),
     selectedObligationIds: zod.array(zod.uuid()).min(1),
@@ -572,6 +642,28 @@ export const SettlementSource = zod.union([
           })
           .describe("Closed public projection of exact Finance Money."),
         obligationId: zod.uuid(),
+        originalCashPaid: zod
+          .union([
+            zod
+              .strictObject({
+                amount: zod.string(),
+                currency: zod.enum(["CNY", "JPY", "USD"]),
+              })
+              .describe("Closed public projection of exact Finance Money."),
+            zod.null(),
+          ])
+          .optional(),
+        originalRemainingAfter: zod
+          .union([
+            zod
+              .strictObject({
+                amount: zod.string(),
+                currency: zod.enum(["CNY", "JPY", "USD"]),
+              })
+              .describe("Closed public projection of exact Finance Money."),
+            zod.null(),
+          ])
+          .optional(),
         position: zod.int(),
         remainingAfter: zod
           .strictObject({
@@ -593,6 +685,7 @@ export const SettlementSource = zod.union([
     id: zod.uuid(),
     ledgerId: zod.uuid(),
     note: zod.union([zod.string(), zod.null()]),
+    originalParticipantId: zod.union([zod.uuid(), zod.null()]).optional(),
     participantId: zod.uuid(),
     receivingAccountId: zod.uuid(),
     selectedObligationIds: zod.array(zod.uuid()).min(1),
@@ -616,6 +709,28 @@ export const SettlementSource = zod.union([
           })
           .describe("Closed public projection of exact Finance Money."),
         obligationId: zod.uuid(),
+        originalCashPaid: zod
+          .union([
+            zod
+              .strictObject({
+                amount: zod.string(),
+                currency: zod.enum(["CNY", "JPY", "USD"]),
+              })
+              .describe("Closed public projection of exact Finance Money."),
+            zod.null(),
+          ])
+          .optional(),
+        originalRemainingAfter: zod
+          .union([
+            zod
+              .strictObject({
+                amount: zod.string(),
+                currency: zod.enum(["CNY", "JPY", "USD"]),
+              })
+              .describe("Closed public projection of exact Finance Money."),
+            zod.null(),
+          ])
+          .optional(),
         position: zod.int(),
         remainingAfter: zod
           .strictObject({
@@ -669,6 +784,7 @@ export const SettlementSource = zod.union([
     incomeTransactionId: zod.uuid(),
     ledgerId: zod.uuid(),
     note: zod.union([zod.string(), zod.null()]),
+    originalParticipantId: zod.union([zod.uuid(), zod.null()]).optional(),
     participantId: zod.uuid(),
     receivingAccountId: zod.uuid(),
     transactionDate: zod.iso.date(),
@@ -685,6 +801,28 @@ export const SettlementSource = zod.union([
           })
           .describe("Closed public projection of exact Finance Money."),
         obligationId: zod.uuid(),
+        originalCashPaid: zod
+          .union([
+            zod
+              .strictObject({
+                amount: zod.string(),
+                currency: zod.enum(["CNY", "JPY", "USD"]),
+              })
+              .describe("Closed public projection of exact Finance Money."),
+            zod.null(),
+          ])
+          .optional(),
+        originalRemainingAfter: zod
+          .union([
+            zod
+              .strictObject({
+                amount: zod.string(),
+                currency: zod.enum(["CNY", "JPY", "USD"]),
+              })
+              .describe("Closed public projection of exact Finance Money."),
+            zod.null(),
+          ])
+          .optional(),
         position: zod.int(),
         remainingAfter: zod
           .strictObject({
@@ -730,6 +868,7 @@ export const SettlementSource = zod.union([
     id: zod.uuid(),
     ledgerId: zod.uuid(),
     note: zod.union([zod.string(), zod.null()]),
+    originalParticipantId: zod.union([zod.uuid(), zod.null()]).optional(),
     participantId: zod.uuid(),
     receivingAccountId: zod.uuid(),
     transactionDate: zod.iso.date(),
@@ -746,6 +885,28 @@ export const SettlementSource = zod.union([
           })
           .describe("Closed public projection of exact Finance Money."),
         obligationId: zod.uuid(),
+        originalCashPaid: zod
+          .union([
+            zod
+              .strictObject({
+                amount: zod.string(),
+                currency: zod.enum(["CNY", "JPY", "USD"]),
+              })
+              .describe("Closed public projection of exact Finance Money."),
+            zod.null(),
+          ])
+          .optional(),
+        originalRemainingAfter: zod
+          .union([
+            zod
+              .strictObject({
+                amount: zod.string(),
+                currency: zod.enum(["CNY", "JPY", "USD"]),
+              })
+              .describe("Closed public projection of exact Finance Money."),
+            zod.null(),
+          ])
+          .optional(),
         position: zod.int(),
         remainingAfter: zod
           .strictObject({
@@ -767,6 +928,7 @@ export const SettlementSource = zod.union([
     id: zod.uuid(),
     ledgerId: zod.uuid(),
     note: zod.union([zod.string(), zod.null()]),
+    originalParticipantId: zod.union([zod.uuid(), zod.null()]).optional(),
     participantId: zod.uuid(),
     receivingAccountId: zod.uuid(),
     transactionDate: zod.iso.date(),

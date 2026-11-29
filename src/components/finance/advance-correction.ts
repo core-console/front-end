@@ -410,9 +410,10 @@ function validPlan(plan: AdvanceCorrectionPreview, ledgerId: string) {
     return false;
   const positions = plan.participantPositions ?? [];
   const returnedOrigins = plan.returnedCreditOrigins ?? [];
+  const appliedOrigins = plan.appliedCreditOrigins ?? [];
   if (
     positions.length !==
-      (applications.length || returnedOrigins.length
+      (plan.debtorAttribution || applications.length || returnedOrigins.length
         ? plan.after.obligations.length
         : 0) ||
     !unique(positions.map((p) => p.participantId)) ||
@@ -458,8 +459,22 @@ function validPlan(plan: AdvanceCorrectionPreview, ledgerId: string) {
   )
     return false;
   if (
-    !unique(returnedOrigins.map(({ origin }) => origin.settlementId)) ||
-    !returnedOrigins.every(
+    (!plan.debtorAttribution && appliedOrigins.length > 0) ||
+    appliedOrigins.some(
+      (item) =>
+        item.origin.hasReturnedCredit ||
+        item.returns.length ||
+        !item.applications.length,
+    ) ||
+    returnedOrigins.some(
+      (item) => !item.origin.hasReturnedCredit || !item.returns.length,
+    ) ||
+    !unique(
+      [...returnedOrigins, ...appliedOrigins].map(
+        ({ origin }) => origin.settlementId,
+      ),
+    ) ||
+    ![...returnedOrigins, ...appliedOrigins].every(
       ({
         origin,
         receiptAmount,
@@ -469,10 +484,8 @@ function validPlan(plan: AdvanceCorrectionPreview, ledgerId: string) {
         applications,
       }) => {
         if (
-          !origin.hasReturnedCredit ||
           origin.ledgerId !== ledgerId ||
           !identities.some((o) => o.participantId === origin.participantId) ||
-          !returns.length ||
           !validCorrectionReturns(returns, origin, unit) ||
           ![
             receiptAmount,
@@ -565,6 +578,10 @@ export function parseCorrectionPreview(
     (plan) =>
       validPlan(plan, ledgerId) &&
       plan.advanceId === draft.advanceId &&
+      plan.debtorAttribution?.originalParticipantId ===
+        draft.debtorAttribution?.originalParticipantId &&
+      plan.debtorAttribution?.correctedParticipantId ===
+        draft.debtorAttribution?.correctedParticipantId &&
       plan.reason === correctionText(draft.reason) &&
       plan.after.fundingAccountId === draft.fundingAccountId &&
       plan.after.transactionDate === draft.transactionDate &&

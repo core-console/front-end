@@ -302,7 +302,7 @@ export const FinanceSubmissionTerminal = zod.strictObject({
     }),
     zod.strictObject({
       admittedAt: zod.iso.datetime({ offset: true }),
-      commandVersion: zod.literal("1").meta({ title: "Commandversion" }),
+      commandVersion: zod.enum(["1", "2"]),
       operation: zod.enum(["createFinanceAdvanceCorrection"]),
       outcome: zod.union([
         zod.strictObject({
@@ -355,7 +355,7 @@ export const FinanceSubmissionTerminal = zod.strictObject({
     }),
     zod.strictObject({
       admittedAt: zod.iso.datetime({ offset: true }),
-      commandVersion: zod.enum(["1", "2"]),
+      commandVersion: zod.enum(["1", "2", "3"]),
       operation: zod.enum(["createFinanceSettlementCorrection"]),
       outcome: zod.union([
         zod.strictObject({

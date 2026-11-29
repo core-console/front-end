@@ -21,6 +21,7 @@ export const CreateFinanceSettlementCorrectionBody = zod.strictObject({
     currency: zod.enum(["CNY", "JPY", "USD"]),
   }),
   categoryId: zod.union([zod.uuid(), zod.null()]),
+  correctedParticipantId: zod.uuid().optional(),
   excessDisposition: zod.enum(["none", "retainCredit", "acceptIncome"]),
   forgivenessAmount: zod
     .strictObject({

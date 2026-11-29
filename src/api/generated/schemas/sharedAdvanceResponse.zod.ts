@@ -7,6 +7,7 @@
  */
 import * as zod from "zod";
 
+export const sharedAdvanceResponseHasConfirmedAllocationsDefault = false;
 export const SharedAdvanceResponse = zod.strictObject({
   amount: zod
     .strictObject({
@@ -16,6 +17,9 @@ export const SharedAdvanceResponse = zod.strictObject({
     .describe("Closed public projection of exact Finance Money."),
   confirmedAt: zod.iso.datetime({ offset: true }),
   fundingAccountId: zod.uuid(),
+  hasConfirmedAllocations: zod
+    .boolean()
+    .default(sharedAdvanceResponseHasConfirmedAllocationsDefault),
   id: zod.uuid(),
   ledgerId: zod.uuid(),
   note: zod.union([zod.string(), zod.null()]),

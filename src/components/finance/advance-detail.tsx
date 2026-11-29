@@ -33,8 +33,11 @@ export function AdvanceDetail({
   dependenciesReady?: boolean;
   refreshDependencies?: () => Promise<void>;
 }) {
-  const [correcting, setCorrecting] = useState(false);
+  const [correcting, setCorrecting] = useState<"facts" | "attribution" | null>(
+    null,
+  );
   const trigger = useRef<HTMLButtonElement>(null);
+  const attributionTrigger = useRef<HTMLButtonElement>(null);
   const journal = useFinanceSubmissions();
   const pending =
     useIsMutating({ mutationKey: ["createFinanceAdvanceCorrection"] }) > 0;
@@ -70,6 +73,13 @@ export function AdvanceDetail({
   const funding = accounts.find(
     (account) => account.id === item?.fundingAccountId,
   );
+  const allocated = item?.hasConfirmedAllocations;
+  const correctionUnavailable =
+    !dependenciesReady ||
+    !journal.ready ||
+    !journal.recoveryLoaded ||
+    pending ||
+    retained;
   return (
     <section
       aria-label="Confirmed Advance source"
@@ -96,17 +106,21 @@ export function AdvanceDetail({
         <>
           <Button
             ref={trigger}
-            disabled={
-              !dependenciesReady ||
-              !journal.ready ||
-              !journal.recoveryLoaded ||
-              pending ||
-              retained
-            }
-            onClick={() => setCorrecting(true)}
+            disabled={correctionUnavailable}
+            onClick={() => setCorrecting("facts")}
           >
             Correct Advance
           </Button>
+          {allocated && (
+            <Button
+              ref={attributionTrigger}
+              variant="outline"
+              disabled={correctionUnavailable}
+              onClick={() => setCorrecting("attribution")}
+            >
+              Correct debtor attribution
+            </Button>
+          )}
           {retained ? (
             <p role="status">
               Resolve the retained Advance Correction in Finance recovery before
@@ -186,22 +200,17 @@ export function AdvanceDetail({
             <AdvanceCorrectionFormDialog
               key={journal.partitionKey + "|" + ledgerId + "|" + advanceId}
               source={item}
-              hasCorrectedAllocations={
-                history.data?.some(
-                  (row) =>
-                    row.forgivenessRestatements?.length ||
-                    row.creditApplications?.length ||
-                    row.cashReleases?.length,
-                ) ?? false
-              }
+              attribution={correcting === "attribution"}
               accounts={accounts}
               participants={participants}
-              onClose={() => setCorrecting(false)}
+              onClose={() => setCorrecting(null)}
               onConfirmed={() => {
-                setCorrecting(false);
+                setCorrecting(null);
                 void query.refetch();
               }}
-              finalFocus={trigger}
+              finalFocus={
+                correcting === "attribution" ? attributionTrigger : trigger
+              }
               refreshDependencies={async () => {
                 await Promise.allSettled([
                   refreshDependencies(),

@@ -63,6 +63,28 @@ export const CombinedSettlementResponse = zod.strictObject({
           .default(combinedSettlementResponseAllocationsItemOneKindDefault)
           .meta({ title: "Kind" }),
         obligationId: zod.uuid(),
+        originalCashPaid: zod
+          .union([
+            zod
+              .strictObject({
+                amount: zod.string(),
+                currency: zod.enum(["CNY", "JPY", "USD"]),
+              })
+              .describe("Closed public projection of exact Finance Money."),
+            zod.null(),
+          ])
+          .optional(),
+        originalRemainingAfter: zod
+          .union([
+            zod
+              .strictObject({
+                amount: zod.string(),
+                currency: zod.enum(["CNY", "JPY", "USD"]),
+              })
+              .describe("Closed public projection of exact Finance Money."),
+            zod.null(),
+          ])
+          .optional(),
         position: zod.int(),
         remainingAfter: zod
           .strictObject({
@@ -196,6 +218,7 @@ export const CombinedSettlementResponse = zod.strictObject({
     .meta({ title: "Kind" }),
   ledgerId: zod.uuid(),
   note: zod.union([zod.string(), zod.null()]),
+  originalParticipantId: zod.union([zod.uuid(), zod.null()]).optional(),
   participantId: zod.uuid(),
   reason: zod.string(),
   receivingAccountId: zod.uuid(),

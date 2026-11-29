@@ -69,6 +69,21 @@ export function SettlementAllocations({
               : "cashPaid" in item
                 ? item.cashPaid
                 : null;
+          const originalRemaining =
+            ("originalRemainingAfter" in item && item.originalRemainingAfter) ||
+            (effectiveRemaining &&
+            originalAmount &&
+            /[1-9]/.test(originalAmount.amount)
+              ? item.remainingAfter
+              : null);
+          const originalCash =
+            "originalCashPaid" in item
+              ? item.originalCashPaid
+              : "effectiveCashPaid" in item &&
+                  item.effectiveCashPaid &&
+                  "cashPaid" in item
+                ? item.cashPaid
+                : null;
           return (
             <TableRow key={`${item.position}-${item.obligationId}`}>
               <TableCell>{item.position}</TableCell>
@@ -124,11 +139,9 @@ export function SettlementAllocations({
                           item.cashPaid,
                       )
                     : "—"}
-                  {"cashPaid" in item &&
-                  "effectiveCashPaid" in item &&
-                  item.effectiveCashPaid ? (
+                  {originalCash ? (
                     <p className="text-xs text-muted-foreground">
-                      Originally {formatFinanceMoney(item.cashPaid)}
+                      Originally {formatFinanceMoney(originalCash)}
                     </p>
                   ) : null}
                 </TableCell>
@@ -149,11 +162,9 @@ export function SettlementAllocations({
               ) : null}
               <TableCell className="tabular-nums">
                 {formatFinanceMoney(effectiveRemaining ?? item.remainingAfter)}
-                {effectiveRemaining &&
-                originalAmount &&
-                /[1-9]/.test(originalAmount.amount) ? (
+                {originalRemaining ? (
                   <p className="text-xs text-muted-foreground">
-                    Originally {formatFinanceMoney(item.remainingAfter)}
+                    Originally {formatFinanceMoney(originalRemaining)}
                   </p>
                 ) : null}
               </TableCell>

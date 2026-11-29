@@ -228,12 +228,16 @@ export function FinanceSubmissionRecovery({
                               Open{" "}
                               {record.operation ===
                               "createFinanceSettlementCorrection"
-                                ? record.commandVersion === "2"
-                                  ? "Settlement Correction history"
-                                  : "Cash repayment Correction history"
+                                ? record.commandVersion === "3"
+                                  ? "Settlement attribution Correction history"
+                                  : record.commandVersion === "2"
+                                    ? "Settlement Correction history"
+                                    : "Cash repayment Correction history"
                                 : record.operation ===
                                     "createFinanceAdvanceCorrection"
-                                  ? "Advance Correction history"
+                                  ? record.commandVersion === "2"
+                                    ? "Debtor attribution Correction history"
+                                    : "Advance Correction history"
                                   : record.operation === "createFinanceLedger"
                                     ? "Ledger"
                                     : record.operation ===

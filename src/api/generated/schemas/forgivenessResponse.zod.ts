@@ -86,6 +86,7 @@ export const ForgivenessResponse = zod.strictObject({
     .meta({ title: "Kind" }),
   ledgerId: zod.uuid(),
   note: zod.union([zod.string(), zod.null()]),
+  originalParticipantId: zod.union([zod.uuid(), zod.null()]).optional(),
   participantId: zod.uuid(),
   reason: zod.string(),
   selectedObligationIds: zod.array(zod.uuid()).min(1),

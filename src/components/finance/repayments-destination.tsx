@@ -74,15 +74,20 @@ function SettlementDetail({
   participantId,
   accounts,
   participants,
+  onAttributionConfirmed,
 }: {
   ledgerId: string;
   id: string;
   participantId?: string | undefined;
   accounts: AccountResponse[];
   participants: ParticipantResponse[];
+  onAttributionConfirmed: (participantId: string) => void;
 }) {
-  const [correctionOpen, setCorrectionOpen] = useState(false);
+  const [correctionOpen, setCorrectionOpen] = useState<
+    "facts" | "attribution" | null
+  >(null);
   const correctionTrigger = useRef<HTMLButtonElement>(null);
+  const attributionTrigger = useRef<HTMLButtonElement>(null);
   const correctionConfirmed = useRef(false);
   const journal = useFinanceSubmissions();
   const pendingCorrection =
@@ -103,6 +108,14 @@ function SettlementDetail({
   const person = participants.find(
     (person) => person.id === item?.participantId,
   );
+  const originalParticipant =
+    item && "originalParticipantId" in item ? item.originalParticipantId : null;
+  const originalPerson = participants.find((p) => p.id === originalParticipant);
+  const correctionUnavailable =
+    !journal.ready ||
+    !journal.recoveryLoaded ||
+    pendingCorrection ||
+    retainedCorrection;
   const account = accounts.find(
     (account) =>
       item &&
@@ -152,15 +165,10 @@ function SettlementDetail({
               <Button
                 ref={correctionTrigger}
                 variant="outline"
-                disabled={
-                  !journal.ready ||
-                  !journal.recoveryLoaded ||
-                  pendingCorrection ||
-                  retainedCorrection
-                }
+                disabled={correctionUnavailable}
                 onClick={() => {
                   correctionConfirmed.current = false;
-                  setCorrectionOpen(true);
+                  setCorrectionOpen("facts");
                 }}
               >
                 {includesForgiveness
@@ -169,6 +177,19 @@ function SettlementDetail({
                     : "Correct combined Settlement"
                   : "Correct cash repayment"}
               </Button>
+              {"allocations" in item && item.allocations.length > 0 && (
+                <Button
+                  ref={attributionTrigger}
+                  variant="outline"
+                  disabled={correctionUnavailable}
+                  onClick={() => {
+                    correctionConfirmed.current = false;
+                    setCorrectionOpen("attribution");
+                  }}
+                >
+                  Correct Settlement attribution
+                </Button>
+              )}
               {retainedCorrection ? (
                 <p role="status">
                   Resolve the retained Correction in Finance recovery before
@@ -179,22 +200,33 @@ function SettlementDetail({
                 ledgerId={ledgerId}
                 settlementId={item.id}
                 includesForgiveness={!!includesForgiveness}
+                participants={participants}
               />
               {correctionOpen ? (
                 <SettlementCorrectionFormDialog
                   source={item}
-                  onClose={() => setCorrectionOpen(false)}
-                  onConfirmed={() => {
+                  attribution={correctionOpen === "attribution"}
+                  refreshingSource={query.isFetching}
+                  refreshSource={query.refetch}
+                  participants={participants}
+                  onClose={() => setCorrectionOpen(null)}
+                  onConfirmed={(correctedParticipantId) => {
                     correctionConfirmed.current = true;
-                    setCorrectionOpen(false);
+                    setCorrectionOpen(null);
+                    if (correctedParticipantId)
+                      onAttributionConfirmed(correctedParticipantId);
                   }}
-                  finalFocus={() =>
-                    correctionConfirmed.current ||
-                    !correctionTrigger.current ||
-                    correctionTrigger.current.disabled
+                  finalFocus={() => {
+                    const trigger =
+                      correctionOpen === "attribution"
+                        ? attributionTrigger.current
+                        : correctionTrigger.current;
+                    return correctionConfirmed.current ||
+                      !trigger ||
+                      trigger.disabled
                       ? document.getElementById("finance-title")
-                      : correctionTrigger.current
-                  }
+                      : trigger;
+                  }}
                 />
               ) : null}
             </>
@@ -211,9 +243,21 @@ function SettlementDetail({
                   ]
                 : []),
               [
-                "Participant",
+                originalParticipant && "receivingAccountId" in item
+                  ? "Corrected payer and receipt owner"
+                  : "Participant",
                 `${person?.name ?? item.participantId} (${person?.status ?? "unavailable"}) · ${item.participantId}`,
               ],
+              ...(originalParticipant
+                ? [
+                    [
+                      "Originally recorded Participant",
+                      originalPerson
+                        ? `${originalPerson.name} · ${originalParticipant}`
+                        : originalParticipant,
+                    ],
+                  ]
+                : []),
               ...("receivingAccountId" in item
                 ? [
                     [
@@ -359,7 +403,7 @@ function SettlementDetail({
               confirmed
               allocations={item.allocations}
               ledgerId={ledgerId}
-              participantId={item.participantId}
+              participantId={originalParticipant ?? item.participantId}
             />
           ) : null}
           {item.transactionIds.map((transactionId) => (
@@ -735,6 +779,16 @@ export function RepaymentsDestination({ ledgerId }: { ledgerId: string }) {
           participantId={person.id}
           accounts={accounts.data ?? []}
           participants={participants.data ?? []}
+          onAttributionConfirmed={(participantId) =>
+            setParams(
+              {
+                ledger: ledgerId,
+                participant_id: participantId,
+                settlement_id: settlement.id!,
+              },
+              { replace: true },
+            )
+          }
         />
       ) : null}
       {person.valid && selected ? (

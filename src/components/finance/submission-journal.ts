@@ -154,8 +154,8 @@ function recordsFor<T extends z.ZodRawShape, V extends z.ZodType>(
 }
 const recordSchema = z
   .discriminatedUnion("operation", [
-    recordsFor(receiptCorrectionCommand.shape, z.enum(["1", "2"])),
-    recordsFor(correctionCommand.shape, z.literal("1")),
+    recordsFor(receiptCorrectionCommand.shape, z.enum(["1", "2", "3"])),
+    recordsFor(correctionCommand.shape, z.enum(["1", "2"])),
     recordsFor(ledgerCommand.shape, z.literal("1")),
     recordsFor(accountCommand.shape, z.literal("1")),
     recordsFor(categoryCommand.shape, z.literal("1")),
@@ -170,8 +170,19 @@ const recordSchema = z
   .refine(
     (record) =>
       record.operation !== "createFinanceSettlementCorrection" ||
-      (record.commandVersion === "2") === !!record.body.forgivenessAmount,
+      record.commandVersion ===
+        (record.body.correctedParticipantId
+          ? "3"
+          : record.body.forgivenessAmount
+            ? "2"
+            : "1"),
     "Settlement Correction grammar does not match its command version.",
+  )
+  .refine(
+    (record) =>
+      record.operation !== "createFinanceAdvanceCorrection" ||
+      (record.commandVersion === "2") === !!record.body.debtorAttribution,
+    "Advance Correction grammar does not match its command version.",
   )
   .refine(
     (record) =>
@@ -223,11 +234,15 @@ export function submissionLabel(
 ) {
   switch (record.operation) {
     case "createFinanceSettlementCorrection":
+      if (record.commandVersion === "3")
+        return "Settlement attribution Correction";
       return record.commandVersion === "2"
         ? "Settlement Correction"
         : "Cash repayment Correction";
     case "createFinanceAdvanceCorrection":
-      return "Advance Correction";
+      return record.commandVersion === "2"
+        ? "Debtor attribution Correction"
+        : "Advance Correction";
     case "createFinanceLedger":
       return "Ledger";
     case "createFinanceAccount":
@@ -525,12 +540,17 @@ export async function prepareSubmission(
     commandVersion:
       command.operation === "createFinanceSettlement"
         ? settlementCommandVersion(command.body)
-        : (command.operation === "createFinanceAdvance" &&
-              "participantShares" in command.body) ||
-            (command.operation === "createFinanceSettlementCorrection" &&
-              command.body.forgivenessAmount)
-          ? "2"
-          : "1",
+        : command.operation === "createFinanceSettlementCorrection" &&
+            command.body.correctedParticipantId
+          ? "3"
+          : (command.operation === "createFinanceAdvance" &&
+                "participantShares" in command.body) ||
+              (command.operation === "createFinanceSettlementCorrection" &&
+                command.body.forgivenessAmount) ||
+              (command.operation === "createFinanceAdvanceCorrection" &&
+                command.body.debtorAttribution)
+            ? "2"
+            : "1",
     ...structuredClone(command),
     endpoint: endpointFor(command),
     preparedAt: new Date().toISOString(),

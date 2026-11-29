@@ -166,7 +166,10 @@ export function parseSettlementSource(
       (item) =>
         item.id === id &&
         item.ledgerId === ledgerId &&
-        (!participantId || item.participantId === participantId),
+        (!participantId ||
+          item.participantId === participantId ||
+          ("originalParticipantId" in item &&
+            item.originalParticipantId === participantId)),
       "Settlement source does not match its addressed scope.",
     )
     .parse(data);

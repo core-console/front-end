@@ -1,4 +1,5 @@
 import { useListFinanceSettlementCorrections } from "@/api/generated/core-console";
+import type { ParticipantResponse } from "@/api/generated/schemas";
 import { parseSettlementCorrection } from "./settlement-correction";
 import { SettlementCorrectionConsequences } from "./settlement-correction-consequences";
 import { Button } from "@/components/ui/button";
@@ -9,10 +10,12 @@ export function SettlementCorrectionHistory({
   ledgerId,
   settlementId,
   includesForgiveness = false,
+  participants = [],
 }: {
   ledgerId: string;
   settlementId: string;
   includesForgiveness?: boolean;
+  participants?: ParticipantResponse[];
 }) {
   const historyName = includesForgiveness
     ? "Settlement Correction history"
@@ -79,7 +82,11 @@ export function SettlementCorrectionHistory({
           <p>
             Actor {r.actorId} · Correction confirmed {r.confirmedAt}
           </p>
-          <SettlementCorrectionConsequences plan={r} ledgerId={ledgerId} />
+          <SettlementCorrectionConsequences
+            plan={r}
+            ledgerId={ledgerId}
+            participants={participants}
+          />
         </section>
       ))}
     </section>

@@ -25,7 +25,6 @@ import {
   cashCorrection,
   cashCorrectionDraft,
   cashCorrectionPreview,
-  correctionMoney,
 } from "@/test/advance-correction-fixtures";
 let creates = 0;
 beforeEach(() => {
@@ -139,6 +138,7 @@ it("blocks inexact shares without rounding or requesting preview", async () => {
 it("opens correction for an Advance with applied Credit and locks its date and attribution", async () => {
   const source = {
     ...before,
+    hasConfirmedAllocations: true,
     obligation: {
       ...before.obligation,
       creditApplied: { amount: "1.00", currency: "CNY" },
@@ -167,47 +167,13 @@ it("opens correction for an Advance with applied Credit and locks its date and a
   ).toBeDisabled();
   expect(creates).toBe(0);
 });
-it("keeps date and attribution locked after effective forgiveness reaches zero", async () => {
-  const forgiven = correctionMoney("5.01");
-  const zero = correctionMoney("0.00");
-  const past = {
-    ...cashCorrection,
-    before: {
-      ...cashBefore,
-      obligation: {
-        ...cashBefore.obligation,
-        forgiven,
-        remaining: zero,
-      },
-    },
-    accountEffects: cashCorrection.accountEffects.map((effect) =>
-      effect.accountId === cashBefore.obligation.receivableAccountId
-        ? { ...effect, balanceBefore: zero }
-        : effect,
-    ),
-    forgivenessRestatements: [
-      {
-        settlementId: "01234567-890a-4bcd-8def-0123456789ab",
-        confirmationOrder: 8,
-        position: 1,
-        obligationId: cashBefore.obligation.id,
-        transactionDate: cashBefore.transactionDate,
-        expenseTransactionId: "12345678-90ab-4cde-8f00-1234567890ab",
-        originalForgiven: forgiven,
-        forgivenBefore: forgiven,
-        forgivenAfter: zero,
-      },
-    ],
-  };
+it("keeps the debtor Correction available and locks ordinary reassignment after the last Allocation is released", async () => {
   server.use(
     http.get("*/api/finance/ledgers/:ledger/advances/:id", () =>
-      HttpResponse.json(past.after),
-    ),
-    http.get("*/api/finance/ledgers/:ledger/advances/:id/corrections", () =>
-      HttpResponse.json([past]),
+      HttpResponse.json({ ...before, hasConfirmedAllocations: true }),
     ),
   );
-  const { dialog } = await open();
+  const { user, dialog } = await open();
   await waitFor(() =>
     expect(
       within(dialog).getByLabelText("Original financial date"),
@@ -218,6 +184,15 @@ it("keeps date and attribution locked after effective forgiveness reaches zero",
   ).toBeDisabled();
   expect(within(dialog).getByLabelText("Participant 1")).toBeDisabled();
   expect(within(dialog).getByLabelText("Participant 1 share")).toBeEnabled();
+  await user.keyboard("{Escape}");
+  const attribution = await screen.findByRole("button", {
+    name: "Correct debtor attribution",
+  });
+  expect(attribution).toBeEnabled();
+  await user.click(attribution);
+  expect(
+    screen.getByRole("dialog", { name: "Correct debtor attribution" }),
+  ).toBeVisible();
 });
 
 it("previews and confirms a cash release with receipt-origin credit", async () => {

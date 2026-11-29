@@ -1208,7 +1208,7 @@
             "type": "object"
           },
           "commandVersion": {
-            "const": "1",
+            "enum": ["1", "2"],
             "title": "Commandversion",
             "type": "string"
           },
@@ -1290,7 +1290,7 @@
             "type": "string"
           },
           "commandVersion": {
-            "const": "1",
+            "enum": ["1", "2"],
             "title": "Commandversion",
             "type": "string"
           },
@@ -1405,6 +1405,13 @@
             "type": "string"
           },
           "after": { "$ref": "#/components/schemas/SharedAdvanceResponse" },
+          "appliedCreditOrigins": {
+            "items": {
+              "$ref": "#/components/schemas/CorrectionReturnedCreditOrigin"
+            },
+            "title": "Appliedcreditorigins",
+            "type": "array"
+          },
           "before": {
             "anyOf": [
               { "$ref": "#/components/schemas/AdvanceResponse" },
@@ -1423,6 +1430,12 @@
             },
             "title": "Creditapplications",
             "type": "array"
+          },
+          "debtorAttribution": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/DebtorAttribution" },
+              { "type": "null" }
+            ]
           },
           "financialEffectsAfter": {
             "items": {
@@ -1521,7 +1534,7 @@
             "type": "string"
           },
           "commandVersion": {
-            "const": "1",
+            "enum": ["1", "2"],
             "title": "Commandversion",
             "type": "string"
           },
@@ -1576,6 +1589,13 @@
             "type": "string"
           },
           "after": { "$ref": "#/components/schemas/SharedAdvanceResponse" },
+          "appliedCreditOrigins": {
+            "items": {
+              "$ref": "#/components/schemas/CorrectionReturnedCreditOrigin"
+            },
+            "title": "Appliedcreditorigins",
+            "type": "array"
+          },
           "before": {
             "anyOf": [
               { "$ref": "#/components/schemas/AdvanceResponse" },
@@ -1599,6 +1619,12 @@
             },
             "title": "Creditapplications",
             "type": "array"
+          },
+          "debtorAttribution": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/DebtorAttribution" },
+              { "type": "null" }
+            ]
           },
           "financialEffectsAfter": {
             "items": {
@@ -1674,7 +1700,7 @@
             "type": "string"
           },
           "commandVersion": {
-            "const": "1",
+            "enum": ["1", "2"],
             "title": "Commandversion",
             "type": "string"
           },
@@ -1738,7 +1764,7 @@
             "type": "string"
           },
           "commandVersion": {
-            "const": "1",
+            "enum": ["1", "2"],
             "title": "Commandversion",
             "type": "string"
           },
@@ -2170,6 +2196,11 @@
             "title": "Fundingaccountid",
             "type": "string"
           },
+          "hasConfirmedAllocations": {
+            "default": false,
+            "title": "Hasconfirmedallocations",
+            "type": "boolean"
+          },
           "id": { "format": "uuid", "title": "Id", "type": "string" },
           "ledgerId": {
             "format": "uuid",
@@ -2541,6 +2572,18 @@
             "format": "uuid",
             "title": "Obligationid",
             "type": "string"
+          },
+          "originalCashPaid": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/MoneyResponse" },
+              { "type": "null" }
+            ]
+          },
+          "originalRemainingAfter": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/MoneyResponse" },
+              { "type": "null" }
+            ]
           },
           "position": { "title": "Position", "type": "integer" },
           "remainingAfter": { "$ref": "#/components/schemas/MoneyResponse" },
@@ -3051,6 +3094,18 @@
             "title": "Obligationid",
             "type": "string"
           },
+          "originalCashPaid": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/MoneyResponse" },
+              { "type": "null" }
+            ]
+          },
+          "originalRemainingAfter": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/MoneyResponse" },
+              { "type": "null" }
+            ]
+          },
           "position": { "title": "Position", "type": "integer" },
           "remainingAfter": { "$ref": "#/components/schemas/MoneyResponse" },
           "sourceDate": {
@@ -3188,6 +3243,13 @@
           "note": {
             "anyOf": [{ "type": "string" }, { "type": "null" }],
             "title": "Note"
+          },
+          "originalParticipantId": {
+            "anyOf": [
+              { "format": "uuid", "type": "string" },
+              { "type": "null" }
+            ],
+            "title": "Originalparticipantid"
           },
           "participantId": {
             "format": "uuid",
@@ -3339,6 +3401,13 @@
             "format": "uuid",
             "title": "Obligationid",
             "type": "string"
+          },
+          "payerParticipantId": {
+            "anyOf": [
+              { "format": "uuid", "type": "string" },
+              { "type": "null" }
+            ],
+            "title": "Payerparticipantid"
           },
           "position": { "title": "Position", "type": "integer" },
           "receiptAmount": { "$ref": "#/components/schemas/MoneyResponse" },
@@ -4148,6 +4217,13 @@
             "anyOf": [{ "type": "string" }, { "type": "null" }],
             "title": "Note"
           },
+          "originalParticipantId": {
+            "anyOf": [
+              { "format": "uuid", "type": "string" },
+              { "type": "null" }
+            ],
+            "title": "Originalparticipantid"
+          },
           "participantId": {
             "format": "uuid",
             "title": "Participantid",
@@ -4220,6 +4296,24 @@
           "transactionCount"
         ],
         "title": "DayActivityByCurrencyResponse",
+        "type": "object"
+      },
+      "DebtorAttribution": {
+        "additionalProperties": false,
+        "properties": {
+          "correctedParticipantId": {
+            "format": "uuid",
+            "title": "Correctedparticipantid",
+            "type": "string"
+          },
+          "originalParticipantId": {
+            "format": "uuid",
+            "title": "Originalparticipantid",
+            "type": "string"
+          }
+        },
+        "required": ["originalParticipantId", "correctedParticipantId"],
+        "title": "DebtorAttribution",
         "type": "object"
       },
       "ExpenseTransactionResponse": {
@@ -4531,6 +4625,13 @@
             "anyOf": [{ "type": "string" }, { "type": "null" }],
             "title": "Note"
           },
+          "originalParticipantId": {
+            "anyOf": [
+              { "format": "uuid", "type": "string" },
+              { "type": "null" }
+            ],
+            "title": "Originalparticipantid"
+          },
           "participantId": {
             "format": "uuid",
             "title": "Participantid",
@@ -4683,6 +4784,13 @@
           "note": {
             "anyOf": [{ "type": "string" }, { "type": "null" }],
             "title": "Note"
+          },
+          "originalParticipantId": {
+            "anyOf": [
+              { "format": "uuid", "type": "string" },
+              { "type": "null" }
+            ],
+            "title": "Originalparticipantid"
           },
           "participantId": {
             "format": "uuid",
@@ -5829,6 +5937,13 @@
             "anyOf": [{ "type": "string" }, { "type": "null" }],
             "title": "Note"
           },
+          "originalParticipantId": {
+            "anyOf": [
+              { "format": "uuid", "type": "string" },
+              { "type": "null" }
+            ],
+            "title": "Originalparticipantid"
+          },
           "participantId": {
             "format": "uuid",
             "title": "Participantid",
@@ -5914,6 +6029,13 @@
             "anyOf": [{ "type": "string" }, { "type": "null" }],
             "title": "Note"
           },
+          "originalParticipantId": {
+            "anyOf": [
+              { "format": "uuid", "type": "string" },
+              { "type": "null" }
+            ],
+            "title": "Originalparticipantid"
+          },
           "participantId": {
             "format": "uuid",
             "title": "Participantid",
@@ -5987,6 +6109,13 @@
           "note": {
             "anyOf": [{ "type": "string" }, { "type": "null" }],
             "title": "Note"
+          },
+          "originalParticipantId": {
+            "anyOf": [
+              { "format": "uuid", "type": "string" },
+              { "type": "null" }
+            ],
+            "title": "Originalparticipantid"
           },
           "participantId": {
             "format": "uuid",
@@ -6114,7 +6243,7 @@
             "type": "object"
           },
           "commandVersion": {
-            "enum": ["1", "2"],
+            "enum": ["1", "2", "3"],
             "title": "Commandversion",
             "type": "string"
           },
@@ -6197,7 +6326,7 @@
             "type": "string"
           },
           "commandVersion": {
-            "enum": ["1", "2"],
+            "enum": ["1", "2", "3"],
             "title": "Commandversion",
             "type": "string"
           },
@@ -6315,6 +6444,13 @@
             "title": "Confirmationorder",
             "type": "integer"
           },
+          "correctedParticipantId": {
+            "anyOf": [
+              { "format": "uuid", "type": "string" },
+              { "type": "null" }
+            ],
+            "title": "Correctedparticipantid"
+          },
           "creditCorrection": {
             "anyOf": [
               { "$ref": "#/components/schemas/ReceiptCreditCorrection" },
@@ -6351,10 +6487,24 @@
             "title": "Originalconfirmedat",
             "type": "string"
           },
+          "originalScopeParticipantId": {
+            "anyOf": [
+              { "format": "uuid", "type": "string" },
+              { "type": "null" }
+            ],
+            "title": "Originalscopeparticipantid"
+          },
           "participantId": {
             "format": "uuid",
             "title": "Participantid",
             "type": "string"
+          },
+          "participantPositions": {
+            "items": {
+              "$ref": "#/components/schemas/CorrectionParticipantPosition"
+            },
+            "title": "Participantpositions",
+            "type": "array"
           },
           "previewToken": { "title": "Previewtoken", "type": "string" },
           "reason": { "title": "Reason", "type": "string" },
@@ -6456,7 +6606,7 @@
             "type": "string"
           },
           "commandVersion": {
-            "enum": ["1", "2"],
+            "enum": ["1", "2", "3"],
             "title": "Commandversion",
             "type": "string"
           },
@@ -6516,6 +6666,13 @@
             "title": "Confirmedat",
             "type": "string"
           },
+          "correctedParticipantId": {
+            "anyOf": [
+              { "format": "uuid", "type": "string" },
+              { "type": "null" }
+            ],
+            "title": "Correctedparticipantid"
+          },
           "creditCorrection": {
             "anyOf": [
               { "$ref": "#/components/schemas/ReceiptCreditCorrection" },
@@ -6558,10 +6715,24 @@
             "title": "Originalconfirmedat",
             "type": "string"
           },
+          "originalScopeParticipantId": {
+            "anyOf": [
+              { "format": "uuid", "type": "string" },
+              { "type": "null" }
+            ],
+            "title": "Originalscopeparticipantid"
+          },
           "participantId": {
             "format": "uuid",
             "title": "Participantid",
             "type": "string"
+          },
+          "participantPositions": {
+            "items": {
+              "$ref": "#/components/schemas/CorrectionParticipantPosition"
+            },
+            "title": "Participantpositions",
+            "type": "array"
           },
           "previewToken": { "title": "Previewtoken", "type": "string" },
           "reason": { "title": "Reason", "type": "string" },
@@ -6630,7 +6801,7 @@
             "type": "string"
           },
           "commandVersion": {
-            "enum": ["1", "2"],
+            "enum": ["1", "2", "3"],
             "title": "Commandversion",
             "type": "string"
           },
@@ -6694,7 +6865,7 @@
             "type": "string"
           },
           "commandVersion": {
-            "enum": ["1", "2"],
+            "enum": ["1", "2", "3"],
             "title": "Commandversion",
             "type": "string"
           },
@@ -7081,6 +7252,13 @@
             "anyOf": [{ "type": "string" }, { "type": "null" }],
             "title": "Note"
           },
+          "originalParticipantId": {
+            "anyOf": [
+              { "format": "uuid", "type": "string" },
+              { "type": "null" }
+            ],
+            "title": "Originalparticipantid"
+          },
           "participantId": {
             "format": "uuid",
             "title": "Participantid",
@@ -7373,6 +7551,11 @@
             "format": "uuid",
             "title": "Fundingaccountid",
             "type": "string"
+          },
+          "hasConfirmedAllocations": {
+            "default": false,
+            "title": "Hasconfirmedallocations",
+            "type": "boolean"
           },
           "id": { "format": "uuid", "title": "Id", "type": "string" },
           "ledgerId": {
@@ -9332,6 +9515,27 @@
                     "title": "OpeningBalanceV1",
                     "type": "object"
                   },
+                  "debtorAttribution": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "correctedParticipantId": {
+                        "format": "uuid",
+                        "title": "Correctedparticipantid",
+                        "type": "string"
+                      },
+                      "originalParticipantId": {
+                        "format": "uuid",
+                        "title": "Originalparticipantid",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "originalParticipantId",
+                      "correctedParticipantId"
+                    ],
+                    "title": "DebtorAttribution",
+                    "type": "object"
+                  },
                   "fundingAccountId": {
                     "format": "uuid",
                     "title": "Fundingaccountid",
@@ -9421,7 +9625,7 @@
                   "reason",
                   "previewToken"
                 ],
-                "title": "AdvanceCorrectionCommandV1",
+                "title": "AdvanceAttributionCorrectionCommandV2",
                 "type": "object"
               }
             }
@@ -9551,6 +9755,27 @@
                     "title": "OpeningBalanceV1",
                     "type": "object"
                   },
+                  "debtorAttribution": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "correctedParticipantId": {
+                        "format": "uuid",
+                        "title": "Correctedparticipantid",
+                        "type": "string"
+                      },
+                      "originalParticipantId": {
+                        "format": "uuid",
+                        "title": "Originalparticipantid",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "originalParticipantId",
+                      "correctedParticipantId"
+                    ],
+                    "title": "DebtorAttribution",
+                    "type": "object"
+                  },
                   "fundingAccountId": {
                     "format": "uuid",
                     "title": "Fundingaccountid",
@@ -9634,7 +9859,7 @@
                   "advanceId",
                   "reason"
                 ],
-                "title": "AdvanceCorrectionDraftV1",
+                "title": "AdvanceAttributionCorrectionDraft",
                 "type": "object"
               }
             }
@@ -12056,6 +12281,11 @@
                     ],
                     "title": "Categoryid"
                   },
+                  "correctedParticipantId": {
+                    "format": "uuid",
+                    "title": "Correctedparticipantid",
+                    "type": "string"
+                  },
                   "excessDisposition": {
                     "enum": ["none", "retainCredit", "acceptIncome"],
                     "title": "Excessdisposition",
@@ -12234,6 +12464,11 @@
                       { "type": "null" }
                     ],
                     "title": "Categoryid"
+                  },
+                  "correctedParticipantId": {
+                    "format": "uuid",
+                    "title": "Correctedparticipantid",
+                    "type": "string"
                   },
                   "excessDisposition": {
                     "enum": ["none", "retainCredit", "acceptIncome"],
