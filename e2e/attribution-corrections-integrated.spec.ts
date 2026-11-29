@@ -229,8 +229,12 @@ for (const { title, moved, retainedCash, credit, withReturn } of [
         "5",
       );
     }
-    const accountPath = `${base}/accounts/${cash}`;
-    const bankBefore = await seeded.read(accountPath);
+    const readFundingAccount = async () =>
+      (await seeded.read(`${base}/accounts`)).find(
+        (account: { id: string }) => account.id === cash,
+      );
+    const bankBefore = await readFundingAccount();
+    expect(bankBefore).toMatchObject({ id: cash });
     const errors = await routeBackend(page);
     await page.goto(
       `/finance/advances?ledger=${ledger}&participant_id=${alex}&advance_id=${advance}`,
@@ -283,7 +287,7 @@ for (const { title, moved, retainedCash, credit, withReturn } of [
         { cashPaid: money(retainedCash), originalCashPaid: money("60.00") },
       ],
     });
-    expect(await seeded.read(accountPath)).toEqual(bankBefore);
+    expect(await readFundingAccount()).toEqual(bankBefore);
     if (returned)
       expect(await seeded.read(`${base}/settlements/${returned.id}`)).toEqual(
         returned.initial,
