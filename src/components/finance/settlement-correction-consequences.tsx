@@ -17,11 +17,14 @@ export function SettlementCorrectionConsequences({
   participants?: ParticipantResponse[];
 }) {
   const forgiveness = !!p.before.forgivenessAmount;
+  const accountChange = p.receivingAccountChange;
   const credit = p.creditCorrection;
   const returns = credit?.returns ?? [];
   const creditHeading = returns.length
     ? "Credit applications and actual returns"
-    : "Applied credit consequences";
+    : accountChange
+      ? "Receipt Credit"
+      : "Applied credit consequences";
   const person = (id: string) => {
     const participant = participants.find((item) => item.id === id);
     return participant ? `${participant.name} · ${id}` : id;
@@ -31,8 +34,22 @@ export function SettlementCorrectionConsequences({
       <p>
         Settlement {p.settlementId}
         {!p.correctedParticipantId && ` · Participant ${p.participantId}`}
-        {p.receivingAccountId && ` · Receiving Account ${p.receivingAccountId}`}
+        {!accountChange &&
+          p.receivingAccountId &&
+          ` · Receiving Account ${p.receivingAccountId}`}
       </p>
+      {accountChange && (
+        <dl>
+          <dt>Previous receiving Account</dt>
+          <dd>
+            {accountChange.before.name} · {accountChange.before.id}
+          </dd>
+          <dt>Corrected receiving Account</dt>
+          <dd>
+            {accountChange.after.name} · {accountChange.after.id}
+          </dd>
+        </dl>
+      )}
       {p.correctedParticipantId && (
         <dl>
           <dt>
@@ -71,14 +88,14 @@ export function SettlementCorrectionConsequences({
             {money(p.after.retainedCredit)} · Available from receipt{" "}
             {money(credit.origin.available)} → {money(credit.availableAfter)}
           </p>
-          {!p.correctedParticipantId && (
+          {!p.correctedParticipantId && !accountChange && (
             <p>
               Participant outstanding receivables{" "}
               {money(credit.participantPosition.outstandingReceivablesBefore)} →{" "}
               {money(credit.participantPosition.outstandingReceivablesAfter)}
             </p>
           )}
-          {!p.correctedParticipantId && (
+          {!p.correctedParticipantId && !accountChange && (
             <p>
               Participant available credit{" "}
               {money(credit.participantPosition.availableCreditBefore)} →{" "}
@@ -231,12 +248,16 @@ export function SettlementCorrectionConsequences({
         <h4 className="font-semibold">Affected Account balances</h4>
         {p.accountEffects.map((a) => (
           <p key={a.accountId}>
-            {a.accountId} · {a.nature} · {money(a.balanceBefore)} →{" "}
-            {money(a.balanceAfter)}
+            {(accountChange?.before.id === a.accountId
+              ? accountChange.before.name
+              : accountChange?.after.id === a.accountId
+                ? accountChange.after.name
+                : null) ?? a.accountId}{" "}
+            · {a.nature} · {money(a.balanceBefore)} → {money(a.balanceAfter)}
           </p>
         ))}
       </section>
-      {p.receivingAccountId && (
+      {p.receivingAccountId && !accountChange && (
         <p>
           Excess disposition{" "}
           {p.excessDisposition === "none"

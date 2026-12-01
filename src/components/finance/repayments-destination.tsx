@@ -16,7 +16,10 @@ import {
 } from "@/api/generated/schemas";
 import { SettlementCorrectionFormDialog } from "./settlement-correction-form-dialog";
 import { SettlementCorrectionHistory } from "./settlement-correction-history";
-import { settlementCorrectionEligible } from "./settlement-correction";
+import {
+  settlementAccountCorrectionEligible,
+  settlementCorrectionEligible,
+} from "./settlement-correction";
 import { useFinanceSubmissions } from "./finance-submission-context";
 import { CreditApplicationFormDialog } from "./credit-application-form-dialog";
 import { CreditReturnFormDialog } from "./credit-return-form-dialog";
@@ -84,10 +87,11 @@ function SettlementDetail({
   onAttributionConfirmed: (participantId: string) => void;
 }) {
   const [correctionOpen, setCorrectionOpen] = useState<
-    "facts" | "attribution" | null
+    "facts" | "attribution" | "account" | null
   >(null);
   const correctionTrigger = useRef<HTMLButtonElement>(null);
   const attributionTrigger = useRef<HTMLButtonElement>(null);
+  const accountTrigger = useRef<HTMLButtonElement>(null);
   const correctionConfirmed = useRef(false);
   const journal = useFinanceSubmissions();
   const pendingCorrection =
@@ -177,6 +181,19 @@ function SettlementDetail({
                     : "Correct combined Settlement"
                   : "Correct cash repayment"}
               </Button>
+              {settlementAccountCorrectionEligible(item) && (
+                <Button
+                  ref={accountTrigger}
+                  variant="outline"
+                  disabled={correctionUnavailable}
+                  onClick={() => {
+                    correctionConfirmed.current = false;
+                    setCorrectionOpen("account");
+                  }}
+                >
+                  Correct receiving Account
+                </Button>
+              )}
               {"allocations" in item && item.allocations.length > 0 && (
                 <Button
                   ref={attributionTrigger}
@@ -206,6 +223,8 @@ function SettlementDetail({
                 <SettlementCorrectionFormDialog
                   source={item}
                   attribution={correctionOpen === "attribution"}
+                  accountOnly={correctionOpen === "account"}
+                  accounts={accounts}
                   refreshingSource={query.isFetching}
                   refreshSource={query.refetch}
                   participants={participants}
@@ -220,7 +239,9 @@ function SettlementDetail({
                     const trigger =
                       correctionOpen === "attribution"
                         ? attributionTrigger.current
-                        : correctionTrigger.current;
+                        : correctionOpen === "account"
+                          ? accountTrigger.current
+                          : correctionTrigger.current;
                     return correctionConfirmed.current ||
                       !trigger ||
                       trigger.disabled

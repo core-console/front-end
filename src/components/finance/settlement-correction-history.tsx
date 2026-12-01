@@ -1,6 +1,6 @@
 import { useListFinanceSettlementCorrections } from "@/api/generated/core-console";
 import type { ParticipantResponse } from "@/api/generated/schemas";
-import { parseSettlementCorrection } from "./settlement-correction";
+import { parseSettlementCorrectionHistory } from "./settlement-correction";
 import { SettlementCorrectionConsequences } from "./settlement-correction-consequences";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertTitle } from "@/components/ui/alert";
@@ -22,17 +22,8 @@ export function SettlementCorrectionHistory({
     : "Cash repayment Correction history";
   const query = useListFinanceSettlementCorrections(ledgerId, settlementId, {
     query: {
-      select: (response) => {
-        const rows = response.data.map((data) =>
-          parseSettlementCorrection(data, ledgerId, settlementId),
-        );
-        if (
-          new Set(rows.map((r) => r.id)).size !== rows.length ||
-          rows.some((r, i) => r.revision !== i + 1)
-        )
-          throw new Error("Invalid Correction history order.");
-        return rows;
-      },
+      select: (response) =>
+        parseSettlementCorrectionHistory(response.data, ledgerId, settlementId),
     },
   });
   return (

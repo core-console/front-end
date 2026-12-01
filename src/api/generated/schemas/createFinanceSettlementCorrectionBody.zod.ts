@@ -7,38 +7,52 @@
  */
 import * as zod from "zod";
 
-export const createFinanceSettlementCorrectionBodyPreviewTokenRegExp =
+export const createFinanceSettlementCorrectionBodyOnePreviewTokenRegExp =
   new RegExp("^[0-9a-f]{64}$");
-export const createFinanceSettlementCorrectionBodyReasonMax = 500;
+export const createFinanceSettlementCorrectionBodyOneReasonMax = 500;
 
-export const CreateFinanceSettlementCorrectionBody = zod.strictObject({
-  amount: zod.strictObject({
-    amount: zod
-      .string()
-      .describe(
-        "Plain base-10 decimal string. A non-zero value may have at most 131,072 integer digits after insignificant leading zeros are removed. V1 precision is CNY/USD: 2 and JPY: 0; excess fractional digits are invalid, even zeros.",
-      ),
-    currency: zod.enum(["CNY", "JPY", "USD"]),
-  }),
-  categoryId: zod.union([zod.uuid(), zod.null()]),
-  correctedParticipantId: zod.uuid().optional(),
-  excessDisposition: zod.enum(["none", "retainCredit", "acceptIncome"]),
-  forgivenessAmount: zod
-    .strictObject({
+export const createFinanceSettlementCorrectionBodyTwoPreviewTokenRegExp =
+  new RegExp("^[0-9a-f]{64}$");
+export const createFinanceSettlementCorrectionBodyTwoReasonMax = 500;
+
+export const CreateFinanceSettlementCorrectionBody = zod.union([
+  zod.strictObject({
+    amount: zod.strictObject({
       amount: zod
         .string()
         .describe(
           "Plain base-10 decimal string. A non-zero value may have at most 131,072 integer digits after insignificant leading zeros are removed. V1 precision is CNY/USD: 2 and JPY: 0; excess fractional digits are invalid, even zeros.",
         ),
       currency: zod.enum(["CNY", "JPY", "USD"]),
-    })
-    .optional(),
-  previewToken: zod
-    .string()
-    .regex(createFinanceSettlementCorrectionBodyPreviewTokenRegExp),
-  reason: zod.string().max(createFinanceSettlementCorrectionBodyReasonMax),
-  settlementId: zod.uuid(),
-});
+    }),
+    categoryId: zod.union([zod.uuid(), zod.null()]),
+    correctedParticipantId: zod.uuid().optional(),
+    excessDisposition: zod.enum(["none", "retainCredit", "acceptIncome"]),
+    forgivenessAmount: zod
+      .strictObject({
+        amount: zod
+          .string()
+          .describe(
+            "Plain base-10 decimal string. A non-zero value may have at most 131,072 integer digits after insignificant leading zeros are removed. V1 precision is CNY/USD: 2 and JPY: 0; excess fractional digits are invalid, even zeros.",
+          ),
+        currency: zod.enum(["CNY", "JPY", "USD"]),
+      })
+      .optional(),
+    previewToken: zod
+      .string()
+      .regex(createFinanceSettlementCorrectionBodyOnePreviewTokenRegExp),
+    reason: zod.string().max(createFinanceSettlementCorrectionBodyOneReasonMax),
+    settlementId: zod.uuid(),
+  }),
+  zod.strictObject({
+    correctedReceivingAccountId: zod.uuid(),
+    previewToken: zod
+      .string()
+      .regex(createFinanceSettlementCorrectionBodyTwoPreviewTokenRegExp),
+    reason: zod.string().max(createFinanceSettlementCorrectionBodyTwoReasonMax),
+    settlementId: zod.uuid(),
+  }),
+]);
 
 export type CreateFinanceSettlementCorrectionBody = zod.input<
   typeof CreateFinanceSettlementCorrectionBody

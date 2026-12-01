@@ -122,6 +122,14 @@ const receiptCorrectionCommand = z.strictObject({
   body: settlementCorrectionCommand,
   workflow: z.literal("settlementCorrection"),
 });
+
+function settlementCorrectionCommandVersion(
+  body: z.infer<typeof settlementCorrectionCommand>,
+) {
+  if ("correctedReceivingAccountId" in body) return "4";
+  if (body.correctedParticipantId) return "3";
+  return body.forgivenessAmount ? "2" : "1";
+}
 export type CreateSubmissionCommand =
   | Omit<z.infer<typeof receiptCorrectionCommand>, "endpoint">
   | Omit<z.infer<typeof correctionCommand>, "endpoint">
@@ -154,7 +162,7 @@ function recordsFor<T extends z.ZodRawShape, V extends z.ZodType>(
 }
 const recordSchema = z
   .discriminatedUnion("operation", [
-    recordsFor(receiptCorrectionCommand.shape, z.enum(["1", "2", "3"])),
+    recordsFor(receiptCorrectionCommand.shape, z.enum(["1", "2", "3", "4"])),
     recordsFor(correctionCommand.shape, z.enum(["1", "2"])),
     recordsFor(ledgerCommand.shape, z.literal("1")),
     recordsFor(accountCommand.shape, z.literal("1")),
@@ -170,12 +178,7 @@ const recordSchema = z
   .refine(
     (record) =>
       record.operation !== "createFinanceSettlementCorrection" ||
-      record.commandVersion ===
-        (record.body.correctedParticipantId
-          ? "3"
-          : record.body.forgivenessAmount
-            ? "2"
-            : "1"),
+      record.commandVersion === settlementCorrectionCommandVersion(record.body),
     "Settlement Correction grammar does not match its command version.",
   )
   .refine(
@@ -234,6 +237,7 @@ export function submissionLabel(
 ) {
   switch (record.operation) {
     case "createFinanceSettlementCorrection":
+      if (record.commandVersion === "4") return "Receiving Account Correction";
       if (record.commandVersion === "3")
         return "Settlement attribution Correction";
       return record.commandVersion === "2"
@@ -326,8 +330,11 @@ function endpointFor(command: CreateSubmissionCommand) {
 }
 
 export function submissionDescription(record: FinanceSubmission) {
-  if (record.operation === "createFinanceSettlementCorrection")
+  if (record.operation === "createFinanceSettlementCorrection") {
+    if ("correctedReceivingAccountId" in record.body)
+      return `${submissionLabel(record)} · ${record.body.settlementId} · Account ${record.body.correctedReceivingAccountId} · Reason ${record.body.reason}`;
     return `${submissionLabel(record)} · ${record.body.settlementId} · Cash ${record.body.amount.amount} ${record.body.amount.currency}${record.body.forgivenessAmount ? ` · Forgiven ${record.body.forgivenessAmount.amount} ${record.body.forgivenessAmount.currency}` : ""} · Reason ${record.body.reason} · Excess ${record.body.excessDisposition} · Category ${record.body.categoryId ?? "Uncategorized"}`;
+  }
   if (record.operation === "createFinanceAdvanceCorrection")
     return [
       "Advance Correction",
@@ -540,13 +547,10 @@ export async function prepareSubmission(
     commandVersion:
       command.operation === "createFinanceSettlement"
         ? settlementCommandVersion(command.body)
-        : command.operation === "createFinanceSettlementCorrection" &&
-            command.body.correctedParticipantId
-          ? "3"
+        : command.operation === "createFinanceSettlementCorrection"
+          ? settlementCorrectionCommandVersion(command.body)
           : (command.operation === "createFinanceAdvance" &&
                 "participantShares" in command.body) ||
-              (command.operation === "createFinanceSettlementCorrection" &&
-                command.body.forgivenessAmount) ||
               (command.operation === "createFinanceAdvanceCorrection" &&
                 command.body.debtorAttribution)
             ? "2"

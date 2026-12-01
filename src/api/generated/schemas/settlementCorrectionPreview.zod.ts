@@ -503,6 +503,21 @@ export const SettlementCorrectionPreview = zod.strictObject({
     .optional(),
   previewToken: zod.string(),
   reason: zod.string(),
+  receivingAccountChange: zod
+    .union([
+      zod.strictObject({
+        after: zod.strictObject({
+          id: zod.uuid(),
+          name: zod.string(),
+        }),
+        before: zod.strictObject({
+          id: zod.uuid(),
+          name: zod.string(),
+        }),
+      }),
+      zod.null(),
+    ])
+    .optional(),
   receivingAccountId: zod.union([zod.uuid(), zod.null()]),
   selectedObligationIds: zod.union([zod.array(zod.uuid()), zod.null()]),
   settlementId: zod.uuid(),

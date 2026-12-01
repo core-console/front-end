@@ -27,6 +27,7 @@ import {
   getGetFinanceAdvanceCorrectionQueryKey,
   createFinanceSettlement,
   getFinanceSettlement,
+  listFinanceSettlementCorrections,
   getGetFinanceSettlementQueryKey,
   getListFinanceParticipantSettlementsQueryKey,
   getGetFinanceParticipantPositionsQueryKey,
@@ -56,7 +57,10 @@ import {
   MeResponse,
 } from "@/api/generated/schemas";
 import { env } from "@/config/env";
-import { parseSettlementCorrection } from "./settlement-correction";
+import {
+  parseSettlementCorrection,
+  parseSettlementCorrectionHistory,
+} from "./settlement-correction";
 import { parseCorrection } from "./advance-correction";
 import { parseAdvanceSource, advanceObligations } from "./advance-source";
 import { parseSettlementSource } from "./settlement-source";
@@ -394,9 +398,7 @@ export function FinanceSubmissionsProvider({ children }: PropsWithChildren) {
                   settlement.payingAccountId !==
                     record.body.payingAccountId)) ||
               ("receivingAccountId" in record.body &&
-                (!("receivingAccountId" in settlement) ||
-                  settlement.receivingAccountId !==
-                    record.body.receivingAccountId)) ||
+                !("receivingAccountId" in settlement)) ||
               ("kind" in record.body &&
                 (!("kind" in settlement) ||
                   settlement.kind !== record.body.kind ||
@@ -423,6 +425,36 @@ export function FinanceSubmissionsProvider({ children }: PropsWithChildren) {
               throw new Error(
                 "Settlement source does not match the confirmed command.",
               );
+            if (
+              "receivingAccountId" in record.body &&
+              "receivingAccountId" in settlement &&
+              record.body.receivingAccountId !== settlement.receivingAccountId
+            ) {
+              const history = await listFinanceSettlementCorrections(
+                record.targetLedgerId,
+                id,
+                { cache: "no-store" },
+              );
+              let receivingAccountId = record.body.receivingAccountId;
+              for (const {
+                receivingAccountChange,
+              } of parseSettlementCorrectionHistory(
+                history.data,
+                record.targetLedgerId,
+                id,
+              )) {
+                if (!receivingAccountChange) continue;
+                if (receivingAccountChange.before.id !== receivingAccountId)
+                  throw new Error(
+                    "Correction history does not match the original receiving Account.",
+                  );
+                receivingAccountId = receivingAccountChange.after.id;
+              }
+              if (receivingAccountId !== settlement.receivingAccountId)
+                throw new Error(
+                  "Correction history does not identify the current receiving Account.",
+                );
+            }
             if (!matches(record)) return {};
             const key = getGetFinanceSettlementQueryKey(
               record.targetLedgerId,
@@ -475,6 +507,17 @@ export function FinanceSubmissionsProvider({ children }: PropsWithChildren) {
                   record.body.advanceId,
                   id,
                 );
+            if (
+              cash &&
+              "correctedReceivingAccountId" in record.body &&
+              (!("receivingAccountChange" in correction) ||
+                correction.receivingAccountChange?.after.id !==
+                  record.body.correctedReceivingAccountId ||
+                correction.previewToken !== record.body.previewToken)
+            )
+              throw new Error(
+                "The confirmed receiving Account Correction did not match the recorded command.",
+              );
             if (!matches(record)) return {};
             const key = cash
               ? getGetFinanceSettlementCorrectionQueryKey(

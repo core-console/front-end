@@ -16,10 +16,14 @@ const reason = z.string().refine((value) => {
   const length = [...correctionText(value)].length;
   return length > 0 && length <= 500;
 });
-export const settlementCorrectionDraft =
-  PreviewFinanceSettlementCorrectionBody.extend({ reason });
-export const settlementCorrectionCommand =
-  CreateFinanceSettlementCorrectionBody.extend({ reason });
+export const settlementCorrectionDraft = z.union([
+  PreviewFinanceSettlementCorrectionBody.options[0].extend({ reason }),
+  PreviewFinanceSettlementCorrectionBody.options[1].extend({ reason }),
+]);
+export const settlementCorrectionCommand = z.union([
+  CreateFinanceSettlementCorrectionBody.options[0].extend({ reason }),
+  CreateFinanceSettlementCorrectionBody.options[1].extend({ reason }),
+]);
 
 const sum = (values: string[]) =>
   values.reduce((a, b) => subtract(a, subtract("0", b)), "0");
@@ -29,6 +33,21 @@ export function settlementCorrectionEligible(source: SettlementSource) {
     !("kind" in source) ||
     source.kind === "combined" ||
     source.kind === "forgiveness"
+  );
+}
+
+function effectiveReceiptAmount(source: SettlementSource) {
+  return (
+    ("effectiveCashAmount" in source ? source.effectiveCashAmount : null)
+      ?.amount ?? source.amount.amount
+  );
+}
+
+export function settlementAccountCorrectionEligible(source: SettlementSource) {
+  return (
+    settlementCorrectionEligible(source) &&
+    "receivingAccountId" in source &&
+    /[1-9]/.test(effectiveReceiptAmount(source))
   );
 }
 
@@ -50,9 +69,11 @@ function validCreditCorrection(
     origin.transactionDate !== p.transactionDate ||
     origin.confirmedAt !== p.originalConfirmedAt ||
     Boolean(origin.hasReturnedCredit) !== returns.length > 0 ||
-    returns.length > 0 !== Boolean(directCash) ||
+    (!p.receivingAccountChange && returns.length > 0 !== Boolean(directCash)) ||
     participantPosition.participantId !== p.participantId ||
-    (applications.length === 0 && returns.length === 0) ||
+    (!p.receivingAccountChange &&
+      applications.length === 0 &&
+      returns.length === 0) ||
     !validCorrectionReturns(returns, origin, p.before.amount.currency)
   )
     return false;
@@ -284,8 +305,52 @@ function validCashPlan(p: SettlementCorrectionPreview, ledgerId: string) {
     )
   );
 }
+function validAccountPlan(p: SettlementCorrectionPreview, ledgerId: string) {
+  const change = p.receivingAccountChange;
+  if (
+    !change ||
+    change.before.id !== p.receivingAccountId ||
+    change.before.id === change.after.id
+  )
+    return false;
+  const before = p.accountEffects.find(
+    (account) => account.accountId === change.before.id,
+  );
+  const after = p.accountEffects.find(
+    (account) => account.accountId === change.after.id,
+  );
+  const { amount, currency } = p.before.amount;
+  return (
+    /^[0-9a-f]{64}$/.test(p.previewToken) &&
+    !p.correctedParticipantId &&
+    /^\d+(?:\.\d+)?$/.test(amount) &&
+    /[1-9]/.test(amount) &&
+    JSON.stringify(p.before) === JSON.stringify(p.after) &&
+    JSON.stringify(p.obligationsBefore) ===
+      JSON.stringify(p.obligationsAfter) &&
+    p.obligationsBefore.every((item) => item.ledgerId === ledgerId) &&
+    p.accountEffects.length === 2 &&
+    !!before &&
+    !!after &&
+    [before, after].every(
+      (account) =>
+        account.balanceBefore.currency === currency &&
+        account.balanceAfter.currency === currency,
+    ) &&
+    equal(
+      subtract(before.balanceAfter.amount, before.balanceBefore.amount),
+      before.nature === "asset" ? subtract("0", amount) : amount,
+    ) &&
+    equal(
+      subtract(after.balanceAfter.amount, after.balanceBefore.amount),
+      after.nature === "asset" ? amount : subtract("0", amount),
+    )
+  );
+}
+
 function validPlan(p: SettlementCorrectionPreview, ledgerId: string) {
   if (!validCreditCorrection(p, ledgerId)) return false;
+  if (p.receivingAccountChange) return validAccountPlan(p, ledgerId);
   if (p.correctedParticipantId) {
     const positions = p.participantPositions ?? [];
     const selected = new Set(p.selectedObligationIds);
@@ -352,31 +417,37 @@ export function parseSettlementCorrectionPreview(
       p.settlementId === source.id &&
       p.settlementId === draft.settlementId &&
       p.participantId === source.participantId &&
-      (p.correctedParticipantId ?? undefined) ===
-        draft.correctedParticipantId &&
       p.receivingAccountId ===
         ("receivingAccountId" in source ? source.receivingAccountId : null) &&
       p.transactionDate === source.transactionDate &&
       p.originalConfirmedAt === source.confirmedAt &&
       p.confirmationOrder === source.confirmationOrder &&
       p.before.amount.currency === source.amount.currency &&
-      p.after.amount.currency === draft.amount.currency &&
-      equal(p.after.amount.amount, draft.amount.amount) &&
-      (draft.correctedParticipantId
-        ? !p.after.forgivenessAmount ||
-          equal(p.after.forgivenessAmount.amount, "0")
-        : draft.forgivenessAmount
-          ? p.after.forgivenessAmount?.currency ===
-              draft.forgivenessAmount.currency &&
-            equal(
-              p.after.forgivenessAmount.amount,
-              draft.forgivenessAmount.amount,
-            )
-          : !p.after.forgivenessAmount) &&
       p.reason === correctionText(draft.reason) &&
-      p.excessDisposition === draft.excessDisposition &&
-      (Boolean(draft.correctedParticipantId) ||
-        p.after.categoryId === draft.categoryId) &&
+      ("correctedReceivingAccountId" in draft
+        ? settlementAccountCorrectionEligible(source) &&
+          p.receivingAccountChange?.after.id ===
+            draft.correctedReceivingAccountId &&
+          equal(p.before.amount.amount, effectiveReceiptAmount(source))
+        : !p.receivingAccountChange &&
+          (p.correctedParticipantId ?? undefined) ===
+            draft.correctedParticipantId &&
+          p.after.amount.currency === draft.amount.currency &&
+          equal(p.after.amount.amount, draft.amount.amount) &&
+          (draft.correctedParticipantId
+            ? !p.after.forgivenessAmount ||
+              equal(p.after.forgivenessAmount.amount, "0")
+            : draft.forgivenessAmount
+              ? p.after.forgivenessAmount?.currency ===
+                  draft.forgivenessAmount.currency &&
+                equal(
+                  p.after.forgivenessAmount.amount,
+                  draft.forgivenessAmount.amount,
+                )
+              : !p.after.forgivenessAmount) &&
+          p.excessDisposition === draft.excessDisposition &&
+          (Boolean(draft.correctedParticipantId) ||
+            p.after.categoryId === draft.categoryId)) &&
       JSON.stringify(p.selectedObligationIds) ===
         JSON.stringify(
           "selectedObligationIds" in source
@@ -399,4 +470,20 @@ export function parseSettlementCorrection(
       p.revision > 0 &&
       validPlan(p, ledgerId),
   ).parse(data);
+}
+
+export function parseSettlementCorrectionHistory(
+  data: unknown[],
+  ledgerId: string,
+  settlementId: string,
+) {
+  const rows = data.map((row) =>
+    parseSettlementCorrection(row, ledgerId, settlementId),
+  );
+  if (
+    !unique(rows.map((row) => row.id)) ||
+    rows.some((row, index) => row.revision !== index + 1)
+  )
+    throw new Error("Invalid Correction history order.");
+  return rows;
 }

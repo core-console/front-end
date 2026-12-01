@@ -100,6 +100,7 @@ async function seedFinance(request: APIRequestContext, blairName = "Blair") {
     (await read(`${base}/participants/${participantId}/positions`))[0];
   return {
     read,
+    create,
     confirm,
     advance,
     repay,
@@ -118,7 +119,7 @@ async function routeBackend(
   page: Page,
   options: {
     conflictPath?: string;
-    loseAttributionResponse?: () => boolean;
+    loseCorrectionResponse?: () => boolean | Promise<boolean>;
   } = {},
 ) {
   const errors: string[] = [];
@@ -142,7 +143,7 @@ async function routeBackend(
       route.request().method() === "POST" &&
       url.pathname.endsWith("/settlement-corrections") &&
       response.status() === 201 &&
-      options.loseAttributionResponse?.()
+      (await options.loseCorrectionResponse?.())
     ) {
       await route.fulfill({ status: 201, json: {} });
       return;
@@ -418,6 +419,310 @@ test("blocks payer attribution that conflicts with an actual Credit return", asy
   expect(errors).toEqual([]);
 });
 
+test("receiving Account Correction preserves original Settlement recovery after successive account changes", async ({
+  page,
+  request,
+}) => {
+  const seeded = await seedFinance(request);
+  const { base, ledger, alex, cash } = seeded;
+  await seeded.advance(alex, "100.00");
+  const errors = await routeBackend(page);
+  await page.goto(`/finance/repayments?ledger=${ledger}`);
+  await page
+    .getByRole("button", { name: "Record repayment", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Record repayment" });
+  await dialog.getByLabel("Participant", { exact: true }).selectOption(alex);
+  await dialog
+    .getByLabel("Receiving Account", { exact: true })
+    .selectOption(cash);
+  await dialog.getByLabel("Amount", { exact: true }).fill("40.00");
+  await dialog.getByLabel("Date", { exact: true }).fill("2026-10-22");
+  await dialog.getByRole("button", { name: "Preview repayment" }).click();
+  await dialog.getByRole("button", { name: "Confirm repayment" }).click();
+  const recovery = page.getByRole("region", {
+    name: "Finance submission recovery",
+  });
+  const sourceLink = recovery.getByRole("link", {
+    name: "Open Settlement",
+    exact: true,
+  });
+  await expect(sourceLink).toBeVisible();
+  const [receipt] = await seeded.read(
+    `${base}/participants/${alex}/settlements`,
+  );
+  const refreshed =
+    "Settlement is confirmed. Its retained Allocations are available";
+  await expect(recovery).toContainText(refreshed);
+  for (const name of ["Wallet B", "Wallet C"]) {
+    const target = await seeded.create(`${base}/accounts`, {
+      name,
+      nature: "asset",
+      currency: "CNY",
+      openingBalance: money("200.00"),
+      trackingStartDate: "2026-10-22",
+    });
+    await seeded.confirm(
+      `${base}/settlement-corrections`,
+      {
+        settlementId: receipt.id,
+        correctedReceivingAccountId: target,
+        reason: `Receipt account was ${name}`,
+      },
+      "4",
+    );
+    const sourceRead = page.waitForResponse(
+      (response) =>
+        response.request().method() === "GET" &&
+        response.url().endsWith(`/settlements/${receipt.id}`),
+    );
+    await recovery
+      .getByRole("button", { name: "Refresh Settlement source" })
+      .click();
+    expect(await (await sourceRead).json()).toMatchObject({
+      receivingAccountId: target,
+    });
+    await expect(
+      recovery.getByRole("button", { name: "Refresh Settlement source" }),
+    ).toBeEnabled();
+    await expect(recovery).toContainText(refreshed);
+  }
+  await sourceLink.click();
+  await expect(
+    page.getByRole("region", { name: "Confirmed Settlement" }),
+  ).toContainText("Wallet C");
+  expect(
+    await seeded.read(`${base}/participants/${alex}/settlements`),
+  ).toHaveLength(1);
+  expect(errors).toEqual([]);
+});
+
+test("receiving Account Correction refreshes a stale source and preserves the selected replacement", async ({
+  page,
+  request,
+}) => {
+  const seeded = await seedFinance(request);
+  const { base, ledger, alex } = seeded;
+  const [targetB, targetC] = await Promise.all(
+    ["Wallet B", "Wallet C"].map((name) =>
+      seeded.create(`${base}/accounts`, {
+        name,
+        nature: "asset",
+        currency: "CNY",
+        openingBalance: money("200.00"),
+        trackingStartDate: "2026-10-22",
+      }),
+    ),
+  );
+  await seeded.advance(alex, "100.00");
+  const receipt = await seeded.repay("40.00");
+  const errors = await routeBackend(page);
+  let previews = 0;
+  page.on("request", (request) => {
+    if (
+      request.method() === "POST" &&
+      request.url().endsWith("/settlement-corrections/preview")
+    )
+      previews++;
+  });
+  await page.goto(
+    `/finance/repayments?ledger=${ledger}&participant_id=${alex}&settlement_id=${receipt}`,
+  );
+  await page.getByRole("button", { name: "Correct receiving Account" }).click();
+  const dialog = page.getByRole("dialog", {
+    name: "Correct receiving Account",
+  });
+  const account = dialog.getByLabel("Correct receiving Account");
+  const reason = dialog.getByLabel("Reason");
+  const preview = dialog.getByRole("button", { name: "Preview Correction" });
+  const confirm = dialog.getByRole("button", { name: "Confirm Correction" });
+  await account.selectOption(targetC!);
+  await reason.fill("Actual receipt arrived in Wallet C");
+  await seeded.confirm(
+    `${base}/settlement-corrections`,
+    {
+      settlementId: receipt,
+      correctedReceivingAccountId: targetB,
+      reason: "Change A to B",
+    },
+    "4",
+  );
+  const renamed = await request.patch(`${backend}${base}/accounts/${targetC}`, {
+    data: { name: "Wallet C updated" },
+  });
+  expect(renamed.status(), await renamed.text()).toBe(200);
+  await preview.click();
+  await expect(dialog.getByRole("alert")).toContainText(
+    "receiving Account changed",
+  );
+  await expect(dialog).toContainText("Recorded receiving Account Wallet B");
+  await expect(account.locator("option:checked")).toContainText(
+    "Wallet C updated",
+  );
+  await expect(account).toHaveValue(targetC!);
+  await expect(reason).toHaveValue("Actual receipt arrived in Wallet C");
+  await expect(confirm).toHaveCount(0);
+  expect(previews).toBe(1);
+  await preview.click();
+  await expect(confirm).toBeEnabled();
+  await expect(dialog.getByRole("definition")).toHaveText([
+    `Wallet B · ${targetB}`,
+    `Wallet C updated · ${targetC}`,
+  ]);
+  const historyPath = `${base}/settlements/${receipt}/corrections`;
+  expect(await seeded.read(historyPath)).toHaveLength(1);
+  await confirm.click();
+  await expect(dialog).toBeHidden();
+  const history = await seeded.read(historyPath);
+  expect(history).toHaveLength(2);
+  expect(history[1].receivingAccountChange).toMatchObject({
+    before: { id: targetB },
+    after: { id: targetC },
+  });
+  expect(previews).toBe(2);
+  expect(errors).toEqual([]);
+});
+
+test("receiving Account Correction refreshes a stale preview and recovers a committed receipt restatement", async ({
+  page,
+  request,
+}) => {
+  const seeded = await seedFinance(request);
+  const { base, ledger, alex, cash } = seeded;
+  const target = await seeded.create(`${base}/accounts`, {
+    name: "Actual wallet",
+    nature: "asset",
+    currency: "CNY",
+    openingBalance: money("200.00"),
+    trackingStartDate: "2026-10-22",
+  });
+  await seeded.advance(alex, "90.00");
+  const receipt = await seeded.repay("120.00", true);
+  const returned = await seeded.creditReturn();
+  const returning = await seeded.read(`${base}/settlements/${returned}`);
+  const historyPath = `${base}/settlements/${receipt}/corrections`;
+  let loseResponse = false;
+  const errors = await routeBackend(page, {
+    conflictPath: "/settlement-corrections",
+    loseCorrectionResponse: async () => {
+      if (!loseResponse) return false;
+      const history = await seeded.read(historyPath);
+      expect(history).toHaveLength(1);
+      expect(history[0].receivingAccountChange.after.id).toBe(target);
+      expect(await seeded.read(`${base}/settlements/${receipt}`)).toMatchObject(
+        {
+          receivingAccountId: target,
+          amount: money("120.00"),
+        },
+      );
+      expect(await seeded.read(`${base}/accounts`)).toContainEqual(
+        expect.objectContaining({
+          id: target,
+          currentBalance: money("325.00"),
+        }),
+      );
+      return true;
+    },
+  });
+  await page.goto(
+    `/finance/repayments?ledger=${ledger}&participant_id=${alex}&settlement_id=${receipt}`,
+  );
+  const trigger = page.getByRole("button", {
+    name: "Correct receiving Account",
+  });
+  await trigger.focus();
+  await trigger.press("Enter");
+  const dialog = page.getByRole("dialog", {
+    name: "Correct receiving Account",
+  });
+  const account = dialog.getByLabel("Correct receiving Account");
+  const reason = dialog.getByLabel("Reason");
+  const preview = dialog.getByRole("button", { name: "Preview Correction" });
+  const confirm = dialog.getByRole("button", { name: "Confirm Correction" });
+  await expect(account).toBeFocused();
+  await account.selectOption(target);
+  await reason.fill("The receipt originally arrived in the actual wallet");
+  await confirmPreview(page);
+  const affected = dialog.getByRole("region", {
+    name: "Affected Account balances",
+  });
+  await expect(affected).toContainText("200.00 CNY → 320.00 CNY");
+  await expect(
+    dialog.getByRole("region", {
+      name: "Credit applications and actual returns",
+    }),
+  ).toContainText("15.00 CNY");
+  const adjustment = await request.post(
+    `${backend}${base}/balance-adjustments`,
+    {
+      data: {
+        accountId: target,
+        transactionDate: "2026-10-23",
+        expectedDerivedBalance: money("200.00"),
+        targetBalance: money("205.00"),
+        expectedAccountNature: "asset",
+      },
+      headers: {
+        "Idempotency-Key": randomUUID(),
+        "Finance-Command-Version": "1",
+        "Finance-Submission-Owner": (await seeded.read("/api/me")).id,
+      },
+    },
+  );
+  expect(adjustment.status(), await adjustment.text()).toBe(200);
+  await confirm.press("Enter");
+  await expect(
+    dialog.getByText(/Request a fresh complete preview/),
+  ).toBeVisible();
+  await expect(account).toHaveValue(target);
+  await expect(reason).toHaveValue(
+    "The receipt originally arrived in the actual wallet",
+  );
+  await expect(confirm).toHaveCount(0);
+  expect(await seeded.read(historyPath)).toEqual([]);
+  await preview.click();
+  await expect(confirm).toBeFocused();
+  await expect(affected).toContainText("205.00 CNY → 325.00 CNY");
+  loseResponse = true;
+  await confirm.press("Enter");
+  await expect(
+    dialog.getByText(/The original command is retained/),
+  ).toBeVisible();
+  await expect(confirm).toBeDisabled();
+  await dialog
+    .locator("form")
+    .getByRole("button", { name: "Close", exact: true })
+    .click();
+  const recovery = page.getByRole("region", {
+    name: "Finance submission recovery",
+  });
+  await recovery
+    .getByRole("button", { name: "Check outcome", exact: true })
+    .click();
+  const link = recovery.getByRole("link", {
+    name: "Open Receiving Account Correction history",
+  });
+  await expect(link).toBeVisible();
+  await page.reload();
+  await link.click();
+  const history = page.getByRole("region", {
+    name: "Cash Correction revision 1",
+  });
+  await expect(history.getByRole("definition")).toHaveText([
+    `Receiving · ${cash}`,
+    `Actual wallet · ${target}`,
+  ]);
+  await expect(history).toContainText(
+    "The receipt originally arrived in the actual wallet",
+  );
+  await expect(history).toContainText("205.00 CNY → 325.00 CNY");
+  expect(await seeded.read(historyPath)).toHaveLength(1);
+  expect(await seeded.read(`${base}/settlements/${returned}`)).toEqual(
+    returning,
+  );
+  expect(errors).toEqual([]);
+});
+
 test("recovers the first payer Correction after a second correction and distinguishes same-name Participants", async ({
   page,
   request,
@@ -431,7 +736,7 @@ test("recovers the first payer Correction after a second correction and distingu
   let lose = false;
   const errors = await routeBackend(page, {
     conflictPath: "/settlement-corrections",
-    loseAttributionResponse: () => lose,
+    loseCorrectionResponse: () => lose,
   });
   await page.goto(
     `/finance/repayments?ledger=${ledger}&participant_id=${alex}&settlement_id=${receipt}`,

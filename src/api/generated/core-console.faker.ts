@@ -10047,7 +10047,7 @@ export const getCreateFinanceSettlementCorrectionResponseMock = (
   > = {},
 ): SettlementCorrectionCreatedReceipt => ({
   admittedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-  commandVersion: faker.helpers.arrayElement(["1", "2", "3"] as const),
+  commandVersion: faker.helpers.arrayElement(["1", "2", "3", "4"] as const),
   operation: "createFinanceSettlementCorrection",
   outcome: {
     kind: "created",
@@ -10065,7 +10065,7 @@ export const getCreateFinanceSettlementCorrectionResponseMock201 = (
   > = {},
 ): SettlementCorrectionCreatedReceipt => ({
   admittedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-  commandVersion: faker.helpers.arrayElement(["1", "2", "3"] as const),
+  commandVersion: faker.helpers.arrayElement(["1", "2", "3", "4"] as const),
   operation: "createFinanceSettlementCorrection",
   outcome: {
     kind: "created",
@@ -10208,7 +10208,12 @@ export const getCreateFinanceSettlementCorrectionResponseMock404 =
           attemptedBody: {
             [faker.string.alphanumeric(5)]: {},
           },
-          commandVersion: faker.helpers.arrayElement(["1", "2", "3"] as const),
+          commandVersion: faker.helpers.arrayElement([
+            "1",
+            "2",
+            "3",
+            "4",
+          ] as const),
           kind: "definitivelyNotAdmitted",
           operation: "createFinanceSettlementCorrection",
           ownerId: faker.string.uuid(),
@@ -10258,7 +10263,12 @@ export const getCreateFinanceSettlementCorrectionResponseMock404 =
         status: faker.helpers.arrayElement([404, 409, 422] as const),
         submissionReceipt: {
           admittedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-          commandVersion: faker.helpers.arrayElement(["1", "2", "3"] as const),
+          commandVersion: faker.helpers.arrayElement([
+            "1",
+            "2",
+            "3",
+            "4",
+          ] as const),
           operation: "createFinanceSettlementCorrection",
           outcome: {
             kind: "rejected",
@@ -10318,7 +10328,12 @@ export const getCreateFinanceSettlementCorrectionResponseMock409 =
           attemptedBody: {
             [faker.string.alphanumeric(5)]: {},
           },
-          commandVersion: faker.helpers.arrayElement(["1", "2", "3"] as const),
+          commandVersion: faker.helpers.arrayElement([
+            "1",
+            "2",
+            "3",
+            "4",
+          ] as const),
           kind: "definitivelyNotAdmitted",
           operation: "createFinanceSettlementCorrection",
           ownerId: faker.string.uuid(),
@@ -10368,7 +10383,12 @@ export const getCreateFinanceSettlementCorrectionResponseMock409 =
         status: faker.helpers.arrayElement([404, 409, 422] as const),
         submissionReceipt: {
           admittedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-          commandVersion: faker.helpers.arrayElement(["1", "2", "3"] as const),
+          commandVersion: faker.helpers.arrayElement([
+            "1",
+            "2",
+            "3",
+            "4",
+          ] as const),
           operation: "createFinanceSettlementCorrection",
           outcome: {
             kind: "rejected",
@@ -10428,7 +10448,12 @@ export const getCreateFinanceSettlementCorrectionResponseMock422 =
           attemptedBody: {
             [faker.string.alphanumeric(5)]: {},
           },
-          commandVersion: faker.helpers.arrayElement(["1", "2", "3"] as const),
+          commandVersion: faker.helpers.arrayElement([
+            "1",
+            "2",
+            "3",
+            "4",
+          ] as const),
           kind: "definitivelyNotAdmitted",
           operation: "createFinanceSettlementCorrection",
           ownerId: faker.string.uuid(),
@@ -10478,7 +10503,12 @@ export const getCreateFinanceSettlementCorrectionResponseMock422 =
         status: faker.helpers.arrayElement([404, 409, 422] as const),
         submissionReceipt: {
           admittedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-          commandVersion: faker.helpers.arrayElement(["1", "2", "3"] as const),
+          commandVersion: faker.helpers.arrayElement([
+            "1",
+            "2",
+            "3",
+            "4",
+          ] as const),
           operation: "createFinanceSettlementCorrection",
           outcome: {
             kind: "rejected",
@@ -10816,6 +10846,19 @@ export const getPreviewFinanceSettlementCorrectionResponseMock = (
   ]),
   previewToken: faker.string.alpha({ length: { min: 10, max: 20 } }),
   reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  receivingAccountChange: faker.helpers.arrayElement([
+    {
+      after: {
+        id: faker.string.uuid(),
+        name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      },
+      before: {
+        id: faker.string.uuid(),
+        name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      },
+    },
+    null,
+  ]),
   receivingAccountId: faker.helpers.arrayElement([faker.string.uuid(), null]),
   selectedObligationIds: faker.helpers.arrayElement([
     Array.from(
@@ -11100,6 +11143,19 @@ export const getPreviewFinanceSettlementCorrectionResponseMock200 = (
   ]),
   previewToken: faker.string.alpha({ length: { min: 10, max: 20 } }),
   reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  receivingAccountChange: faker.helpers.arrayElement([
+    {
+      after: {
+        id: faker.string.uuid(),
+        name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      },
+      before: {
+        id: faker.string.uuid(),
+        name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      },
+    },
+    null,
+  ]),
   receivingAccountId: faker.helpers.arrayElement([faker.string.uuid(), null]),
   selectedObligationIds: faker.helpers.arrayElement([
     Array.from(
@@ -11514,6 +11570,19 @@ export const getGetFinanceSettlementCorrectionResponseMock = (
   ]),
   previewToken: faker.string.alpha({ length: { min: 10, max: 20 } }),
   reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  receivingAccountChange: faker.helpers.arrayElement([
+    {
+      after: {
+        id: faker.string.uuid(),
+        name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      },
+      before: {
+        id: faker.string.uuid(),
+        name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      },
+    },
+    null,
+  ]),
   receivingAccountId: faker.helpers.arrayElement([faker.string.uuid(), null]),
   revision: faker.number.int(),
   selectedObligationIds: faker.helpers.arrayElement([
@@ -11803,6 +11872,19 @@ export const getGetFinanceSettlementCorrectionResponseMock200 = (
   ]),
   previewToken: faker.string.alpha({ length: { min: 10, max: 20 } }),
   reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  receivingAccountChange: faker.helpers.arrayElement([
+    {
+      after: {
+        id: faker.string.uuid(),
+        name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      },
+      before: {
+        id: faker.string.uuid(),
+        name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      },
+    },
+    null,
+  ]),
   receivingAccountId: faker.helpers.arrayElement([faker.string.uuid(), null]),
   revision: faker.number.int(),
   selectedObligationIds: faker.helpers.arrayElement([
@@ -14813,6 +14895,19 @@ export const getListFinanceSettlementCorrectionsResponseMock =
       ]),
       previewToken: faker.string.alpha({ length: { min: 10, max: 20 } }),
       reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      receivingAccountChange: faker.helpers.arrayElement([
+        {
+          after: {
+            id: faker.string.uuid(),
+            name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+          },
+          before: {
+            id: faker.string.uuid(),
+            name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+          },
+        },
+        null,
+      ]),
       receivingAccountId: faker.helpers.arrayElement([
         faker.string.uuid(),
         null,
@@ -15107,6 +15202,19 @@ export const getListFinanceSettlementCorrectionsResponseMock200 =
       ]),
       previewToken: faker.string.alpha({ length: { min: 10, max: 20 } }),
       reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      receivingAccountChange: faker.helpers.arrayElement([
+        {
+          after: {
+            id: faker.string.uuid(),
+            name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+          },
+          before: {
+            id: faker.string.uuid(),
+            name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+          },
+        },
+        null,
+      ]),
       receivingAccountId: faker.helpers.arrayElement([
         faker.string.uuid(),
         null,
@@ -16689,7 +16797,7 @@ export const getGetFinanceSubmissionResponseSettlementCorrectionSubmissionUnfini
   ): SettlementCorrectionSubmissionUnfinished => ({
     ...{
       admittedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-      commandVersion: faker.helpers.arrayElement(["1", "2", "3"] as const),
+      commandVersion: faker.helpers.arrayElement(["1", "2", "3", "4"] as const),
       operation: faker.helpers.arrayElement([
         "createFinanceSettlementCorrection",
       ] as const),
@@ -17402,7 +17510,7 @@ export const getGetFinanceSubmissionResponseSettlementCorrectionSubmissionReceip
   ): SettlementCorrectionSubmissionReceipt => ({
     ...{
       admittedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-      commandVersion: faker.helpers.arrayElement(["1", "2", "3"] as const),
+      commandVersion: faker.helpers.arrayElement(["1", "2", "3", "4"] as const),
       operation: faker.helpers.arrayElement([
         "createFinanceSettlementCorrection",
       ] as const),

@@ -227,32 +227,24 @@ export function FinanceSubmissionRecovery({
                             <>
                               Open{" "}
                               {record.operation ===
-                              "createFinanceSettlementCorrection"
-                                ? record.commandVersion === "3"
-                                  ? "Settlement attribution Correction history"
-                                  : record.commandVersion === "2"
-                                    ? "Settlement Correction history"
-                                    : "Cash repayment Correction history"
-                                : record.operation ===
-                                    "createFinanceAdvanceCorrection"
-                                  ? record.commandVersion === "2"
-                                    ? "Debtor attribution Correction history"
-                                    : "Advance Correction history"
-                                  : record.operation === "createFinanceLedger"
-                                    ? "Ledger"
+                                "createFinanceSettlementCorrection" ||
+                              record.operation ===
+                                "createFinanceAdvanceCorrection"
+                                ? `${label} history`
+                                : record.operation === "createFinanceLedger"
+                                  ? "Ledger"
+                                  : record.operation === "createFinanceAccount"
+                                    ? "Accounts"
                                     : record.operation ===
-                                        "createFinanceAccount"
-                                      ? "Accounts"
+                                        "createFinanceSettlement"
+                                      ? "Settlement"
                                       : record.operation ===
-                                          "createFinanceSettlement"
-                                        ? "Settlement"
+                                          "createFinanceAdvance"
+                                        ? "Advance"
                                         : record.operation ===
-                                            "createFinanceAdvance"
-                                          ? "Advance"
-                                          : record.operation ===
-                                              "createFinanceCategory"
-                                            ? "Categories"
-                                            : "Transactions"}
+                                            "createFinanceCategory"
+                                          ? "Categories"
+                                          : "Transactions"}
                             </>
                           )}
                         </Link>

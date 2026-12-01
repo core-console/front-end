@@ -7,33 +7,46 @@
  */
 import * as zod from "zod";
 
-export const previewFinanceSettlementCorrectionBodyReasonMax = 500;
+export const previewFinanceSettlementCorrectionBodyOneReasonMax = 500;
 
-export const PreviewFinanceSettlementCorrectionBody = zod.strictObject({
-  amount: zod.strictObject({
-    amount: zod
-      .string()
-      .describe(
-        "Plain base-10 decimal string. A non-zero value may have at most 131,072 integer digits after insignificant leading zeros are removed. V1 precision is CNY/USD: 2 and JPY: 0; excess fractional digits are invalid, even zeros.",
-      ),
-    currency: zod.enum(["CNY", "JPY", "USD"]),
-  }),
-  categoryId: zod.union([zod.uuid(), zod.null()]),
-  correctedParticipantId: zod.uuid().optional(),
-  excessDisposition: zod.enum(["none", "retainCredit", "acceptIncome"]),
-  forgivenessAmount: zod
-    .strictObject({
+export const previewFinanceSettlementCorrectionBodyTwoReasonMax = 500;
+
+export const PreviewFinanceSettlementCorrectionBody = zod.union([
+  zod.strictObject({
+    amount: zod.strictObject({
       amount: zod
         .string()
         .describe(
           "Plain base-10 decimal string. A non-zero value may have at most 131,072 integer digits after insignificant leading zeros are removed. V1 precision is CNY/USD: 2 and JPY: 0; excess fractional digits are invalid, even zeros.",
         ),
       currency: zod.enum(["CNY", "JPY", "USD"]),
-    })
-    .optional(),
-  reason: zod.string().max(previewFinanceSettlementCorrectionBodyReasonMax),
-  settlementId: zod.uuid(),
-});
+    }),
+    categoryId: zod.union([zod.uuid(), zod.null()]),
+    correctedParticipantId: zod.uuid().optional(),
+    excessDisposition: zod.enum(["none", "retainCredit", "acceptIncome"]),
+    forgivenessAmount: zod
+      .strictObject({
+        amount: zod
+          .string()
+          .describe(
+            "Plain base-10 decimal string. A non-zero value may have at most 131,072 integer digits after insignificant leading zeros are removed. V1 precision is CNY/USD: 2 and JPY: 0; excess fractional digits are invalid, even zeros.",
+          ),
+        currency: zod.enum(["CNY", "JPY", "USD"]),
+      })
+      .optional(),
+    reason: zod
+      .string()
+      .max(previewFinanceSettlementCorrectionBodyOneReasonMax),
+    settlementId: zod.uuid(),
+  }),
+  zod.strictObject({
+    correctedReceivingAccountId: zod.uuid(),
+    reason: zod
+      .string()
+      .max(previewFinanceSettlementCorrectionBodyTwoReasonMax),
+    settlementId: zod.uuid(),
+  }),
+]);
 
 export type PreviewFinanceSettlementCorrectionBody = zod.input<
   typeof PreviewFinanceSettlementCorrectionBody
