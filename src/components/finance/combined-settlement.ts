@@ -16,7 +16,7 @@ export function validCombinedComposition(
     "amount" | "forgivenessAmount" | "allocations"
   >,
   selectedIds: string[],
-  date: string,
+  date?: string,
 ) {
   const currency = item.amount.currency;
   if (
@@ -43,7 +43,7 @@ export function validCombinedComposition(
     if (
       row.position !== index + 1 ||
       !selectedIds.includes(row.obligationId) ||
-      row.sourceDate > date ||
+      (date !== undefined && row.sourceDate > date) ||
       seen.has(stageKey) ||
       (!isForgiveness && forgivenessStarted) ||
       value.currency !== currency ||

@@ -33,10 +33,11 @@ export function AdvanceDetail({
   dependenciesReady?: boolean;
   refreshDependencies?: () => Promise<void>;
 }) {
-  const [correcting, setCorrecting] = useState<"facts" | "attribution" | null>(
-    null,
-  );
+  const [correcting, setCorrecting] = useState<
+    "facts" | "attribution" | "date" | null
+  >(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const dateTrigger = useRef<HTMLButtonElement>(null);
   const attributionTrigger = useRef<HTMLButtonElement>(null);
   const journal = useFinanceSubmissions();
   const pending =
@@ -111,6 +112,14 @@ export function AdvanceDetail({
           >
             Correct Advance
           </Button>
+          <Button
+            ref={dateTrigger}
+            variant="outline"
+            disabled={correctionUnavailable}
+            onClick={() => setCorrecting("date")}
+          >
+            Correct Advance date
+          </Button>
           {allocated && (
             <Button
               ref={attributionTrigger}
@@ -136,7 +145,13 @@ export function AdvanceDetail({
                   ? `${funding.name} · ${funding.nature === "liability" ? "Liability" : "Asset"} · ${funding.id}`
                   : item.fundingAccountId,
               ],
-              ["Source date", item.transactionDate],
+              ...(item.originalTransactionDate
+                ? [["Originally recorded date", item.originalTransactionDate]]
+                : []),
+              [
+                item.originalTransactionDate ? "Effective date" : "Source date",
+                item.transactionDate,
+              ],
               ["Total funding", formatFinanceMoney(item.amount)],
               ["Owner share", formatFinanceMoney(item.ownerShare)],
               ["Confirmed at", item.confirmedAt],
@@ -201,6 +216,7 @@ export function AdvanceDetail({
               key={journal.partitionKey + "|" + ledgerId + "|" + advanceId}
               source={item}
               attribution={correcting === "attribution"}
+              dateOnly={correcting === "date"}
               accounts={accounts}
               participants={participants}
               onClose={() => setCorrecting(null)}
@@ -209,7 +225,11 @@ export function AdvanceDetail({
                 void query.refetch();
               }}
               finalFocus={
-                correcting === "attribution" ? attributionTrigger : trigger
+                correcting === "attribution"
+                  ? attributionTrigger
+                  : correcting === "date"
+                    ? dateTrigger
+                    : trigger
               }
               refreshDependencies={async () => {
                 await Promise.allSettled([

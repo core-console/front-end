@@ -14,7 +14,7 @@ const add = (left: string, right: string) =>
 export function validCreditApplicationComposition(
   item: Pick<CreditApplicationResponse, "amount" | "allocations" | "origins">,
   selectedIds: string[],
-  date: string,
+  date?: string,
 ) {
   const currency = item.amount.currency;
   if (
@@ -62,7 +62,7 @@ export function validCreditApplicationComposition(
     if (
       row.position !== index + 1 ||
       !selectedIds.includes(row.obligationId) ||
-      row.sourceDate > date ||
+      (date !== undefined && row.sourceDate > date) ||
       !originIds.has(row.originSettlementId) ||
       !positive(row.creditApplied.amount) ||
       ![row.creditApplied, row.remainingAfter].every(

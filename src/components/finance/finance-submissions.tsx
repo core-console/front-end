@@ -419,7 +419,10 @@ export function FinanceSubmissionsProvider({ children }: PropsWithChildren) {
                       record.body.amount.amount,
                     ),
                   ))) ||
-              settlement.transactionDate !== record.body.transactionDate ||
+              (("originalTransactionDate" in settlement
+                ? settlement.originalTransactionDate
+                : undefined) ?? settlement.transactionDate) !==
+                record.body.transactionDate ||
               settlement.amount.currency !== record.body.amount.currency
             )
               throw new Error(
@@ -507,6 +510,28 @@ export function FinanceSubmissionsProvider({ children }: PropsWithChildren) {
                   record.body.advanceId,
                   id,
                 );
+            if (
+              !cash &&
+              "correctedTransactionDate" in record.body &&
+              (!("transactionDate" in correction.after) ||
+                correction.after.transactionDate !==
+                  record.body.correctedTransactionDate ||
+                correction.previewToken !== record.body.previewToken)
+            )
+              throw new Error(
+                "The confirmed Advance date Correction did not match the recorded command.",
+              );
+            if (
+              cash &&
+              "correctedTransactionDate" in record.body &&
+              (!("correctedTransactionDate" in correction) ||
+                correction.correctedTransactionDate !==
+                  record.body.correctedTransactionDate ||
+                correction.previewToken !== record.body.previewToken)
+            )
+              throw new Error(
+                "The confirmed date Correction did not match the recorded command.",
+              );
             if (
               cash &&
               "correctedReceivingAccountId" in record.body &&

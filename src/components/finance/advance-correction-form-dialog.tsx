@@ -55,6 +55,7 @@ import { Alert, AlertTitle } from "@/components/ui/alert";
 export function AdvanceCorrectionFormDialog({
   source,
   attribution = false,
+  dateOnly = false,
   accounts,
   participants,
   onClose,
@@ -64,6 +65,7 @@ export function AdvanceCorrectionFormDialog({
 }: {
   source: AdvanceSource;
   attribution?: boolean;
+  dateOnly?: boolean;
   accounts: AccountResponse[];
   participants: ParticipantResponse[];
   onClose: () => void;
@@ -118,7 +120,17 @@ export function AdvanceCorrectionFormDialog({
     () => onConfirmed(),
     `${ledgerId}|${source.id}`,
     true,
-    { operation: "createFinanceAdvanceCorrection" },
+    {
+      operation: "createFinanceAdvanceCorrection",
+      onRejected: async (problem) => {
+        if (
+          dateOnly &&
+          ProblemDetails.safeParse(problem).data?.code ===
+            "finance_advance_correction_preview_stale"
+        )
+          await refreshDependencies();
+      },
+    },
   );
   const shown = create.rejected ? null : review;
   const busy =
@@ -141,10 +153,11 @@ export function AdvanceCorrectionFormDialog({
     if (create.rejected) create.startAnother();
     setReview(null);
     const invalid: Record<string, string> = {};
-    const fundingAccountId = attribution ? source.fundingAccountId : funding;
+    const editFacts = !attribution && !dateOnly;
+    const fundingAccountId = editFacts ? funding : source.fundingAccountId;
     const financialDate = attribution ? source.transactionDate : date;
-    const fundedTotal = attribution ? source.amount.amount : amount;
-    const ownerShare = attribution ? source.ownerShare.amount : owner;
+    const fundedTotal = editFacts ? amount : source.amount.amount;
+    const ownerShare = editFacts ? owner : source.ownerShare.amount;
     const account = accounts.find((a) => a.id === fundingAccountId);
     const precision = source.amount.currency === "JPY" ? 0 : 2;
     const validMoney = (value: string, allowZero = false) =>
@@ -160,17 +173,21 @@ export function AdvanceCorrectionFormDialog({
       account.currency !== source.amount.currency
     )
       invalid.funding =
-        "Choose an active funding Account in the original currency.";
+        dateOnly && account?.status === "archived"
+          ? "The original Funding Account is archived."
+          : "Choose an active funding Account in the original currency.";
     if (
       !FinanceRequestDate.safeParse(financialDate).success ||
       (account && financialDate < account.trackingStartDate)
     )
       invalid.date =
         "Enter a valid original financial date on or after Tracking Start Date.";
-    if (!validMoney(fundedTotal))
+    else if (dateOnly && financialDate === source.transactionDate)
+      invalid.date = "Enter a different Advance date.";
+    if (!dateOnly && !validMoney(fundedTotal))
       invalid.amount =
         "Enter positive exact funding within currency precision. Amounts are never rounded.";
-    if (!validMoney(ownerShare, true))
+    if (!dateOnly && !validMoney(ownerShare, true))
       invalid.owner = "Enter an exact non-negative owner share.";
     let correctedShares = shares.map(({ participantId, amount }) => ({
       participantId,
@@ -229,7 +246,7 @@ export function AdvanceCorrectionFormDialog({
       }
     }
     const seen = new Set<string>();
-    if (!attribution)
+    if (editFacts)
       shares.forEach((s, i) => {
         const p = participants.find(
           (p) => p.id === s.participantId && p.ledgerId === ledgerId,
@@ -246,7 +263,7 @@ export function AdvanceCorrectionFormDialog({
         if (!validMoney(s.amount))
           invalid[`share-${i}`] = "Enter a positive exact Participant share.";
       });
-    if (!Object.keys(invalid).length) {
+    if (!dateOnly && !Object.keys(invalid).length) {
       let remainder = subtractExactDecimals(fundedTotal, ownerShare);
       for (const s of correctedShares)
         remainder = subtractExactDecimals(remainder, s.amount);
@@ -254,40 +271,78 @@ export function AdvanceCorrectionFormDialog({
         invalid.amount =
           "Owner and Participant shares must equal total funding exactly. Nothing is rounded or redistributed.";
     }
-    if ([...correctionText(note)].length > 500)
+    if (editFacts && [...correctionText(note)].length > 500)
       invalid.note = "Enter a note of at most 500 characters.";
     setErrors(invalid);
     if (Object.keys(invalid).length) {
-      document.getElementById(`correction-${Object.keys(invalid)[0]}`)?.focus();
+      if (dateOnly && invalid.funding) setError(invalid.funding);
+      const field = Object.keys(invalid).find(
+        (key) => !dateOnly || key !== "funding",
+      );
+      if (field) document.getElementById(`correction-${field}`)?.focus();
       return;
     }
     const m = (value: string) => ({
       amount: value,
       currency: source.amount.currency,
     });
-    const draft = correctionDraftBody.parse({
-      advanceId: source.id,
-      reason,
-      fundingAccountId,
-      transactionDate: financialDate,
-      amount: m(fundedTotal),
-      ownerShare: m(ownerShare),
-      participantShares: correctedShares.map((s) => ({
-        participantId: s.participantId,
-        amount: m(s.amount),
-      })),
-      note: attribution ? source.note : note || null,
-      ...(attribution && {
-        debtorAttribution: {
-          originalParticipantId: originalDebtor,
-          correctedParticipantId: correctedDebtor,
-        },
-      }),
-    });
+    const draft = correctionDraftBody.parse(
+      dateOnly
+        ? {
+            advanceId: source.id,
+            correctedTransactionDate: financialDate,
+            reason,
+          }
+        : {
+            advanceId: source.id,
+            reason,
+            fundingAccountId,
+            transactionDate: financialDate,
+            amount: m(fundedTotal),
+            ownerShare: m(ownerShare),
+            participantShares: correctedShares.map((s) => ({
+              participantId: s.participantId,
+              amount: m(s.amount),
+            })),
+            note: editFacts ? note || null : source.note,
+            ...(attribution && {
+              debtorAttribution: {
+                originalParticipantId: originalDebtor,
+                correctedParticipantId: correctedDebtor,
+              },
+            }),
+          },
+    );
     setError("");
     try {
       const response = await preview.mutateAsync({ ledgerId, data: draft });
       const plan = parseCorrectionPreview(response.data, ledgerId, draft);
+      if (!active.current || !journal.isCurrentNamespace()) return;
+      if (
+        dateOnly &&
+        (plan.before.transactionDate !== source.transactionDate ||
+          plan.before.fundingAccountId !== source.fundingAccountId ||
+          plan.before.note !== source.note ||
+          !correctionEqual(plan.before.amount.amount, source.amount.amount) ||
+          !correctionEqual(
+            plan.before.ownerShare.amount,
+            source.ownerShare.amount,
+          ) ||
+          JSON.stringify(advanceObligations(plan.before)) !==
+            JSON.stringify(advanceObligations(source)))
+      ) {
+        setRefreshing(true);
+        try {
+          await refreshDependencies();
+          if (active.current && journal.isCurrentNamespace())
+            setError(
+              "The Advance changed. Review its current facts and request a fresh preview.",
+            );
+        } finally {
+          if (active.current) setRefreshing(false);
+        }
+        return;
+      }
       if (active.current && journal.isCurrentNamespace())
         setReview({ draft, plan });
     } catch (error) {
@@ -343,12 +398,12 @@ export function AdvanceCorrectionFormDialog({
     },
     {
       id: "date",
-      label: "Original financial date",
+      label: dateOnly ? "Corrected Advance date" : "Original financial date",
       control: (
         <Input
           id="correction-date"
           type="date"
-          readOnly={hasAllocations}
+          readOnly={hasAllocations && !dateOnly}
           value={date}
           onChange={(e) => {
             edit();
@@ -402,12 +457,18 @@ export function AdvanceCorrectionFormDialog({
       >
         <DialogHeader>
           <DialogTitle>
-            {attribution ? "Correct debtor attribution" : "Correct Advance"}
+            {dateOnly
+              ? "Correct Advance date"
+              : attribution
+                ? "Correct debtor attribution"
+                : "Correct Advance"}
           </DialogTitle>
           <DialogDescription>
-            {attribution
-              ? "Identify the correct debtor and the share they originally owed. Actual payers and receipt ownership are preserved."
-              : "Correct the original funding and shares after cash repayment or forgiveness. If the funded amount stays the same, allocate the difference to the owner share or another existing share."}
+            {dateOnly
+              ? `Current effective date ${source.transactionDate}. Enter the corrected date and review any released Allocations.`
+              : attribution
+                ? "Identify the correct debtor and the share they originally owed. Actual payers and receipt ownership are preserved."
+                : "Correct the original funding and shares after cash repayment or forgiveness. If the funded amount stays the same, allocate the difference to the owner share or another existing share."}
           </DialogDescription>
         </DialogHeader>
         <form
@@ -508,7 +569,11 @@ export function AdvanceCorrectionFormDialog({
                 </>
               )}
               {fields
-                .filter((f) => !attribution || f.id === "reason")
+                .filter(
+                  (f) =>
+                    f.id === "reason" ||
+                    (dateOnly ? f.id === "date" : !attribution),
+                )
                 .map((f) => (
                   <Field key={f.id} data-invalid={!!errors[f.id]}>
                     <FieldLabel htmlFor={`correction-${f.id}`}>
@@ -528,6 +593,7 @@ export function AdvanceCorrectionFormDialog({
                   </Field>
                 ))}
               {!attribution &&
+                !dateOnly &&
                 shares.map((share, i) => (
                   <FieldSet key={share.key}>
                     <FieldLegend>Participant {i + 1}</FieldLegend>
@@ -620,7 +686,7 @@ export function AdvanceCorrectionFormDialog({
                     </FieldGroup>
                   </FieldSet>
                 ))}
-              {!attribution && (
+              {!attribution && !dateOnly && (
                 <Button
                   type="button"
                   variant="outline"
@@ -640,7 +706,7 @@ export function AdvanceCorrectionFormDialog({
                   Add Participant
                 </Button>
               )}
-              {!attribution && (
+              {!attribution && !dateOnly && (
                 <Field data-invalid={!!errors.note}>
                   <FieldLabel htmlFor="correction-note">Note</FieldLabel>
                   <Textarea

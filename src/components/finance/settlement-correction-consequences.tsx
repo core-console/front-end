@@ -19,6 +19,16 @@ export function SettlementCorrectionConsequences({
   const forgiveness = !!p.before.forgivenessAmount;
   const accountChange = p.receivingAccountChange;
   const credit = p.creditCorrection;
+  const releasedAllocations = p.before.allocations.flatMap((before, index) => {
+    const after = p.after.allocations[index];
+    const original = before.forgiven ?? before.cashPaid;
+    const current = after?.forgiven ?? after?.cashPaid;
+    return current &&
+      /[1-9]/.test(original.amount) &&
+      !/[1-9]/.test(current.amount)
+      ? [{ before, original }]
+      : [];
+  });
   const returns = credit?.returns ?? [];
   const creditHeading = returns.length
     ? "Credit applications and actual returns"
@@ -64,11 +74,46 @@ export function SettlementCorrectionConsequences({
           <dd>{person(p.correctedParticipantId)}</dd>
         </dl>
       )}
-      <p>
-        {forgiveness ? "Original financial date" : "Original receipt date"}{" "}
-        {p.transactionDate} · Confirmed {p.originalConfirmedAt} · Confirmation
-        order {p.confirmationOrder}
-      </p>
+      {p.correctedTransactionDate ? (
+        <>
+          <p>Originally recorded date {p.originalTransactionDate}</p>
+          <p>
+            Effective date {p.transactionDate} → {p.correctedTransactionDate}
+          </p>
+          <p>
+            Confirmed {p.originalConfirmedAt} · Confirmation order{" "}
+            {p.confirmationOrder}
+          </p>
+          <section aria-label="Date Correction Allocation changes">
+            <h4 className="font-semibold">Released Allocations</h4>
+            {releasedAllocations.length ? (
+              <ul>
+                {releasedAllocations.map(({ before, original }) => (
+                  <li key={before.position}>
+                    Obligation {before.obligationId} reopens by{" "}
+                    {money(original)} · Allocation {before.position} ·{" "}
+                    {before.forgiven
+                      ? "Forgiveness Expense is reduced"
+                      : "Cash stays in the receiving Account and becomes Credit from this receipt"}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p>All effective Allocations stay in place.</p>
+            )}
+          </section>
+        </>
+      ) : (
+        <p>
+          {p.originalTransactionDate
+            ? "Effective date"
+            : forgiveness
+              ? "Original financial date"
+              : "Original receipt date"}{" "}
+          {p.transactionDate} · Confirmed {p.originalConfirmedAt} · Confirmation
+          order {p.confirmationOrder}
+        </p>
+      )}
       <p>
         Confirmed selected scope:{" "}
         {p.selectedObligationIds?.join(", ") ?? "All originally eligible debt"}.

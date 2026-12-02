@@ -6,6 +6,33 @@ import {
   resolveSubmission,
 } from "./submission-journal";
 import { AdvanceCorrectionCreatedReceipt } from "@/api/generated/schemas";
+import { correctionCommandBody } from "./advance-correction";
+
+it("retains the date-only command without a snapshot of the Advance facts", async () => {
+  const namespace = {
+    apiBaseUrl: "https://console.example/api",
+    ownerId: crypto.randomUUID(),
+  };
+  const body = {
+    advanceId: crypto.randomUUID(),
+    correctedTransactionDate: "2026-10-21",
+    reason: "😀".repeat(500),
+    previewToken: "a".repeat(64),
+  };
+  const record = await prepareSubmission(namespace, {
+    operation: "createFinanceAdvanceCorrection",
+    workflow: "advanceCorrection",
+    targetLedgerId: crypto.randomUUID(),
+    body,
+  });
+  expect(await readSubmission(record)).toMatchObject({
+    commandVersion: "3",
+    body,
+  });
+  expect(
+    correctionCommandBody.safeParse({ ...body, note: "stale facts" }).success,
+  ).toBe(false);
+});
 
 it("durably reopens an exact correction command with Unicode and Money, isolating owner and version evidence", async () => {
   const namespace = {

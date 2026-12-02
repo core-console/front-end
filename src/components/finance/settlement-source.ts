@@ -44,10 +44,12 @@ export const settlementSourceSchema = z
     ),
     CreditApplicationResponse.refine(
       (item) =>
-        validCreditApplicationComposition(
-          item,
-          item.selectedObligationIds,
-          item.transactionDate,
+        validCreditApplicationComposition(item, item.selectedObligationIds) &&
+        item.allocations.every(
+          (row) =>
+            row.sourceDate <= item.transactionDate ||
+            (row.effectiveCreditApplied &&
+              equalDecimal(row.effectiveCreditApplied.amount, "0")),
         ),
       "Credit application does not match its origins or selected debt.",
     ),
@@ -65,13 +67,19 @@ export const settlementSourceSchema = z
             ),
           },
           item.selectedObligationIds,
-          item.transactionDate,
         ) &&
         item.allocations.every(
           (row, index) =>
             row.position === index + 1 &&
             item.selectedObligationIds.includes(row.obligationId) &&
-            row.sourceDate <= item.transactionDate &&
+            (row.sourceDate <= item.transactionDate ||
+              equalDecimal(
+                ("forgiven" in row
+                  ? (row.effectiveForgiven ?? row.forgiven)
+                  : (row.effectiveCashPaid ?? row.cashPaid)
+                ).amount,
+                "0",
+              )) &&
             ("forgiven" in row
               ? validEffectiveAmount(
                   row.forgiven,
@@ -113,7 +121,11 @@ export const settlementSourceSchema = z
         item.allocations.every(
           (row) =>
             item.selectedObligationIds.includes(row.obligationId) &&
-            row.sourceDate <= item.transactionDate &&
+            (row.sourceDate <= item.transactionDate ||
+              equalDecimal(
+                (row.effectiveForgiven ?? row.forgiven).amount,
+                "0",
+              )) &&
             row.forgiven.currency === item.amount.currency &&
             validEffectiveAmount(
               row.forgiven,

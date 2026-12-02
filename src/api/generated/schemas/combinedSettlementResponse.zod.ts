@@ -219,6 +219,7 @@ export const CombinedSettlementResponse = zod.strictObject({
   ledgerId: zod.uuid(),
   note: zod.union([zod.string(), zod.null()]),
   originalParticipantId: zod.union([zod.uuid(), zod.null()]).optional(),
+  originalTransactionDate: zod.union([zod.iso.date(), zod.null()]).optional(),
   participantId: zod.uuid(),
   reason: zod.string(),
   receivingAccountId: zod.uuid(),

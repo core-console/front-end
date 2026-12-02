@@ -1208,7 +1208,7 @@
             "type": "object"
           },
           "commandVersion": {
-            "enum": ["1", "2"],
+            "enum": ["1", "2", "3"],
             "title": "Commandversion",
             "type": "string"
           },
@@ -1290,7 +1290,7 @@
             "type": "string"
           },
           "commandVersion": {
-            "enum": ["1", "2"],
+            "enum": ["1", "2", "3"],
             "title": "Commandversion",
             "type": "string"
           },
@@ -1534,7 +1534,7 @@
             "type": "string"
           },
           "commandVersion": {
-            "enum": ["1", "2"],
+            "enum": ["1", "2", "3"],
             "title": "Commandversion",
             "type": "string"
           },
@@ -1700,7 +1700,7 @@
             "type": "string"
           },
           "commandVersion": {
-            "enum": ["1", "2"],
+            "enum": ["1", "2", "3"],
             "title": "Commandversion",
             "type": "string"
           },
@@ -1764,7 +1764,7 @@
             "type": "string"
           },
           "commandVersion": {
-            "enum": ["1", "2"],
+            "enum": ["1", "2", "3"],
             "title": "Commandversion",
             "type": "string"
           },
@@ -2212,6 +2212,13 @@
             "title": "Note"
           },
           "obligation": { "$ref": "#/components/schemas/ObligationResponse" },
+          "originalTransactionDate": {
+            "anyOf": [
+              { "format": "date", "type": "string" },
+              { "type": "null" }
+            ],
+            "title": "Originaltransactiondate"
+          },
           "ownerShare": { "$ref": "#/components/schemas/MoneyResponse" },
           "transactionDate": {
             "format": "date",
@@ -3251,6 +3258,13 @@
             ],
             "title": "Originalparticipantid"
           },
+          "originalTransactionDate": {
+            "anyOf": [
+              { "format": "date", "type": "string" },
+              { "type": "null" }
+            ],
+            "title": "Originaltransactiondate"
+          },
           "participantId": {
             "format": "uuid",
             "title": "Participantid",
@@ -4234,6 +4248,13 @@
             ],
             "title": "Originalparticipantid"
           },
+          "originalTransactionDate": {
+            "anyOf": [
+              { "format": "date", "type": "string" },
+              { "type": "null" }
+            ],
+            "title": "Originaltransactiondate"
+          },
           "participantId": {
             "format": "uuid",
             "title": "Participantid",
@@ -4642,6 +4663,13 @@
             ],
             "title": "Originalparticipantid"
           },
+          "originalTransactionDate": {
+            "anyOf": [
+              { "format": "date", "type": "string" },
+              { "type": "null" }
+            ],
+            "title": "Originaltransactiondate"
+          },
           "participantId": {
             "format": "uuid",
             "title": "Participantid",
@@ -4801,6 +4829,13 @@
               { "type": "null" }
             ],
             "title": "Originalparticipantid"
+          },
+          "originalTransactionDate": {
+            "anyOf": [
+              { "format": "date", "type": "string" },
+              { "type": "null" }
+            ],
+            "title": "Originaltransactiondate"
           },
           "participantId": {
             "format": "uuid",
@@ -5968,6 +6003,13 @@
             ],
             "title": "Originalparticipantid"
           },
+          "originalTransactionDate": {
+            "anyOf": [
+              { "format": "date", "type": "string" },
+              { "type": "null" }
+            ],
+            "title": "Originaltransactiondate"
+          },
           "participantId": {
             "format": "uuid",
             "title": "Participantid",
@@ -6060,6 +6102,13 @@
             ],
             "title": "Originalparticipantid"
           },
+          "originalTransactionDate": {
+            "anyOf": [
+              { "format": "date", "type": "string" },
+              { "type": "null" }
+            ],
+            "title": "Originaltransactiondate"
+          },
           "participantId": {
             "format": "uuid",
             "title": "Participantid",
@@ -6140,6 +6189,13 @@
               { "type": "null" }
             ],
             "title": "Originalparticipantid"
+          },
+          "originalTransactionDate": {
+            "anyOf": [
+              { "format": "date", "type": "string" },
+              { "type": "null" }
+            ],
+            "title": "Originaltransactiondate"
           },
           "participantId": {
             "format": "uuid",
@@ -6267,7 +6323,7 @@
             "type": "object"
           },
           "commandVersion": {
-            "enum": ["1", "2", "3", "4"],
+            "enum": ["1", "2", "3", "4", "5"],
             "title": "Commandversion",
             "type": "string"
           },
@@ -6350,7 +6406,7 @@
             "type": "string"
           },
           "commandVersion": {
-            "enum": ["1", "2", "3", "4"],
+            "enum": ["1", "2", "3", "4", "5"],
             "title": "Commandversion",
             "type": "string"
           },
@@ -6475,6 +6531,13 @@
             ],
             "title": "Correctedparticipantid"
           },
+          "correctedTransactionDate": {
+            "anyOf": [
+              { "format": "date", "type": "string" },
+              { "type": "null" }
+            ],
+            "title": "Correctedtransactiondate"
+          },
           "creditCorrection": {
             "anyOf": [
               { "$ref": "#/components/schemas/ReceiptCreditCorrection" },
@@ -6517,6 +6580,13 @@
               { "type": "null" }
             ],
             "title": "Originalscopeparticipantid"
+          },
+          "originalTransactionDate": {
+            "anyOf": [
+              { "format": "date", "type": "string" },
+              { "type": "null" }
+            ],
+            "title": "Originaltransactiondate"
           },
           "participantId": {
             "format": "uuid",
@@ -6636,7 +6706,7 @@
             "type": "string"
           },
           "commandVersion": {
-            "enum": ["1", "2", "3", "4"],
+            "enum": ["1", "2", "3", "4", "5"],
             "title": "Commandversion",
             "type": "string"
           },
@@ -6703,6 +6773,13 @@
             ],
             "title": "Correctedparticipantid"
           },
+          "correctedTransactionDate": {
+            "anyOf": [
+              { "format": "date", "type": "string" },
+              { "type": "null" }
+            ],
+            "title": "Correctedtransactiondate"
+          },
           "creditCorrection": {
             "anyOf": [
               { "$ref": "#/components/schemas/ReceiptCreditCorrection" },
@@ -6751,6 +6828,13 @@
               { "type": "null" }
             ],
             "title": "Originalscopeparticipantid"
+          },
+          "originalTransactionDate": {
+            "anyOf": [
+              { "format": "date", "type": "string" },
+              { "type": "null" }
+            ],
+            "title": "Originaltransactiondate"
           },
           "participantId": {
             "format": "uuid",
@@ -6837,7 +6921,7 @@
             "type": "string"
           },
           "commandVersion": {
-            "enum": ["1", "2", "3", "4"],
+            "enum": ["1", "2", "3", "4", "5"],
             "title": "Commandversion",
             "type": "string"
           },
@@ -6901,7 +6985,7 @@
             "type": "string"
           },
           "commandVersion": {
-            "enum": ["1", "2", "3", "4"],
+            "enum": ["1", "2", "3", "4", "5"],
             "title": "Commandversion",
             "type": "string"
           },
@@ -7295,6 +7379,13 @@
             ],
             "title": "Originalparticipantid"
           },
+          "originalTransactionDate": {
+            "anyOf": [
+              { "format": "date", "type": "string" },
+              { "type": "null" }
+            ],
+            "title": "Originaltransactiondate"
+          },
           "participantId": {
             "format": "uuid",
             "title": "Participantid",
@@ -7607,6 +7698,13 @@
             "items": { "$ref": "#/components/schemas/ObligationResponse" },
             "title": "Obligations",
             "type": "array"
+          },
+          "originalTransactionDate": {
+            "anyOf": [
+              { "format": "date", "type": "string" },
+              { "type": "null" }
+            ],
+            "title": "Originaltransactiondate"
           },
           "ownerShare": { "$ref": "#/components/schemas/MoneyResponse" },
           "transactionDate": {
@@ -9526,143 +9624,180 @@
           "content": {
             "application/json": {
               "schema": {
-                "additionalProperties": false,
-                "properties": {
-                  "advanceId": {
-                    "format": "uuid",
-                    "title": "Advanceid",
-                    "type": "string"
-                  },
-                  "amount": {
+                "anyOf": [
+                  {
                     "additionalProperties": false,
                     "properties": {
+                      "advanceId": {
+                        "format": "uuid",
+                        "title": "Advanceid",
+                        "type": "string"
+                      },
                       "amount": {
-                        "description": "Plain base-10 decimal string. A non-zero value may have at most 131,072 integer digits after insignificant leading zeros are removed. V1 precision is CNY/USD: 2 and JPY: 0; excess fractional digits are invalid, even zeros.",
-                        "title": "Amount",
+                        "additionalProperties": false,
+                        "properties": {
+                          "amount": {
+                            "description": "Plain base-10 decimal string. A non-zero value may have at most 131,072 integer digits after insignificant leading zeros are removed. V1 precision is CNY/USD: 2 and JPY: 0; excess fractional digits are invalid, even zeros.",
+                            "title": "Amount",
+                            "type": "string"
+                          },
+                          "currency": {
+                            "enum": ["CNY", "JPY", "USD"],
+                            "title": "Currency",
+                            "type": "string"
+                          }
+                        },
+                        "required": ["amount", "currency"],
+                        "title": "OpeningBalanceV1",
+                        "type": "object"
+                      },
+                      "debtorAttribution": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "correctedParticipantId": {
+                            "format": "uuid",
+                            "title": "Correctedparticipantid",
+                            "type": "string"
+                          },
+                          "originalParticipantId": {
+                            "format": "uuid",
+                            "title": "Originalparticipantid",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "originalParticipantId",
+                          "correctedParticipantId"
+                        ],
+                        "title": "DebtorAttribution",
+                        "type": "object"
+                      },
+                      "fundingAccountId": {
+                        "format": "uuid",
+                        "title": "Fundingaccountid",
                         "type": "string"
                       },
-                      "currency": {
-                        "enum": ["CNY", "JPY", "USD"],
-                        "title": "Currency",
-                        "type": "string"
-                      }
-                    },
-                    "required": ["amount", "currency"],
-                    "title": "OpeningBalanceV1",
-                    "type": "object"
-                  },
-                  "debtorAttribution": {
-                    "additionalProperties": false,
-                    "properties": {
-                      "correctedParticipantId": {
-                        "format": "uuid",
-                        "title": "Correctedparticipantid",
+                      "note": {
+                        "anyOf": [{ "type": "string" }, { "type": "null" }],
+                        "maxLength": 500,
+                        "title": "Note"
+                      },
+                      "ownerShare": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "amount": {
+                            "description": "Plain base-10 decimal string. A non-zero value may have at most 131,072 integer digits after insignificant leading zeros are removed. V1 precision is CNY/USD: 2 and JPY: 0; excess fractional digits are invalid, even zeros.",
+                            "title": "Amount",
+                            "type": "string"
+                          },
+                          "currency": {
+                            "enum": ["CNY", "JPY", "USD"],
+                            "title": "Currency",
+                            "type": "string"
+                          }
+                        },
+                        "required": ["amount", "currency"],
+                        "title": "OpeningBalanceV1",
+                        "type": "object"
+                      },
+                      "participantShares": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "amount": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "amount": {
+                                  "description": "Plain base-10 decimal string. A non-zero value may have at most 131,072 integer digits after insignificant leading zeros are removed. V1 precision is CNY/USD: 2 and JPY: 0; excess fractional digits are invalid, even zeros.",
+                                  "title": "Amount",
+                                  "type": "string"
+                                },
+                                "currency": {
+                                  "enum": ["CNY", "JPY", "USD"],
+                                  "title": "Currency",
+                                  "type": "string"
+                                }
+                              },
+                              "required": ["amount", "currency"],
+                              "title": "OpeningBalanceV1",
+                              "type": "object"
+                            },
+                            "participantId": {
+                              "format": "uuid",
+                              "title": "Participantid",
+                              "type": "string"
+                            }
+                          },
+                          "required": ["participantId", "amount"],
+                          "title": "ParticipantShareV2",
+                          "type": "object"
+                        },
+                        "title": "Participantshares",
+                        "type": "array"
+                      },
+                      "previewToken": {
+                        "pattern": "^[0-9a-f]{64}$",
+                        "title": "Previewtoken",
                         "type": "string"
                       },
-                      "originalParticipantId": {
-                        "format": "uuid",
-                        "title": "Originalparticipantid",
+                      "reason": {
+                        "maxLength": 500,
+                        "title": "Reason",
+                        "type": "string"
+                      },
+                      "transactionDate": {
+                        "format": "date",
+                        "title": "Transactiondate",
                         "type": "string"
                       }
                     },
                     "required": [
-                      "originalParticipantId",
-                      "correctedParticipantId"
+                      "transactionDate",
+                      "fundingAccountId",
+                      "amount",
+                      "ownerShare",
+                      "participantShares",
+                      "advanceId",
+                      "reason",
+                      "previewToken"
                     ],
-                    "title": "DebtorAttribution",
+                    "title": "AdvanceAttributionCorrectionCommandV2",
                     "type": "object"
                   },
-                  "fundingAccountId": {
-                    "format": "uuid",
-                    "title": "Fundingaccountid",
-                    "type": "string"
-                  },
-                  "note": {
-                    "anyOf": [{ "type": "string" }, { "type": "null" }],
-                    "maxLength": 500,
-                    "title": "Note"
-                  },
-                  "ownerShare": {
+                  {
                     "additionalProperties": false,
                     "properties": {
-                      "amount": {
-                        "description": "Plain base-10 decimal string. A non-zero value may have at most 131,072 integer digits after insignificant leading zeros are removed. V1 precision is CNY/USD: 2 and JPY: 0; excess fractional digits are invalid, even zeros.",
-                        "title": "Amount",
+                      "advanceId": {
+                        "format": "uuid",
+                        "title": "Advanceid",
                         "type": "string"
                       },
-                      "currency": {
-                        "enum": ["CNY", "JPY", "USD"],
-                        "title": "Currency",
+                      "correctedTransactionDate": {
+                        "format": "date",
+                        "title": "Correctedtransactiondate",
+                        "type": "string"
+                      },
+                      "previewToken": {
+                        "pattern": "^[0-9a-f]{64}$",
+                        "title": "Previewtoken",
+                        "type": "string"
+                      },
+                      "reason": {
+                        "maxLength": 500,
+                        "title": "Reason",
                         "type": "string"
                       }
                     },
-                    "required": ["amount", "currency"],
-                    "title": "OpeningBalanceV1",
+                    "required": [
+                      "advanceId",
+                      "correctedTransactionDate",
+                      "reason",
+                      "previewToken"
+                    ],
+                    "title": "AdvanceDateCorrectionCommandV3",
                     "type": "object"
-                  },
-                  "participantShares": {
-                    "items": {
-                      "additionalProperties": false,
-                      "properties": {
-                        "amount": {
-                          "additionalProperties": false,
-                          "properties": {
-                            "amount": {
-                              "description": "Plain base-10 decimal string. A non-zero value may have at most 131,072 integer digits after insignificant leading zeros are removed. V1 precision is CNY/USD: 2 and JPY: 0; excess fractional digits are invalid, even zeros.",
-                              "title": "Amount",
-                              "type": "string"
-                            },
-                            "currency": {
-                              "enum": ["CNY", "JPY", "USD"],
-                              "title": "Currency",
-                              "type": "string"
-                            }
-                          },
-                          "required": ["amount", "currency"],
-                          "title": "OpeningBalanceV1",
-                          "type": "object"
-                        },
-                        "participantId": {
-                          "format": "uuid",
-                          "title": "Participantid",
-                          "type": "string"
-                        }
-                      },
-                      "required": ["participantId", "amount"],
-                      "title": "ParticipantShareV2",
-                      "type": "object"
-                    },
-                    "title": "Participantshares",
-                    "type": "array"
-                  },
-                  "previewToken": {
-                    "pattern": "^[0-9a-f]{64}$",
-                    "title": "Previewtoken",
-                    "type": "string"
-                  },
-                  "reason": {
-                    "maxLength": 500,
-                    "title": "Reason",
-                    "type": "string"
-                  },
-                  "transactionDate": {
-                    "format": "date",
-                    "title": "Transactiondate",
-                    "type": "string"
                   }
-                },
-                "required": [
-                  "transactionDate",
-                  "fundingAccountId",
-                  "amount",
-                  "ownerShare",
-                  "participantShares",
-                  "advanceId",
-                  "reason",
-                  "previewToken"
-                ],
-                "title": "AdvanceAttributionCorrectionCommandV2",
-                "type": "object"
+                ]
               }
             }
           },
@@ -9766,137 +9901,168 @@
           "content": {
             "application/json": {
               "schema": {
-                "additionalProperties": false,
-                "properties": {
-                  "advanceId": {
-                    "format": "uuid",
-                    "title": "Advanceid",
-                    "type": "string"
-                  },
-                  "amount": {
+                "anyOf": [
+                  {
                     "additionalProperties": false,
                     "properties": {
+                      "advanceId": {
+                        "format": "uuid",
+                        "title": "Advanceid",
+                        "type": "string"
+                      },
                       "amount": {
-                        "description": "Plain base-10 decimal string. A non-zero value may have at most 131,072 integer digits after insignificant leading zeros are removed. V1 precision is CNY/USD: 2 and JPY: 0; excess fractional digits are invalid, even zeros.",
-                        "title": "Amount",
+                        "additionalProperties": false,
+                        "properties": {
+                          "amount": {
+                            "description": "Plain base-10 decimal string. A non-zero value may have at most 131,072 integer digits after insignificant leading zeros are removed. V1 precision is CNY/USD: 2 and JPY: 0; excess fractional digits are invalid, even zeros.",
+                            "title": "Amount",
+                            "type": "string"
+                          },
+                          "currency": {
+                            "enum": ["CNY", "JPY", "USD"],
+                            "title": "Currency",
+                            "type": "string"
+                          }
+                        },
+                        "required": ["amount", "currency"],
+                        "title": "OpeningBalanceV1",
+                        "type": "object"
+                      },
+                      "debtorAttribution": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "correctedParticipantId": {
+                            "format": "uuid",
+                            "title": "Correctedparticipantid",
+                            "type": "string"
+                          },
+                          "originalParticipantId": {
+                            "format": "uuid",
+                            "title": "Originalparticipantid",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "originalParticipantId",
+                          "correctedParticipantId"
+                        ],
+                        "title": "DebtorAttribution",
+                        "type": "object"
+                      },
+                      "fundingAccountId": {
+                        "format": "uuid",
+                        "title": "Fundingaccountid",
                         "type": "string"
                       },
-                      "currency": {
-                        "enum": ["CNY", "JPY", "USD"],
-                        "title": "Currency",
-                        "type": "string"
-                      }
-                    },
-                    "required": ["amount", "currency"],
-                    "title": "OpeningBalanceV1",
-                    "type": "object"
-                  },
-                  "debtorAttribution": {
-                    "additionalProperties": false,
-                    "properties": {
-                      "correctedParticipantId": {
-                        "format": "uuid",
-                        "title": "Correctedparticipantid",
+                      "note": {
+                        "anyOf": [{ "type": "string" }, { "type": "null" }],
+                        "maxLength": 500,
+                        "title": "Note"
+                      },
+                      "ownerShare": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "amount": {
+                            "description": "Plain base-10 decimal string. A non-zero value may have at most 131,072 integer digits after insignificant leading zeros are removed. V1 precision is CNY/USD: 2 and JPY: 0; excess fractional digits are invalid, even zeros.",
+                            "title": "Amount",
+                            "type": "string"
+                          },
+                          "currency": {
+                            "enum": ["CNY", "JPY", "USD"],
+                            "title": "Currency",
+                            "type": "string"
+                          }
+                        },
+                        "required": ["amount", "currency"],
+                        "title": "OpeningBalanceV1",
+                        "type": "object"
+                      },
+                      "participantShares": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "amount": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "amount": {
+                                  "description": "Plain base-10 decimal string. A non-zero value may have at most 131,072 integer digits after insignificant leading zeros are removed. V1 precision is CNY/USD: 2 and JPY: 0; excess fractional digits are invalid, even zeros.",
+                                  "title": "Amount",
+                                  "type": "string"
+                                },
+                                "currency": {
+                                  "enum": ["CNY", "JPY", "USD"],
+                                  "title": "Currency",
+                                  "type": "string"
+                                }
+                              },
+                              "required": ["amount", "currency"],
+                              "title": "OpeningBalanceV1",
+                              "type": "object"
+                            },
+                            "participantId": {
+                              "format": "uuid",
+                              "title": "Participantid",
+                              "type": "string"
+                            }
+                          },
+                          "required": ["participantId", "amount"],
+                          "title": "ParticipantShareV2",
+                          "type": "object"
+                        },
+                        "title": "Participantshares",
+                        "type": "array"
+                      },
+                      "reason": {
+                        "maxLength": 500,
+                        "title": "Reason",
                         "type": "string"
                       },
-                      "originalParticipantId": {
-                        "format": "uuid",
-                        "title": "Originalparticipantid",
+                      "transactionDate": {
+                        "format": "date",
+                        "title": "Transactiondate",
                         "type": "string"
                       }
                     },
                     "required": [
-                      "originalParticipantId",
-                      "correctedParticipantId"
+                      "transactionDate",
+                      "fundingAccountId",
+                      "amount",
+                      "ownerShare",
+                      "participantShares",
+                      "advanceId",
+                      "reason"
                     ],
-                    "title": "DebtorAttribution",
+                    "title": "AdvanceAttributionCorrectionDraft",
                     "type": "object"
                   },
-                  "fundingAccountId": {
-                    "format": "uuid",
-                    "title": "Fundingaccountid",
-                    "type": "string"
-                  },
-                  "note": {
-                    "anyOf": [{ "type": "string" }, { "type": "null" }],
-                    "maxLength": 500,
-                    "title": "Note"
-                  },
-                  "ownerShare": {
+                  {
                     "additionalProperties": false,
                     "properties": {
-                      "amount": {
-                        "description": "Plain base-10 decimal string. A non-zero value may have at most 131,072 integer digits after insignificant leading zeros are removed. V1 precision is CNY/USD: 2 and JPY: 0; excess fractional digits are invalid, even zeros.",
-                        "title": "Amount",
+                      "advanceId": {
+                        "format": "uuid",
+                        "title": "Advanceid",
                         "type": "string"
                       },
-                      "currency": {
-                        "enum": ["CNY", "JPY", "USD"],
-                        "title": "Currency",
+                      "correctedTransactionDate": {
+                        "format": "date",
+                        "title": "Correctedtransactiondate",
+                        "type": "string"
+                      },
+                      "reason": {
+                        "maxLength": 500,
+                        "title": "Reason",
                         "type": "string"
                       }
                     },
-                    "required": ["amount", "currency"],
-                    "title": "OpeningBalanceV1",
+                    "required": [
+                      "advanceId",
+                      "correctedTransactionDate",
+                      "reason"
+                    ],
+                    "title": "AdvanceDateCorrectionDraft",
                     "type": "object"
-                  },
-                  "participantShares": {
-                    "items": {
-                      "additionalProperties": false,
-                      "properties": {
-                        "amount": {
-                          "additionalProperties": false,
-                          "properties": {
-                            "amount": {
-                              "description": "Plain base-10 decimal string. A non-zero value may have at most 131,072 integer digits after insignificant leading zeros are removed. V1 precision is CNY/USD: 2 and JPY: 0; excess fractional digits are invalid, even zeros.",
-                              "title": "Amount",
-                              "type": "string"
-                            },
-                            "currency": {
-                              "enum": ["CNY", "JPY", "USD"],
-                              "title": "Currency",
-                              "type": "string"
-                            }
-                          },
-                          "required": ["amount", "currency"],
-                          "title": "OpeningBalanceV1",
-                          "type": "object"
-                        },
-                        "participantId": {
-                          "format": "uuid",
-                          "title": "Participantid",
-                          "type": "string"
-                        }
-                      },
-                      "required": ["participantId", "amount"],
-                      "title": "ParticipantShareV2",
-                      "type": "object"
-                    },
-                    "title": "Participantshares",
-                    "type": "array"
-                  },
-                  "reason": {
-                    "maxLength": 500,
-                    "title": "Reason",
-                    "type": "string"
-                  },
-                  "transactionDate": {
-                    "format": "date",
-                    "title": "Transactiondate",
-                    "type": "string"
                   }
-                },
-                "required": [
-                  "transactionDate",
-                  "fundingAccountId",
-                  "amount",
-                  "ownerShare",
-                  "participantShares",
-                  "advanceId",
-                  "reason"
-                ],
-                "title": "AdvanceAttributionCorrectionDraft",
-                "type": "object"
+                ]
               }
             }
           },
@@ -12406,6 +12572,39 @@
                     ],
                     "title": "SettlementAccountCorrectionCommandV4",
                     "type": "object"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "correctedTransactionDate": {
+                        "format": "date",
+                        "title": "Correctedtransactiondate",
+                        "type": "string"
+                      },
+                      "previewToken": {
+                        "pattern": "^[0-9a-f]{64}$",
+                        "title": "Previewtoken",
+                        "type": "string"
+                      },
+                      "reason": {
+                        "maxLength": 500,
+                        "title": "Reason",
+                        "type": "string"
+                      },
+                      "settlementId": {
+                        "format": "uuid",
+                        "title": "Settlementid",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "settlementId",
+                      "reason",
+                      "correctedTransactionDate",
+                      "previewToken"
+                    ],
+                    "title": "SettlementDateCorrectionCommandV5",
+                    "type": "object"
                   }
                 ]
               }
@@ -12614,6 +12813,33 @@
                       "correctedReceivingAccountId"
                     ],
                     "title": "SettlementAccountCorrectionDraft",
+                    "type": "object"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "correctedTransactionDate": {
+                        "format": "date",
+                        "title": "Correctedtransactiondate",
+                        "type": "string"
+                      },
+                      "reason": {
+                        "maxLength": 500,
+                        "title": "Reason",
+                        "type": "string"
+                      },
+                      "settlementId": {
+                        "format": "uuid",
+                        "title": "Settlementid",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "settlementId",
+                      "reason",
+                      "correctedTransactionDate"
+                    ],
+                    "title": "SettlementDateCorrectionDraft",
                     "type": "object"
                   }
                 ]

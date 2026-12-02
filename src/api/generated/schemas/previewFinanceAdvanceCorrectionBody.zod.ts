@@ -7,50 +7,59 @@
  */
 import * as zod from "zod";
 
-export const previewFinanceAdvanceCorrectionBodyReasonMax = 500;
+export const previewFinanceAdvanceCorrectionBodyOneReasonMax = 500;
 
-export const PreviewFinanceAdvanceCorrectionBody = zod.strictObject({
-  advanceId: zod.uuid(),
-  amount: zod.strictObject({
-    amount: zod
-      .string()
-      .describe(
-        "Plain base-10 decimal string. A non-zero value may have at most 131,072 integer digits after insignificant leading zeros are removed. V1 precision is CNY/USD: 2 and JPY: 0; excess fractional digits are invalid, even zeros.",
-      ),
-    currency: zod.enum(["CNY", "JPY", "USD"]),
-  }),
-  debtorAttribution: zod
-    .strictObject({
-      correctedParticipantId: zod.uuid(),
-      originalParticipantId: zod.uuid(),
-    })
-    .optional(),
-  fundingAccountId: zod.uuid(),
-  note: zod.union([zod.string(), zod.null()]).optional(),
-  ownerShare: zod.strictObject({
-    amount: zod
-      .string()
-      .describe(
-        "Plain base-10 decimal string. A non-zero value may have at most 131,072 integer digits after insignificant leading zeros are removed. V1 precision is CNY/USD: 2 and JPY: 0; excess fractional digits are invalid, even zeros.",
-      ),
-    currency: zod.enum(["CNY", "JPY", "USD"]),
-  }),
-  participantShares: zod.array(
-    zod.strictObject({
-      amount: zod.strictObject({
-        amount: zod
-          .string()
-          .describe(
-            "Plain base-10 decimal string. A non-zero value may have at most 131,072 integer digits after insignificant leading zeros are removed. V1 precision is CNY/USD: 2 and JPY: 0; excess fractional digits are invalid, even zeros.",
-          ),
-        currency: zod.enum(["CNY", "JPY", "USD"]),
-      }),
-      participantId: zod.uuid(),
+export const previewFinanceAdvanceCorrectionBodyTwoReasonMax = 500;
+
+export const PreviewFinanceAdvanceCorrectionBody = zod.union([
+  zod.strictObject({
+    advanceId: zod.uuid(),
+    amount: zod.strictObject({
+      amount: zod
+        .string()
+        .describe(
+          "Plain base-10 decimal string. A non-zero value may have at most 131,072 integer digits after insignificant leading zeros are removed. V1 precision is CNY/USD: 2 and JPY: 0; excess fractional digits are invalid, even zeros.",
+        ),
+      currency: zod.enum(["CNY", "JPY", "USD"]),
     }),
-  ),
-  reason: zod.string().max(previewFinanceAdvanceCorrectionBodyReasonMax),
-  transactionDate: zod.iso.date(),
-});
+    debtorAttribution: zod
+      .strictObject({
+        correctedParticipantId: zod.uuid(),
+        originalParticipantId: zod.uuid(),
+      })
+      .optional(),
+    fundingAccountId: zod.uuid(),
+    note: zod.union([zod.string(), zod.null()]).optional(),
+    ownerShare: zod.strictObject({
+      amount: zod
+        .string()
+        .describe(
+          "Plain base-10 decimal string. A non-zero value may have at most 131,072 integer digits after insignificant leading zeros are removed. V1 precision is CNY/USD: 2 and JPY: 0; excess fractional digits are invalid, even zeros.",
+        ),
+      currency: zod.enum(["CNY", "JPY", "USD"]),
+    }),
+    participantShares: zod.array(
+      zod.strictObject({
+        amount: zod.strictObject({
+          amount: zod
+            .string()
+            .describe(
+              "Plain base-10 decimal string. A non-zero value may have at most 131,072 integer digits after insignificant leading zeros are removed. V1 precision is CNY/USD: 2 and JPY: 0; excess fractional digits are invalid, even zeros.",
+            ),
+          currency: zod.enum(["CNY", "JPY", "USD"]),
+        }),
+        participantId: zod.uuid(),
+      }),
+    ),
+    reason: zod.string().max(previewFinanceAdvanceCorrectionBodyOneReasonMax),
+    transactionDate: zod.iso.date(),
+  }),
+  zod.strictObject({
+    advanceId: zod.uuid(),
+    correctedTransactionDate: zod.iso.date(),
+    reason: zod.string().max(previewFinanceAdvanceCorrectionBodyTwoReasonMax),
+  }),
+]);
 
 export type PreviewFinanceAdvanceCorrectionBody = zod.input<
   typeof PreviewFinanceAdvanceCorrectionBody

@@ -87,11 +87,12 @@ function SettlementDetail({
   onAttributionConfirmed: (participantId: string) => void;
 }) {
   const [correctionOpen, setCorrectionOpen] = useState<
-    "facts" | "attribution" | "account" | null
+    "facts" | "attribution" | "account" | "date" | null
   >(null);
   const correctionTrigger = useRef<HTMLButtonElement>(null);
   const attributionTrigger = useRef<HTMLButtonElement>(null);
   const accountTrigger = useRef<HTMLButtonElement>(null);
+  const dateTrigger = useRef<HTMLButtonElement>(null);
   const correctionConfirmed = useRef(false);
   const journal = useFinanceSubmissions();
   const pendingCorrection =
@@ -181,6 +182,17 @@ function SettlementDetail({
                     : "Correct combined Settlement"
                   : "Correct cash repayment"}
               </Button>
+              <Button
+                ref={dateTrigger}
+                variant="outline"
+                disabled={correctionUnavailable}
+                onClick={() => {
+                  correctionConfirmed.current = false;
+                  setCorrectionOpen("date");
+                }}
+              >
+                Correct Settlement date
+              </Button>
               {settlementAccountCorrectionEligible(item) && (
                 <Button
                   ref={accountTrigger}
@@ -224,6 +236,7 @@ function SettlementDetail({
                   source={item}
                   attribution={correctionOpen === "attribution"}
                   accountOnly={correctionOpen === "account"}
+                  dateOnly={correctionOpen === "date"}
                   accounts={accounts}
                   refreshingSource={query.isFetching}
                   refreshSource={query.refetch}
@@ -241,7 +254,9 @@ function SettlementDetail({
                         ? attributionTrigger.current
                         : correctionOpen === "account"
                           ? accountTrigger.current
-                          : correctionTrigger.current;
+                          : correctionOpen === "date"
+                            ? dateTrigger.current
+                            : correctionTrigger.current;
                     return correctionConfirmed.current ||
                       !trigger ||
                       trigger.disabled
@@ -288,14 +303,21 @@ function SettlementDetail({
                   ]
                 : []),
               ...("reason" in item ? [["Reason", item.reason]] : []),
+              ...("originalTransactionDate" in item &&
+              item.originalTransactionDate
+                ? [["Originally recorded date", item.originalTransactionDate]]
+                : []),
               [
-                "kind" in item && item.kind === "forgiveness"
-                  ? "Forgiveness date"
-                  : "kind" in item && item.kind === "creditReturn"
-                    ? "Return date"
-                    : "kind" in item && item.kind === "creditApplication"
-                      ? "Application date"
-                      : "Receipt date",
+                "originalTransactionDate" in item &&
+                item.originalTransactionDate
+                  ? "Effective date"
+                  : "kind" in item && item.kind === "forgiveness"
+                    ? "Forgiveness date"
+                    : "kind" in item && item.kind === "creditReturn"
+                      ? "Return date"
+                      : "kind" in item && item.kind === "creditApplication"
+                        ? "Application date"
+                        : "Receipt date",
                 item.transactionDate,
               ],
               [

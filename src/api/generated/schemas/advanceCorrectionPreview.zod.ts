@@ -85,6 +85,7 @@ export const AdvanceCorrectionPreview = zod.strictObject({
         sourceDate: zod.iso.date(),
       }),
     ),
+    originalTransactionDate: zod.union([zod.iso.date(), zod.null()]).optional(),
     ownerShare: zod
       .strictObject({
         amount: zod.string(),
@@ -257,6 +258,9 @@ export const AdvanceCorrectionPreview = zod.strictObject({
           .describe("Closed public projection of exact Finance Money."),
         sourceDate: zod.iso.date(),
       }),
+      originalTransactionDate: zod
+        .union([zod.iso.date(), zod.null()])
+        .optional(),
       ownerShare: zod
         .strictObject({
           amount: zod.string(),
@@ -323,6 +327,9 @@ export const AdvanceCorrectionPreview = zod.strictObject({
           sourceDate: zod.iso.date(),
         }),
       ),
+      originalTransactionDate: zod
+        .union([zod.iso.date(), zod.null()])
+        .optional(),
       ownerShare: zod
         .strictObject({
           amount: zod.string(),

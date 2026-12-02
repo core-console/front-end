@@ -63,6 +63,7 @@ export const SharedAdvanceResponse = zod.strictObject({
       sourceDate: zod.iso.date(),
     }),
   ),
+  originalTransactionDate: zod.union([zod.iso.date(), zod.null()]).optional(),
   ownerShare: zod
     .strictObject({
       amount: zod.string(),

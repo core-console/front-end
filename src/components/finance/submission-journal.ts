@@ -126,9 +126,16 @@ const receiptCorrectionCommand = z.strictObject({
 function settlementCorrectionCommandVersion(
   body: z.infer<typeof settlementCorrectionCommand>,
 ) {
+  if ("correctedTransactionDate" in body) return "5";
   if ("correctedReceivingAccountId" in body) return "4";
   if (body.correctedParticipantId) return "3";
   return body.forgivenessAmount ? "2" : "1";
+}
+function advanceCorrectionCommandVersion(
+  body: z.infer<typeof correctionCommandBody>,
+) {
+  if ("correctedTransactionDate" in body) return "3";
+  return body.debtorAttribution ? "2" : "1";
 }
 export type CreateSubmissionCommand =
   | Omit<z.infer<typeof receiptCorrectionCommand>, "endpoint">
@@ -162,8 +169,11 @@ function recordsFor<T extends z.ZodRawShape, V extends z.ZodType>(
 }
 const recordSchema = z
   .discriminatedUnion("operation", [
-    recordsFor(receiptCorrectionCommand.shape, z.enum(["1", "2", "3", "4"])),
-    recordsFor(correctionCommand.shape, z.enum(["1", "2"])),
+    recordsFor(
+      receiptCorrectionCommand.shape,
+      z.enum(["1", "2", "3", "4", "5"]),
+    ),
+    recordsFor(correctionCommand.shape, z.enum(["1", "2", "3"])),
     recordsFor(ledgerCommand.shape, z.literal("1")),
     recordsFor(accountCommand.shape, z.literal("1")),
     recordsFor(categoryCommand.shape, z.literal("1")),
@@ -184,7 +194,7 @@ const recordSchema = z
   .refine(
     (record) =>
       record.operation !== "createFinanceAdvanceCorrection" ||
-      (record.commandVersion === "2") === !!record.body.debtorAttribution,
+      record.commandVersion === advanceCorrectionCommandVersion(record.body),
     "Advance Correction grammar does not match its command version.",
   )
   .refine(
@@ -238,6 +248,7 @@ export function submissionLabel(
   switch (record.operation) {
     case "createFinanceSettlementCorrection":
       if (record.commandVersion === "4") return "Receiving Account Correction";
+      if (record.commandVersion === "5") return "Settlement date Correction";
       if (record.commandVersion === "3")
         return "Settlement attribution Correction";
       return record.commandVersion === "2"
@@ -331,11 +342,15 @@ function endpointFor(command: CreateSubmissionCommand) {
 
 export function submissionDescription(record: FinanceSubmission) {
   if (record.operation === "createFinanceSettlementCorrection") {
+    if ("correctedTransactionDate" in record.body)
+      return `${submissionLabel(record)} · ${record.body.settlementId} · Effective date ${record.body.correctedTransactionDate} · Reason ${record.body.reason}`;
     if ("correctedReceivingAccountId" in record.body)
       return `${submissionLabel(record)} · ${record.body.settlementId} · Account ${record.body.correctedReceivingAccountId} · Reason ${record.body.reason}`;
     return `${submissionLabel(record)} · ${record.body.settlementId} · Cash ${record.body.amount.amount} ${record.body.amount.currency}${record.body.forgivenessAmount ? ` · Forgiven ${record.body.forgivenessAmount.amount} ${record.body.forgivenessAmount.currency}` : ""} · Reason ${record.body.reason} · Excess ${record.body.excessDisposition} · Category ${record.body.categoryId ?? "Uncategorized"}`;
   }
-  if (record.operation === "createFinanceAdvanceCorrection")
+  if (record.operation === "createFinanceAdvanceCorrection") {
+    if ("correctedTransactionDate" in record.body)
+      return `Advance date Correction · ${record.body.advanceId} · Effective date ${record.body.correctedTransactionDate} · Reason ${record.body.reason}`;
     return [
       "Advance Correction",
       record.body.advanceId,
@@ -348,6 +363,7 @@ export function submissionDescription(record: FinanceSubmission) {
       record.body.ownerShare.amount,
       record.body.transactionDate,
     ].join(" · ");
+  }
   if (record.operation === "createFinanceSettlement") {
     const receipt = `${record.body.amount.amount} ${record.body.amount.currency} · ${record.body.transactionDate} · Participant ${record.body.participantId}`;
     if ("kind" in record.body && record.body.kind === "creditReturn")
@@ -549,12 +565,12 @@ export async function prepareSubmission(
         ? settlementCommandVersion(command.body)
         : command.operation === "createFinanceSettlementCorrection"
           ? settlementCorrectionCommandVersion(command.body)
-          : (command.operation === "createFinanceAdvance" &&
-                "participantShares" in command.body) ||
-              (command.operation === "createFinanceAdvanceCorrection" &&
-                command.body.debtorAttribution)
-            ? "2"
-            : "1",
+          : command.operation === "createFinanceAdvanceCorrection"
+            ? advanceCorrectionCommandVersion(command.body)
+            : command.operation === "createFinanceAdvance" &&
+                "participantShares" in command.body
+              ? "2"
+              : "1",
     ...structuredClone(command),
     endpoint: endpointFor(command),
     preparedAt: new Date().toISOString(),

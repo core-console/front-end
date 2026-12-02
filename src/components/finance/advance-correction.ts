@@ -18,14 +18,14 @@ const note = z
   .refine((value) => [...correctionText(value)].length <= 500)
   .nullable()
   .optional();
-export const correctionDraftBody = PreviewFinanceAdvanceCorrectionBody.extend({
-  reason,
-  note,
-});
-export const correctionCommandBody = CreateFinanceAdvanceCorrectionBody.extend({
-  reason,
-  note,
-});
+export const correctionDraftBody = z.union([
+  PreviewFinanceAdvanceCorrectionBody.options[0].extend({ reason, note }),
+  PreviewFinanceAdvanceCorrectionBody.options[1].extend({ reason }),
+]);
+export const correctionCommandBody = z.union([
+  CreateFinanceAdvanceCorrectionBody.options[0].extend({ reason, note }),
+  CreateFinanceAdvanceCorrectionBody.options[1].extend({ reason }),
+]);
 import {
   AdvanceCorrectionPreview,
   AdvanceCorrectionResponse,
@@ -48,6 +48,9 @@ const sum = (values: string[]) =>
 const zero = (value: string) => correctionEqual(value, "0");
 const signed = (value: string) => /^-?\d+(?:\.\d+)?$/.test(value);
 function validPlan(plan: AdvanceCorrectionPreview, ledgerId: string) {
+  const dateCorrection =
+    !!plan.after.originalTransactionDate &&
+    plan.before.transactionDate !== plan.after.transactionDate;
   const unit = plan.before.amount.currency;
   const money = (m: MoneyResponse, nonnegative = false) =>
     m.currency === unit &&
@@ -243,6 +246,9 @@ function validPlan(plan: AdvanceCorrectionPreview, ledgerId: string) {
           r.creditAfter,
         ].every((m) => money(m, true)) &&
         !zero(r.released.amount) &&
+        (!dateCorrection ||
+          (r.transactionDate < plan.after.transactionDate &&
+            zero(r.cashAfter.amount))) &&
         correctionEqual(
           subtractExactDecimals(r.cashBefore.amount, r.cashAfter.amount),
           r.released.amount,
@@ -291,8 +297,13 @@ function validPlan(plan: AdvanceCorrectionPreview, ledgerId: string) {
         a.confirmationOrder <= origin.confirmationOrder ||
         origin.ledgerId !== ledgerId ||
         origin.participantId !== obligation.participantId ||
-        origin.transactionDate > a.transactionDate ||
-        a.transactionDate < obligation.sourceDate ||
+        (!zero(a.appliedBefore.amount) &&
+          (origin.transactionDate > a.transactionDate ||
+            a.transactionDate < obligation.sourceDate)) ||
+        (dateCorrection &&
+          (a.transactionDate < plan.after.transactionDate
+            ? !zero(a.appliedAfter.amount)
+            : !zero(a.restored.amount))) ||
         ![
           a.originalApplied,
           a.appliedBefore,
@@ -354,6 +365,9 @@ function validPlan(plan: AdvanceCorrectionPreview, ledgerId: string) {
         ) &&
         r.position > 0 &&
         r.confirmationOrder > 0 &&
+        (!dateCorrection ||
+          (r.transactionDate < plan.after.transactionDate &&
+            zero(r.forgivenAfter.amount))) &&
         [r.originalForgiven, r.forgivenBefore, r.forgivenAfter].every((m) =>
           money(m, true),
         ) &&
@@ -401,9 +415,10 @@ function validPlan(plan: AdvanceCorrectionPreview, ledgerId: string) {
               ),
           ),
         ) &&
-        (!released || zero(after.forgiven.amount)) &&
-        ((zero(forgivenessReduction) && !released) ||
-          zero(after.remaining.amount))
+        (dateCorrection ||
+          ((!released || zero(after.forgiven.amount)) &&
+            ((zero(forgivenessReduction) && !released) ||
+              zero(after.remaining.amount))))
       );
     })
   )
@@ -413,7 +428,10 @@ function validPlan(plan: AdvanceCorrectionPreview, ledgerId: string) {
   const appliedOrigins = plan.appliedCreditOrigins ?? [];
   if (
     positions.length !==
-      (plan.debtorAttribution || applications.length || returnedOrigins.length
+      (dateCorrection ||
+      plan.debtorAttribution ||
+      applications.length ||
+      returnedOrigins.length
         ? plan.after.obligations.length
         : 0) ||
     !unique(positions.map((p) => p.participantId)) ||
@@ -459,7 +477,7 @@ function validPlan(plan: AdvanceCorrectionPreview, ledgerId: string) {
   )
     return false;
   if (
-    (!plan.debtorAttribution && appliedOrigins.length > 0) ||
+    (!dateCorrection && !plan.debtorAttribution && appliedOrigins.length > 0) ||
     appliedOrigins.some(
       (item) =>
         item.origin.hasReturnedCredit ||
@@ -578,28 +596,35 @@ export function parseCorrectionPreview(
     (plan) =>
       validPlan(plan, ledgerId) &&
       plan.advanceId === draft.advanceId &&
-      plan.debtorAttribution?.originalParticipantId ===
-        draft.debtorAttribution?.originalParticipantId &&
-      plan.debtorAttribution?.correctedParticipantId ===
-        draft.debtorAttribution?.correctedParticipantId &&
       plan.reason === correctionText(draft.reason) &&
-      plan.after.fundingAccountId === draft.fundingAccountId &&
-      plan.after.transactionDate === draft.transactionDate &&
-      plan.after.note ===
-        (draft.note == null ? null : correctionText(draft.note) || null) &&
-      plan.after.amount.currency === draft.amount.currency &&
-      correctionEqual(plan.after.amount.amount, draft.amount.amount) &&
-      correctionEqual(plan.after.ownerShare.amount, draft.ownerShare.amount) &&
-      plan.after.obligations.filter((o) => !zero(o.principal.amount)).length ===
-        draft.participantShares.length &&
-      draft.participantShares.every((s) =>
-        plan.after.obligations.some(
-          (o) =>
-            o.participantId === s.participantId &&
-            o.principal.currency === s.amount.currency &&
-            correctionEqual(o.principal.amount, s.amount.amount),
-        ),
-      ),
+      ("correctedTransactionDate" in draft
+        ? !plan.debtorAttribution &&
+          plan.before.transactionDate !== draft.correctedTransactionDate &&
+          plan.after.transactionDate === draft.correctedTransactionDate
+        : plan.debtorAttribution?.originalParticipantId ===
+            draft.debtorAttribution?.originalParticipantId &&
+          plan.debtorAttribution?.correctedParticipantId ===
+            draft.debtorAttribution?.correctedParticipantId &&
+          plan.after.fundingAccountId === draft.fundingAccountId &&
+          plan.after.transactionDate === draft.transactionDate &&
+          plan.after.note ===
+            (draft.note == null ? null : correctionText(draft.note) || null) &&
+          plan.after.amount.currency === draft.amount.currency &&
+          correctionEqual(plan.after.amount.amount, draft.amount.amount) &&
+          correctionEqual(
+            plan.after.ownerShare.amount,
+            draft.ownerShare.amount,
+          ) &&
+          plan.after.obligations.filter((o) => !zero(o.principal.amount))
+            .length === draft.participantShares.length &&
+          draft.participantShares.every((s) =>
+            plan.after.obligations.some(
+              (o) =>
+                o.participantId === s.participantId &&
+                o.principal.currency === s.amount.currency &&
+                correctionEqual(o.principal.amount, s.amount.amount),
+            ),
+          )),
   ).parse(data);
 }
 export function parseCorrection(

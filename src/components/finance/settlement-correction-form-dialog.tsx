@@ -13,6 +13,7 @@ import {
 } from "@/api/generated/core-console";
 import {
   CategoryResponse,
+  FinanceRequestDate,
   ProblemDetails,
   type AccountResponse,
   SettlementCorrectionPreview,
@@ -60,6 +61,7 @@ export function SettlementCorrectionFormDialog({
   participants = [],
   attribution = false,
   accountOnly = false,
+  dateOnly = false,
   refreshingSource = false,
   refreshSource,
   onClose,
@@ -71,8 +73,9 @@ export function SettlementCorrectionFormDialog({
   participants?: ParticipantResponse[];
   attribution?: boolean;
   accountOnly?: boolean;
+  dateOnly?: boolean;
   refreshingSource?: boolean;
-  refreshSource?: () => Promise<unknown>;
+  refreshSource?: () => Promise<{ data: SettlementSource | undefined }>;
   onClose: () => void;
   onConfirmed: (correctedParticipantId?: string) => void;
   finalFocus: ComponentProps<typeof DialogContent>["finalFocus"];
@@ -83,17 +86,27 @@ export function SettlementCorrectionFormDialog({
   );
   const standalone = variant === "forgiveness";
   const cashOnly = variant === "cash";
-  const editFacts = !attribution && !accountOnly;
-  const title = accountOnly
-    ? "Correct receiving Account"
-    : attribution
-      ? "Correct Settlement attribution"
-      : cashOnly
-        ? "Correct cash repayment"
-        : standalone
-          ? "Correct forgiveness"
-          : "Correct combined Settlement";
+  const editFacts = !attribution && !accountOnly && !dateOnly;
+  const title = dateOnly
+    ? "Correct Settlement date"
+    : accountOnly
+      ? "Correct receiving Account"
+      : attribution
+        ? "Correct Settlement attribution"
+        : cashOnly
+          ? "Correct cash repayment"
+          : standalone
+            ? "Correct forgiveness"
+            : "Correct combined Settlement";
   const [reason, setReason] = useState("");
+  const [correctedTransactionDate, setCorrectedTransactionDate] = useState(
+    source.transactionDate,
+  );
+  const dateAtOpen = useRef(source.transactionDate);
+  const dateAlreadyApplied =
+    dateOnly &&
+    correctedTransactionDate !== dateAtOpen.current &&
+    correctedTransactionDate === source.transactionDate;
   const [correctedParticipantId, setCorrectedParticipantId] = useState("");
   const [correctedReceivingAccountId, setCorrectedReceivingAccountId] =
     useState("");
@@ -150,7 +163,23 @@ export function SettlementCorrectionFormDialog({
     () => onConfirmed(review?.plan.correctedParticipantId ?? undefined),
     `${source.ledgerId}|${source.id}`,
     true,
-    { operation: "createFinanceSettlementCorrection" },
+    {
+      operation: "createFinanceSettlementCorrection",
+      onRejected: async (problem, isCurrent) => {
+        if (
+          dateOnly &&
+          ProblemDetails.safeParse(problem).data?.code ===
+            "finance_settlement_correction_preview_stale"
+        ) {
+          const current = await refreshDateSource();
+          if (
+            isCurrent() &&
+            current?.transactionDate === correctedTransactionDate
+          )
+            setError("Another session already applied this Settlement date.");
+        }
+      },
+    },
   );
   const preview = usePreviewFinanceSettlementCorrection({
     mutation: { retry: false },
@@ -161,13 +190,13 @@ export function SettlementCorrectionFormDialog({
       enabled: disposition === "acceptIncome",
     },
   });
-  const shown = create.rejected ? null : review;
+  const shown = create.rejected || dateAlreadyApplied ? null : review;
   const busy =
     create.pending ||
     create.unresolved ||
     preview.isPending ||
     refreshingAccountSource ||
-    ((attribution || accountOnly) && refreshingSource);
+    ((attribution || accountOnly || dateOnly) && refreshingSource);
   useEffect(() => {
     if (shown) confirm.current?.focus();
   }, [shown]);
@@ -194,9 +223,23 @@ export function SettlementCorrectionFormDialog({
     setErrors({});
     setError("");
   }
+  async function refreshDateSource() {
+    setRefreshingAccountSource(true);
+    try {
+      const [result] = await Promise.all([
+        refreshSource?.(),
+        queryClient.invalidateQueries({
+          queryKey: getListFinanceAccountsQueryKey(source.ledgerId),
+        }),
+      ]);
+      return result?.data;
+    } finally {
+      if (active.current) setRefreshingAccountSource(false);
+    }
+  }
   async function showPreview(e: FormEvent) {
     e.preventDefault();
-    if (busy || !journal.isCurrentNamespace()) return;
+    if (busy || dateAlreadyApplied || !journal.isCurrentNamespace()) return;
     if (create.rejected) create.startAnother();
     setReview(null);
     setError("");
@@ -204,6 +247,19 @@ export function SettlementCorrectionFormDialog({
     const length = [...correctionText(reason)].length;
     if (!length || length > 500)
       invalid.reason = "Enter a reason of 1 to 500 characters.";
+    if (dateOnly) {
+      if (
+        !FinanceRequestDate.safeParse(correctedTransactionDate).success ||
+        correctedTransactionDate === source.transactionDate
+      )
+        invalid.date = "Enter a different Settlement date.";
+      else if (
+        recordedAccount &&
+        correctedTransactionDate < recordedAccount.trackingStartDate
+      )
+        invalid.date =
+          "Date precedes the receiving Account Tracking Start Date.";
+    }
     const exact = (value: string, positive: boolean) =>
       /^\d+(?:\.\d+)?$/.test(value) &&
       (!positive || /[1-9]/.test(value)) &&
@@ -262,37 +318,39 @@ export function SettlementCorrectionFormDialog({
       ("acceptedSurplus" in source && source.acceptedSurplus?.amount) || "0",
     );
     const draft = settlementCorrectionDraft.parse(
-      accountOnly
-        ? {
-            settlementId: source.id,
-            correctedReceivingAccountId,
-            reason,
-          }
-        : {
-            settlementId: source.id,
-            amount: {
-              amount: attribution ? recordedCash : amount,
-              currency: source.amount.currency,
+      dateOnly
+        ? { settlementId: source.id, correctedTransactionDate, reason }
+        : accountOnly
+          ? {
+              settlementId: source.id,
+              correctedReceivingAccountId,
+              reason,
+            }
+          : {
+              settlementId: source.id,
+              amount: {
+                amount: attribution ? recordedCash : amount,
+                currency: source.amount.currency,
+              },
+              ...(!attribution &&
+                !cashOnly && {
+                  forgivenessAmount: {
+                    amount: forgiveness,
+                    currency: source.amount.currency,
+                  },
+                }),
+              reason,
+              excessDisposition: attribution
+                ? retainsCredit
+                  ? "retainCredit"
+                  : "none"
+                : disposition,
+              categoryId:
+                !attribution && disposition === "acceptIncome"
+                  ? categoryId || null
+                  : null,
+              ...(attribution && { correctedParticipantId }),
             },
-            ...(!attribution &&
-              !cashOnly && {
-                forgivenessAmount: {
-                  amount: forgiveness,
-                  currency: source.amount.currency,
-                },
-              }),
-            reason,
-            excessDisposition: attribution
-              ? retainsCredit
-                ? "retainCredit"
-                : "none"
-              : disposition,
-            categoryId:
-              !attribution && disposition === "acceptIncome"
-                ? categoryId || null
-                : null,
-            ...(attribution && { correctedParticipantId }),
-          },
     );
     try {
       const response = await preview.mutateAsync({
@@ -300,6 +358,23 @@ export function SettlementCorrectionFormDialog({
         data: draft,
       });
       if (!active.current || !journal.isCurrentNamespace()) return;
+      if (dateOnly) {
+        const candidate = SettlementCorrectionPreview.safeParse(response.data);
+        if (
+          candidate.success &&
+          candidate.data.settlementId === source.id &&
+          (candidate.data.transactionDate !== source.transactionDate ||
+            candidate.data.receivingAccountId !== recordedAccountId ||
+            candidate.data.participantId !== source.participantId)
+        ) {
+          await refreshDateSource();
+          if (active.current && journal.isCurrentNamespace())
+            setError(
+              "The Settlement changed. Review its current facts and request a fresh preview.",
+            );
+          return;
+        }
+      }
       if ("correctedReceivingAccountId" in draft) {
         const candidate = SettlementCorrectionPreview.safeParse(response.data);
         if (
@@ -336,6 +411,22 @@ export function SettlementCorrectionFormDialog({
         setReview({ draft, plan });
     } catch (error) {
       const problem = ProblemDetails.safeParse(errorBody(error));
+      if (
+        dateOnly &&
+        problem.data?.status === 422 &&
+        active.current &&
+        journal.isCurrentNamespace()
+      ) {
+        const current = await refreshDateSource();
+        if (
+          active.current &&
+          journal.isCurrentNamespace() &&
+          current?.transactionDate === correctedTransactionDate
+        ) {
+          setError("Another session already applied this Settlement date.");
+          return;
+        }
+      }
       if (active.current && journal.isCurrentNamespace())
         setError(
           problem.data?.detail ??
@@ -358,15 +449,17 @@ export function SettlementCorrectionFormDialog({
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
-            {accountOnly
-              ? "Select the Account that actually received the cash on the original receipt date. Enter a reason and preview the balance changes."
-              : attribution
-                ? standalone
-                  ? "Identify the Participant who was originally intended. Review the effect on confirmed Forgiveness."
-                  : "Identify the actual payer and receipt owner. Released cash becomes their Credit on the original receipt."
-                : cashOnly
-                  ? "Restate an incorrectly entered receipt amount. Review all consequences before confirming."
-                  : "Restate the facts on the original date and within the confirmed selection. Record any later concession as a new forgiveness event."}
+            {dateOnly
+              ? `Current effective date ${source.transactionDate}. Enter the corrected date and review any released Allocations.`
+              : accountOnly
+                ? "Select the Account that actually received the cash on the original receipt date. Enter a reason and preview the balance changes."
+                : attribution
+                  ? standalone
+                    ? "Identify the Participant who was originally intended. Review the effect on confirmed Forgiveness."
+                    : "Identify the actual payer and receipt owner. Released cash becomes their Credit on the original receipt."
+                  : cashOnly
+                    ? "Restate an incorrectly entered receipt amount. Review all consequences before confirming."
+                    : "Restate the facts on the original date and within the confirmed selection. Record any later concession as a new forgiveness event."}
           </DialogDescription>
         </DialogHeader>
         <form
@@ -488,6 +581,31 @@ export function SettlementCorrectionFormDialog({
                   </FieldError>
                 ) : null}
               </Field>
+              {dateOnly && (
+                <Field data-invalid={!!errors.date}>
+                  <FieldLabel htmlFor="cash-correction-date">
+                    Corrected Settlement date
+                  </FieldLabel>
+                  <Input
+                    id="cash-correction-date"
+                    type="date"
+                    value={correctedTransactionDate}
+                    aria-invalid={!!errors.date}
+                    aria-describedby={
+                      errors.date ? "cash-correction-date-error" : undefined
+                    }
+                    onChange={(event) => {
+                      edit();
+                      setCorrectedTransactionDate(event.target.value);
+                    }}
+                  />
+                  {errors.date && (
+                    <FieldError id="cash-correction-date-error">
+                      {errors.date}
+                    </FieldError>
+                  )}
+                </Field>
+              )}
               {editFacts && !standalone ? (
                 <Field data-disabled={busy} data-invalid={!!errors.amount}>
                   <FieldLabel htmlFor="cash-correction-amount">
@@ -624,12 +742,16 @@ export function SettlementCorrectionFormDialog({
               ) : null}
             </FieldGroup>
           </FieldSet>
-          {error || create.error ? (
+          {error || create.error || dateAlreadyApplied ? (
             <Alert variant="destructive">
-              <AlertTitle>{error || create.error}</AlertTitle>
+              <AlertTitle>
+                {dateAlreadyApplied
+                  ? "Another session already applied this Settlement date."
+                  : error || create.error}
+              </AlertTitle>
             </Alert>
           ) : null}
-          {create.rejected ? (
+          {create.rejected && !dateAlreadyApplied ? (
             <p role="status">
               The original Correction was rejected. Its preview may be stale.
               Request a fresh complete preview and explicitly confirm again
@@ -645,24 +767,28 @@ export function SettlementCorrectionFormDialog({
           {shown ? (
             <section
               aria-label={
-                accountOnly
-                  ? "Receiving Account Correction preview"
-                  : attribution
-                    ? "Settlement attribution preview"
-                    : cashOnly
-                      ? "Cash Correction preview"
-                      : "Settlement Correction preview"
+                dateOnly
+                  ? "Settlement date Correction preview"
+                  : accountOnly
+                    ? "Receiving Account Correction preview"
+                    : attribution
+                      ? "Settlement attribution preview"
+                      : cashOnly
+                        ? "Cash Correction preview"
+                        : "Settlement Correction preview"
               }
               className="flex flex-col gap-3"
             >
               <h3 className="font-semibold">
-                {accountOnly
-                  ? "Receiving Account Correction preview"
-                  : attribution
-                    ? "Settlement attribution preview"
-                    : cashOnly
-                      ? "Cash Correction preview"
-                      : "Settlement Correction preview"}
+                {dateOnly
+                  ? "Settlement date Correction preview"
+                  : accountOnly
+                    ? "Receiving Account Correction preview"
+                    : attribution
+                      ? "Settlement attribution preview"
+                      : cashOnly
+                        ? "Cash Correction preview"
+                        : "Settlement Correction preview"}
               </h3>
               <p>Reason: {shown.plan.reason}</p>
               <SettlementCorrectionConsequences
@@ -676,7 +802,10 @@ export function SettlementCorrectionFormDialog({
             <Button type="button" variant="outline" onClick={onClose}>
               Close
             </Button>
-            <Button type="submit" disabled={busy || !create.ready}>
+            <Button
+              type="submit"
+              disabled={busy || dateAlreadyApplied || !create.ready}
+            >
               Preview Correction
             </Button>
             {shown ? (

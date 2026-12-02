@@ -67,7 +67,10 @@ export function CorrectionConsequences({
         >
           <h4 className="font-semibold">{label}</h4>
           <p>Funding Account: {account(source.fundingAccountId)}</p>
-          <p>Original financial date: {source.transactionDate}</p>
+          {source.originalTransactionDate && (
+            <p>Originally recorded date: {source.originalTransactionDate}</p>
+          )}
+          <p>Effective financial date: {source.transactionDate}</p>
           <p>
             Total funding: {money(source.amount)} · Owner purchase Expense:{" "}
             {money(source.ownerShare)}

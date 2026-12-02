@@ -100,6 +100,7 @@ export const SelectedIncomeSettlementResponse = zod.strictObject({
   ledgerId: zod.uuid(),
   note: zod.union([zod.string(), zod.null()]),
   originalParticipantId: zod.union([zod.uuid(), zod.null()]).optional(),
+  originalTransactionDate: zod.union([zod.iso.date(), zod.null()]).optional(),
   participantId: zod.uuid(),
   receivingAccountId: zod.uuid(),
   selectedObligationIds: zod.array(zod.uuid()).min(1),

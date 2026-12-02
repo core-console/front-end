@@ -15,6 +15,10 @@ export const createFinanceSettlementCorrectionBodyTwoPreviewTokenRegExp =
   new RegExp("^[0-9a-f]{64}$");
 export const createFinanceSettlementCorrectionBodyTwoReasonMax = 500;
 
+export const createFinanceSettlementCorrectionBodyThreePreviewTokenRegExp =
+  new RegExp("^[0-9a-f]{64}$");
+export const createFinanceSettlementCorrectionBodyThreeReasonMax = 500;
+
 export const CreateFinanceSettlementCorrectionBody = zod.union([
   zod.strictObject({
     amount: zod.strictObject({
@@ -50,6 +54,16 @@ export const CreateFinanceSettlementCorrectionBody = zod.union([
       .string()
       .regex(createFinanceSettlementCorrectionBodyTwoPreviewTokenRegExp),
     reason: zod.string().max(createFinanceSettlementCorrectionBodyTwoReasonMax),
+    settlementId: zod.uuid(),
+  }),
+  zod.strictObject({
+    correctedTransactionDate: zod.iso.date(),
+    previewToken: zod
+      .string()
+      .regex(createFinanceSettlementCorrectionBodyThreePreviewTokenRegExp),
+    reason: zod
+      .string()
+      .max(createFinanceSettlementCorrectionBodyThreeReasonMax),
     settlementId: zod.uuid(),
   }),
 ]);

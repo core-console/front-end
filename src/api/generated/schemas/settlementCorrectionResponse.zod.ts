@@ -176,6 +176,7 @@ export const SettlementCorrectionResponse = zod.strictObject({
   confirmationOrder: zod.int(),
   confirmedAt: zod.iso.datetime({ offset: true }),
   correctedParticipantId: zod.union([zod.uuid(), zod.null()]).optional(),
+  correctedTransactionDate: zod.union([zod.iso.date(), zod.null()]).optional(),
   creditCorrection: zod
     .union([
       zod.strictObject({
@@ -473,6 +474,7 @@ export const SettlementCorrectionResponse = zod.strictObject({
   ),
   originalConfirmedAt: zod.iso.datetime({ offset: true }),
   originalScopeParticipantId: zod.union([zod.uuid(), zod.null()]).optional(),
+  originalTransactionDate: zod.union([zod.iso.date(), zod.null()]).optional(),
   participantId: zod.uuid(),
   participantPositions: zod
     .array(
