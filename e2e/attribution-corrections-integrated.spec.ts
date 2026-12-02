@@ -366,7 +366,9 @@ for (const hasDebt of [false, true]) {
       await expect(
         page.getByRole("button", { name: "Correct debtor attribution" }),
       ).toBeEnabled();
-      await page.getByRole("button", { name: "Correct Advance" }).click();
+      await page
+        .getByRole("button", { name: "Correct Advance", exact: true })
+        .click();
       const ordinary = page.getByRole("dialog", { name: "Correct Advance" });
       await expect(
         ordinary.getByLabel("Participant 1", { exact: true }),

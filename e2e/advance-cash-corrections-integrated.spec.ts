@@ -428,7 +428,9 @@ test("real backend and browser show accepted Income and released Credit on one r
   );
   const errors = await proxyBackend(page, context);
   await page.goto(`/finance/advances?ledger=${ledger}&advance_id=${advance}`);
-  await page.getByRole("button", { name: "Correct Advance" }).click();
+  await page
+    .getByRole("button", { name: "Correct Advance", exact: true })
+    .click();
   const dialog = page.getByRole("dialog", { name: "Correct Advance" });
   await dialog.getByLabel("Reason").fill("Correct original participant share");
   await dialog.getByLabel("Owner share").fill("30.00");
@@ -760,7 +762,9 @@ test("corrects an Advance after a combined Settlement through the owner workflow
   );
   const errors = await proxyBackend(page, context);
   await page.goto(`/finance/advances?ledger=${ledger}&advance_id=${advance}`);
-  await page.getByRole("button", { name: "Correct Advance" }).click();
+  await page
+    .getByRole("button", { name: "Correct Advance", exact: true })
+    .click();
   const dialog = page.getByRole("dialog", { name: "Correct Advance" });
   await dialog
     .getByLabel("Reason")

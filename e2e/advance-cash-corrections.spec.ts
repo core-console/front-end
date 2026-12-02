@@ -53,7 +53,10 @@ test("corrects cash-settled principal and shows receipt-origin credit", async ({
   await page.goto(
     `/finance/advances?ledger=${ledger.id}&advance_id=${cashBefore.id}`,
   );
-  const button = page.getByRole("button", { name: "Correct Advance" });
+  const button = page.getByRole("button", {
+    name: "Correct Advance",
+    exact: true,
+  });
   await expect(button).toBeEnabled();
   await button.focus();
   await page.keyboard.press("Enter");
