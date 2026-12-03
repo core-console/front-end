@@ -1208,7 +1208,7 @@
             "type": "object"
           },
           "commandVersion": {
-            "enum": ["1", "2", "3"],
+            "enum": ["1", "2", "3", "4"],
             "title": "Commandversion",
             "type": "string"
           },
@@ -1290,7 +1290,7 @@
             "type": "string"
           },
           "commandVersion": {
-            "enum": ["1", "2", "3"],
+            "enum": ["1", "2", "3", "4"],
             "title": "Commandversion",
             "type": "string"
           },
@@ -1534,7 +1534,7 @@
             "type": "string"
           },
           "commandVersion": {
-            "enum": ["1", "2", "3"],
+            "enum": ["1", "2", "3", "4"],
             "title": "Commandversion",
             "type": "string"
           },
@@ -1700,7 +1700,7 @@
             "type": "string"
           },
           "commandVersion": {
-            "enum": ["1", "2", "3"],
+            "enum": ["1", "2", "3", "4"],
             "title": "Commandversion",
             "type": "string"
           },
@@ -1764,7 +1764,7 @@
             "type": "string"
           },
           "commandVersion": {
-            "enum": ["1", "2", "3"],
+            "enum": ["1", "2", "3", "4"],
             "title": "Commandversion",
             "type": "string"
           },
@@ -2186,6 +2186,10 @@
         "additionalProperties": false,
         "properties": {
           "amount": { "$ref": "#/components/schemas/MoneyResponse" },
+          "cancelled": {
+            "anyOf": [{ "const": true, "type": "boolean" }, { "type": "null" }],
+            "title": "Cancelled"
+          },
           "confirmedAt": {
             "format": "date-time",
             "title": "Confirmedat",
@@ -3434,7 +3438,20 @@
             "title": "Payerparticipantid"
           },
           "position": { "title": "Position", "type": "integer" },
+          "preservedSurplusIncome": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/PreservedSurplusIncome" },
+              { "type": "null" }
+            ]
+          },
           "receiptAmount": { "$ref": "#/components/schemas/MoneyResponse" },
+          "receivingAccountId": {
+            "anyOf": [
+              { "format": "uuid", "type": "string" },
+              { "type": "null" }
+            ],
+            "title": "Receivingaccountid"
+          },
           "released": { "$ref": "#/components/schemas/MoneyResponse" },
           "settlementId": {
             "format": "uuid",
@@ -5560,6 +5577,35 @@
         "title": "ParticipantShareV2",
         "type": "object"
       },
+      "PreservedSurplusIncome": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": { "$ref": "#/components/schemas/MoneyResponse" },
+          "categoryIds": {
+            "items": { "format": "uuid", "type": "string" },
+            "title": "Categoryids",
+            "type": "array"
+          },
+          "transactionDate": {
+            "format": "date",
+            "title": "Transactiondate",
+            "type": "string"
+          },
+          "transactionId": {
+            "format": "uuid",
+            "title": "Transactionid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "transactionId",
+          "transactionDate",
+          "amount",
+          "categoryIds"
+        ],
+        "title": "PreservedSurplusIncome",
+        "type": "object"
+      },
       "ProblemDetails": {
         "additionalProperties": true,
         "description": "Machine-readable API error response.",
@@ -7669,6 +7715,10 @@
         "additionalProperties": false,
         "properties": {
           "amount": { "$ref": "#/components/schemas/MoneyResponse" },
+          "cancelled": {
+            "anyOf": [{ "const": true, "type": "boolean" }, { "type": "null" }],
+            "title": "Cancelled"
+          },
           "confirmedAt": {
             "format": "date-time",
             "title": "Confirmedat",
@@ -9796,6 +9846,34 @@
                     ],
                     "title": "AdvanceDateCorrectionCommandV3",
                     "type": "object"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "advanceId": {
+                        "format": "uuid",
+                        "title": "Advanceid",
+                        "type": "string"
+                      },
+                      "kind": {
+                        "const": "cancel",
+                        "title": "Kind",
+                        "type": "string"
+                      },
+                      "previewToken": {
+                        "pattern": "^[0-9a-f]{64}$",
+                        "title": "Previewtoken",
+                        "type": "string"
+                      },
+                      "reason": {
+                        "maxLength": 500,
+                        "title": "Reason",
+                        "type": "string"
+                      }
+                    },
+                    "required": ["advanceId", "kind", "reason", "previewToken"],
+                    "title": "AdvanceCancellationCommandV4",
+                    "type": "object"
                   }
                 ]
               }
@@ -10060,6 +10138,29 @@
                       "reason"
                     ],
                     "title": "AdvanceDateCorrectionDraft",
+                    "type": "object"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "advanceId": {
+                        "format": "uuid",
+                        "title": "Advanceid",
+                        "type": "string"
+                      },
+                      "kind": {
+                        "const": "cancel",
+                        "title": "Kind",
+                        "type": "string"
+                      },
+                      "reason": {
+                        "maxLength": 500,
+                        "title": "Reason",
+                        "type": "string"
+                      }
+                    },
+                    "required": ["advanceId", "kind", "reason"],
+                    "title": "AdvanceCancellationDraft",
                     "type": "object"
                   }
                 ]

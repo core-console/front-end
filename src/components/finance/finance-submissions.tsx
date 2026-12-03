@@ -28,6 +28,7 @@ import {
   createFinanceSettlement,
   getFinanceSettlement,
   listFinanceSettlementCorrections,
+  listFinanceAdvanceCorrections,
   getGetFinanceSettlementQueryKey,
   getListFinanceParticipantSettlementsQueryKey,
   getGetFinanceParticipantPositionsQueryKey,
@@ -512,6 +513,16 @@ export function FinanceSubmissionsProvider({ children }: PropsWithChildren) {
                 );
             if (
               !cash &&
+              "kind" in record.body &&
+              (!("cancelled" in correction.after) ||
+                !correction.after.cancelled ||
+                correction.previewToken !== record.body.previewToken)
+            )
+              throw new Error(
+                "The confirmed cancellation did not match the recorded command.",
+              );
+            if (
+              !cash &&
               "correctedTransactionDate" in record.body &&
               (!("transactionDate" in correction.after) ||
                 correction.after.transactionDate !==
@@ -618,7 +629,24 @@ export function FinanceSubmissionsProvider({ children }: PropsWithChildren) {
                     (share) => share.participantId,
                   )
                 : [record.body.participantId];
-            const obligations = advanceObligations(advance);
+            const original = advance.cancelled
+              ? (
+                  await listFinanceAdvanceCorrections(
+                    record.targetLedgerId,
+                    id,
+                    { cache: "no-store" },
+                  )
+                ).data
+                  .map((revision) =>
+                    parseCorrection(revision, record.targetLedgerId, id),
+                  )
+                  .find((revision) => revision.revision === 1)?.before
+              : advance;
+            if (!original)
+              throw new Error(
+                "Original Advance facts are unavailable. Retry source refresh.",
+              );
+            const obligations = advanceObligations(original);
             if (
               obligations.length !== participantIds.length ||
               !participantIds.every((participantId) =>

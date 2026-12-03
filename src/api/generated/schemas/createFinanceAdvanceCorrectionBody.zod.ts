@@ -15,6 +15,10 @@ export const createFinanceAdvanceCorrectionBodyTwoPreviewTokenRegExp =
   new RegExp("^[0-9a-f]{64}$");
 export const createFinanceAdvanceCorrectionBodyTwoReasonMax = 500;
 
+export const createFinanceAdvanceCorrectionBodyThreePreviewTokenRegExp =
+  new RegExp("^[0-9a-f]{64}$");
+export const createFinanceAdvanceCorrectionBodyThreeReasonMax = 500;
+
 export const CreateFinanceAdvanceCorrectionBody = zod.union([
   zod.strictObject({
     advanceId: zod.uuid(),
@@ -68,6 +72,14 @@ export const CreateFinanceAdvanceCorrectionBody = zod.union([
       .string()
       .regex(createFinanceAdvanceCorrectionBodyTwoPreviewTokenRegExp),
     reason: zod.string().max(createFinanceAdvanceCorrectionBodyTwoReasonMax),
+  }),
+  zod.strictObject({
+    advanceId: zod.uuid(),
+    kind: zod.literal("cancel").meta({ title: "Kind" }),
+    previewToken: zod
+      .string()
+      .regex(createFinanceAdvanceCorrectionBodyThreePreviewTokenRegExp),
+    reason: zod.string().max(createFinanceAdvanceCorrectionBodyThreeReasonMax),
   }),
 ]);
 

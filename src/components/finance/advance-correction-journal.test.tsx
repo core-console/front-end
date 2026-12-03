@@ -92,3 +92,30 @@ it("durably reopens an exact correction command with Unicode and Money, isolatin
     body: original,
   });
 });
+it("retains the exact version 4 cancellation intent for recovery", async () => {
+  const body = {
+    advanceId: crypto.randomUUID(),
+    kind: "cancel" as const,
+    reason: "Duplicate",
+    previewToken: "b".repeat(64),
+  };
+  const record = await prepareSubmission(
+    { apiBaseUrl: "https://console.example/api", ownerId: crypto.randomUUID() },
+    {
+      operation: "createFinanceAdvanceCorrection",
+      workflow: "advanceCorrection",
+      targetLedgerId: crypto.randomUUID(),
+      body,
+    },
+  );
+  expect(await readSubmission(record)).toMatchObject({
+    commandVersion: "4",
+    body,
+  });
+  expect(
+    correctionCommandBody.safeParse({
+      ...body,
+      correctedTransactionDate: "2026-10-21",
+    }).success,
+  ).toBe(false);
+});

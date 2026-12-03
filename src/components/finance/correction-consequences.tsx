@@ -46,9 +46,11 @@ export function CorrectionConsequences({
         </dl>
       )}
       <p>
-        {plan.fundingChanged
-          ? "Funding changed: recorded amount or funding Account is corrected."
-          : "Funding unchanged: the truthful funded total is retained; shares are explicitly restated."}
+        {plan.after.cancelled
+          ? "Cancelled Advance. The false funding and related purchase Expense are removed. Actual receipts and returns stay recorded."
+          : plan.fundingChanged
+            ? "Funding changed: recorded amount or funding Account is corrected."
+            : "Funding unchanged: the truthful funded total is retained; shares are explicitly restated."}
       </p>
       <p>
         Original confirmation: {plan.before.confirmedAt}. Advance identity:{" "}
@@ -156,6 +158,18 @@ export function CorrectionConsequences({
                 {release.transactionDate} · confirmed {release.confirmedAt} ·
                 order {release.confirmationOrder}
               </p>
+              {release.receivingAccountId && (
+                <p>Receiving Account {account(release.receivingAccountId)}</p>
+              )}
+              {release.preservedSurplusIncome && (
+                <p>
+                  Accepted surplus Income retained:{" "}
+                  {money(release.preservedSurplusIncome.amount)} on{" "}
+                  {release.preservedSurplusIncome.transactionDate} ·{" "}
+                  {release.preservedSurplusIncome.categoryIds.join(", ") ||
+                    "Uncategorized"}
+                </p>
+              )}
               {release.payerParticipantId && (
                 <p>
                   Actual payer and receipt owner{" "}

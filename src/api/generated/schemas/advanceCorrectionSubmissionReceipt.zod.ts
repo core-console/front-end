@@ -9,7 +9,7 @@ import * as zod from "zod";
 
 export const AdvanceCorrectionSubmissionReceipt = zod.strictObject({
   admittedAt: zod.iso.datetime({ offset: true }),
-  commandVersion: zod.enum(["1", "2", "3"]),
+  commandVersion: zod.enum(["1", "2", "3", "4"]),
   operation: zod.enum(["createFinanceAdvanceCorrection"]),
   outcome: zod.union([
     zod.strictObject({

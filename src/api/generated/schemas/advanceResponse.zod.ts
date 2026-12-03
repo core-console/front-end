@@ -15,6 +15,7 @@ export const AdvanceResponse = zod.strictObject({
       currency: zod.enum(["CNY", "JPY", "USD"]),
     })
     .describe("Closed public projection of exact Finance Money."),
+  cancelled: zod.union([zod.literal(true), zod.null()]).optional(),
   confirmedAt: zod.iso.datetime({ offset: true }),
   fundingAccountId: zod.uuid(),
   hasConfirmedAllocations: zod

@@ -157,3 +157,126 @@ it("requires the original receipt, restored Amount and gross Credit in a complet
     ).toThrow();
   }
 });
+function cancellationFixture() {
+  const draft = {
+    advanceId: before.id,
+    kind: "cancel" as const,
+    reason: "Duplicate",
+  };
+  const plan = {
+    ...correctionPreview,
+    fundingChanged: true,
+    reason: draft.reason,
+    after: {
+      ...correctionPreview.after,
+      cancelled: true,
+      amount: correctionMoney("0.00"),
+      ownerShare: correctionMoney("0.00"),
+      note: before.note,
+      transactionDate: before.transactionDate,
+      transactionIds: [],
+      obligations: [
+        {
+          ...before.obligation,
+          principal: correctionMoney("0.00"),
+          remaining: correctionMoney("0.00"),
+        },
+      ],
+    },
+    financialEffectsAfter: [],
+    accountEffects: [
+      {
+        ...correctionPreview.accountEffects[0]!,
+        balanceAfter: correctionMoney("100.00"),
+      },
+      correctionPreview.accountEffects[1]!,
+    ],
+    participantPositions: [
+      {
+        participantId: before.obligation.participantId,
+        outstandingReceivablesBefore: correctionMoney("25.01"),
+        outstandingReceivablesAfter: correctionMoney("0.00"),
+        availableCreditBefore: correctionMoney("0.00"),
+        availableCreditAfter: correctionMoney("0.00"),
+      },
+    ],
+  };
+  return { draft, plan };
+}
+
+it("accepts cancellation only when funding and the targeted Obligation are removed", () => {
+  const { draft, plan } = cancellationFixture();
+  expect(parseCorrectionPreview(plan, ledger.id, draft).after.cancelled).toBe(
+    true,
+  );
+  expect(() =>
+    parseCorrectionPreview(
+      { ...plan, after: { ...plan.after, cancelled: null } },
+      ledger.id,
+      draft,
+    ),
+  ).toThrow();
+  expect(() =>
+    parseCorrectionPreview(
+      { ...plan, financialEffectsAfter: plan.financialEffectsBefore },
+      ledger.id,
+      draft,
+    ),
+  ).toThrow();
+});
+
+it("retains historical Forgiveness and reconciles all effective Forgiveness on cancellation", () => {
+  const { draft, plan } = cancellationFixture();
+  const restatement = {
+    settlementId: crypto.randomUUID(),
+    obligationId: before.obligation.id,
+    expenseTransactionId: crypto.randomUUID(),
+    confirmationOrder: 1,
+    position: 2,
+    transactionDate: before.transactionDate,
+    originalForgiven: correctionMoney("0.00"),
+    forgivenBefore: correctionMoney("10.00"),
+    forgivenAfter: correctionMoney("0.00"),
+  };
+  const corrected = {
+    ...plan,
+    before: {
+      ...before,
+      obligation: {
+        ...before.obligation,
+        forgiven: correctionMoney("10.00"),
+        remaining: correctionMoney("15.01"),
+      },
+    },
+    forgivenessRestatements: [restatement],
+    accountEffects: [
+      plan.accountEffects[0]!,
+      { ...plan.accountEffects[1]!, balanceBefore: correctionMoney("15.01") },
+    ],
+    participantPositions: [
+      {
+        ...plan.participantPositions[0]!,
+        outstandingReceivablesBefore: correctionMoney("15.01"),
+      },
+    ],
+  };
+  const accepted = parseCorrectionPreview(corrected, ledger.id, draft);
+  expect(accepted.forgivenessRestatements).toEqual([restatement]);
+  for (const row of [
+    { ...restatement, forgivenBefore: correctionMoney("9.00") },
+    {
+      ...restatement,
+      forgivenBefore: correctionMoney("11.00"),
+      forgivenAfter: correctionMoney("1.00"),
+    },
+    { ...restatement, obligationId: crypto.randomUUID() },
+  ]) {
+    expect(() =>
+      parseCorrectionPreview(
+        { ...corrected, forgivenessRestatements: [row] },
+        ledger.id,
+        draft,
+      ),
+    ).toThrow();
+  }
+});

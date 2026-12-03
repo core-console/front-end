@@ -56,6 +56,7 @@ export function AdvanceCorrectionFormDialog({
   source,
   attribution = false,
   dateOnly = false,
+  cancellation = false,
   accounts,
   participants,
   onClose,
@@ -66,6 +67,7 @@ export function AdvanceCorrectionFormDialog({
   source: AdvanceSource;
   attribution?: boolean;
   dateOnly?: boolean;
+  cancellation?: boolean;
   accounts: AccountResponse[];
   participants: ParticipantResponse[];
   onClose: () => void;
@@ -124,7 +126,7 @@ export function AdvanceCorrectionFormDialog({
       operation: "createFinanceAdvanceCorrection",
       onRejected: async (problem) => {
         if (
-          dateOnly &&
+          (dateOnly || cancellation) &&
           ProblemDetails.safeParse(problem).data?.code ===
             "finance_advance_correction_preview_stale"
         )
@@ -147,11 +149,66 @@ export function AdvanceCorrectionFormDialog({
     setError("");
     setErrors({});
   }
+  async function previewDraft(draft: PreviewFinanceAdvanceCorrectionBody) {
+    setError("");
+    try {
+      const response = await preview.mutateAsync({ ledgerId, data: draft });
+      const plan = parseCorrectionPreview(response.data, ledgerId, draft);
+      if (!active.current || !journal.isCurrentNamespace()) return;
+      if (
+        dateOnly &&
+        (plan.before.transactionDate !== source.transactionDate ||
+          plan.before.fundingAccountId !== source.fundingAccountId ||
+          plan.before.note !== source.note ||
+          !correctionEqual(plan.before.amount.amount, source.amount.amount) ||
+          !correctionEqual(
+            plan.before.ownerShare.amount,
+            source.ownerShare.amount,
+          ) ||
+          JSON.stringify(advanceObligations(plan.before)) !==
+            JSON.stringify(advanceObligations(source)))
+      ) {
+        setRefreshing(true);
+        try {
+          await refreshDependencies();
+          if (active.current && journal.isCurrentNamespace())
+            setError(
+              "The Advance changed. Review its current facts and request a fresh preview.",
+            );
+        } finally {
+          if (active.current) setRefreshing(false);
+        }
+        return;
+      }
+      if (active.current && journal.isCurrentNamespace())
+        setReview({ draft, plan });
+    } catch (error) {
+      if (active.current && journal.isCurrentNamespace())
+        setError(
+          ProblemDetails.safeParse(errorBody(error)).data?.detail ??
+            "Correction preview is unavailable. Check the facts, refresh dependencies and request a complete preview. Your draft is preserved.",
+        );
+    }
+  }
   async function showPreview(event: FormEvent) {
     event.preventDefault();
     if (busy || !journal.isCurrentNamespace()) return;
     if (create.rejected) create.startAnother();
     setReview(null);
+    if (cancellation) {
+      const draft = correctionDraftBody.safeParse({
+        advanceId: source.id,
+        kind: "cancel",
+        reason,
+      });
+      if (!draft.success) {
+        setErrors({ reason: "Enter a reason of 1 to 500 characters." });
+        first.current?.focus();
+        return;
+      }
+      await previewDraft(draft.data);
+      return;
+    }
     const invalid: Record<string, string> = {};
     const editFacts = !attribution && !dateOnly;
     const fundingAccountId = editFacts ? funding : source.fundingAccountId;
@@ -313,45 +370,7 @@ export function AdvanceCorrectionFormDialog({
             }),
           },
     );
-    setError("");
-    try {
-      const response = await preview.mutateAsync({ ledgerId, data: draft });
-      const plan = parseCorrectionPreview(response.data, ledgerId, draft);
-      if (!active.current || !journal.isCurrentNamespace()) return;
-      if (
-        dateOnly &&
-        (plan.before.transactionDate !== source.transactionDate ||
-          plan.before.fundingAccountId !== source.fundingAccountId ||
-          plan.before.note !== source.note ||
-          !correctionEqual(plan.before.amount.amount, source.amount.amount) ||
-          !correctionEqual(
-            plan.before.ownerShare.amount,
-            source.ownerShare.amount,
-          ) ||
-          JSON.stringify(advanceObligations(plan.before)) !==
-            JSON.stringify(advanceObligations(source)))
-      ) {
-        setRefreshing(true);
-        try {
-          await refreshDependencies();
-          if (active.current && journal.isCurrentNamespace())
-            setError(
-              "The Advance changed. Review its current facts and request a fresh preview.",
-            );
-        } finally {
-          if (active.current) setRefreshing(false);
-        }
-        return;
-      }
-      if (active.current && journal.isCurrentNamespace())
-        setReview({ draft, plan });
-    } catch (error) {
-      if (active.current && journal.isCurrentNamespace())
-        setError(
-          ProblemDetails.safeParse(errorBody(error)).data?.detail ??
-            "Correction preview is unavailable. Check the facts, refresh dependencies and request a complete preview. Your draft is preserved.",
-        );
-    }
+    await previewDraft(draft);
   }
   const fields = [
     {
@@ -457,18 +476,22 @@ export function AdvanceCorrectionFormDialog({
       >
         <DialogHeader>
           <DialogTitle>
-            {dateOnly
-              ? "Correct Advance date"
-              : attribution
-                ? "Correct debtor attribution"
-                : "Correct Advance"}
+            {cancellation
+              ? "Cancel Advance"
+              : dateOnly
+                ? "Correct Advance date"
+                : attribution
+                  ? "Correct debtor attribution"
+                  : "Correct Advance"}
           </DialogTitle>
           <DialogDescription>
-            {dateOnly
-              ? `Current effective date ${source.transactionDate}. Enter the corrected date and review any released Allocations.`
-              : attribution
-                ? "Identify the correct debtor and the share they originally owed. Actual payers and receipt ownership are preserved."
-                : "Correct the original funding and shares after cash repayment or forgiveness. If the funded amount stays the same, allocate the difference to the owner share or another existing share."}
+            {cancellation
+              ? "Use cancellation for an incorrect entry such as a duplicate. Real receipts and returns stay recorded. Use share Correction for an actual purchase with incorrect shares."
+              : dateOnly
+                ? `Current effective date ${source.transactionDate}. Enter the corrected date and review any released Allocations.`
+                : attribution
+                  ? "Identify the correct debtor and the share they originally owed. Actual payers and receipt ownership are preserved."
+                  : "Correct the original funding and shares after cash repayment or forgiveness. If the funded amount stays the same, allocate the difference to the owner share or another existing share."}
           </DialogDescription>
         </DialogHeader>
         <form
@@ -572,7 +595,11 @@ export function AdvanceCorrectionFormDialog({
                 .filter(
                   (f) =>
                     f.id === "reason" ||
-                    (dateOnly ? f.id === "date" : !attribution),
+                    (cancellation
+                      ? false
+                      : dateOnly
+                        ? f.id === "date"
+                        : !attribution),
                 )
                 .map((f) => (
                   <Field key={f.id} data-invalid={!!errors[f.id]}>
@@ -594,6 +621,7 @@ export function AdvanceCorrectionFormDialog({
                 ))}
               {!attribution &&
                 !dateOnly &&
+                !cancellation &&
                 shares.map((share, i) => (
                   <FieldSet key={share.key}>
                     <FieldLegend>Participant {i + 1}</FieldLegend>
@@ -686,7 +714,7 @@ export function AdvanceCorrectionFormDialog({
                     </FieldGroup>
                   </FieldSet>
                 ))}
-              {!attribution && !dateOnly && (
+              {!attribution && !dateOnly && !cancellation && (
                 <Button
                   type="button"
                   variant="outline"
@@ -706,7 +734,7 @@ export function AdvanceCorrectionFormDialog({
                   Add Participant
                 </Button>
               )}
-              {!attribution && !dateOnly && (
+              {!attribution && !dateOnly && !cancellation && (
                 <Field data-invalid={!!errors.note}>
                   <FieldLabel htmlFor="correction-note">Note</FieldLabel>
                   <Textarea
@@ -787,7 +815,7 @@ export function AdvanceCorrectionFormDialog({
               Refresh dependencies
             </Button>
             <Button type="submit" disabled={busy || !create.ready}>
-              Preview Correction
+              {cancellation ? "Preview cancellation" : "Preview Correction"}
             </Button>
             {shown ? (
               <Button
@@ -806,7 +834,7 @@ export function AdvanceCorrectionFormDialog({
                   })
                 }
               >
-                Confirm Correction
+                {cancellation ? "Confirm cancellation" : "Confirm Correction"}
               </Button>
             ) : null}
           </DialogFooter>

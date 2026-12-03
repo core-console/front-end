@@ -11,6 +11,8 @@ export const previewFinanceAdvanceCorrectionBodyOneReasonMax = 500;
 
 export const previewFinanceAdvanceCorrectionBodyTwoReasonMax = 500;
 
+export const previewFinanceAdvanceCorrectionBodyThreeReasonMax = 500;
+
 export const PreviewFinanceAdvanceCorrectionBody = zod.union([
   zod.strictObject({
     advanceId: zod.uuid(),
@@ -58,6 +60,11 @@ export const PreviewFinanceAdvanceCorrectionBody = zod.union([
     advanceId: zod.uuid(),
     correctedTransactionDate: zod.iso.date(),
     reason: zod.string().max(previewFinanceAdvanceCorrectionBodyTwoReasonMax),
+  }),
+  zod.strictObject({
+    advanceId: zod.uuid(),
+    kind: zod.literal("cancel").meta({ title: "Kind" }),
+    reason: zod.string().max(previewFinanceAdvanceCorrectionBodyThreeReasonMax),
   }),
 ]);
 

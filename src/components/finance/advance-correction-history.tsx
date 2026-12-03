@@ -55,7 +55,9 @@ export function AdvanceCorrectionHistory({
           className="flex flex-col gap-3 rounded-lg border p-4"
         >
           <h4 className="font-semibold">
-            Revision {item.revision} · Correction {item.id}
+            Revision {item.revision} ·{" "}
+            {item.after.cancelled ? "Advance cancellation" : "Correction"}{" "}
+            {item.id}
           </h4>
           <p>{item.reason}</p>
           <p>

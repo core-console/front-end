@@ -1713,7 +1713,7 @@ export const getCreateFinanceAdvanceCorrectionResponseMock = (
   > = {},
 ): AdvanceCorrectionCreatedReceipt => ({
   admittedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-  commandVersion: faker.helpers.arrayElement(["1", "2", "3"] as const),
+  commandVersion: faker.helpers.arrayElement(["1", "2", "3", "4"] as const),
   operation: "createFinanceAdvanceCorrection",
   outcome: {
     kind: "created",
@@ -1731,7 +1731,7 @@ export const getCreateFinanceAdvanceCorrectionResponseMock201 = (
   > = {},
 ): AdvanceCorrectionCreatedReceipt => ({
   admittedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-  commandVersion: faker.helpers.arrayElement(["1", "2", "3"] as const),
+  commandVersion: faker.helpers.arrayElement(["1", "2", "3", "4"] as const),
   operation: "createFinanceAdvanceCorrection",
   outcome: {
     kind: "created",
@@ -1872,7 +1872,12 @@ export const getCreateFinanceAdvanceCorrectionResponseMock404 =
           attemptedBody: {
             [faker.string.alphanumeric(5)]: {},
           },
-          commandVersion: faker.helpers.arrayElement(["1", "2", "3"] as const),
+          commandVersion: faker.helpers.arrayElement([
+            "1",
+            "2",
+            "3",
+            "4",
+          ] as const),
           kind: "definitivelyNotAdmitted",
           operation: "createFinanceAdvanceCorrection",
           ownerId: faker.string.uuid(),
@@ -1920,7 +1925,12 @@ export const getCreateFinanceAdvanceCorrectionResponseMock404 =
         status: faker.helpers.arrayElement([404, 409, 422] as const),
         submissionReceipt: {
           admittedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-          commandVersion: faker.helpers.arrayElement(["1", "2", "3"] as const),
+          commandVersion: faker.helpers.arrayElement([
+            "1",
+            "2",
+            "3",
+            "4",
+          ] as const),
           operation: "createFinanceAdvanceCorrection",
           outcome: {
             kind: "rejected",
@@ -1980,7 +1990,12 @@ export const getCreateFinanceAdvanceCorrectionResponseMock409 =
           attemptedBody: {
             [faker.string.alphanumeric(5)]: {},
           },
-          commandVersion: faker.helpers.arrayElement(["1", "2", "3"] as const),
+          commandVersion: faker.helpers.arrayElement([
+            "1",
+            "2",
+            "3",
+            "4",
+          ] as const),
           kind: "definitivelyNotAdmitted",
           operation: "createFinanceAdvanceCorrection",
           ownerId: faker.string.uuid(),
@@ -2028,7 +2043,12 @@ export const getCreateFinanceAdvanceCorrectionResponseMock409 =
         status: faker.helpers.arrayElement([404, 409, 422] as const),
         submissionReceipt: {
           admittedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-          commandVersion: faker.helpers.arrayElement(["1", "2", "3"] as const),
+          commandVersion: faker.helpers.arrayElement([
+            "1",
+            "2",
+            "3",
+            "4",
+          ] as const),
           operation: "createFinanceAdvanceCorrection",
           outcome: {
             kind: "rejected",
@@ -2088,7 +2108,12 @@ export const getCreateFinanceAdvanceCorrectionResponseMock422 =
           attemptedBody: {
             [faker.string.alphanumeric(5)]: {},
           },
-          commandVersion: faker.helpers.arrayElement(["1", "2", "3"] as const),
+          commandVersion: faker.helpers.arrayElement([
+            "1",
+            "2",
+            "3",
+            "4",
+          ] as const),
           kind: "definitivelyNotAdmitted",
           operation: "createFinanceAdvanceCorrection",
           ownerId: faker.string.uuid(),
@@ -2136,7 +2161,12 @@ export const getCreateFinanceAdvanceCorrectionResponseMock422 =
         status: faker.helpers.arrayElement([404, 409, 422] as const),
         submissionReceipt: {
           admittedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-          commandVersion: faker.helpers.arrayElement(["1", "2", "3"] as const),
+          commandVersion: faker.helpers.arrayElement([
+            "1",
+            "2",
+            "3",
+            "4",
+          ] as const),
           operation: "createFinanceAdvanceCorrection",
           outcome: {
             kind: "rejected",
@@ -2218,6 +2248,7 @@ export const getPreviewFinanceAdvanceCorrectionResponseMock = (
   advanceId: faker.string.uuid(),
   after: {
     amount: { amount: "12.34", currency: "CNY" },
+    cancelled: faker.helpers.arrayElement([true, null]),
     confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
     fundingAccountId: faker.string.uuid(),
     hasConfirmedAllocations: faker.datatype.boolean(),
@@ -2314,6 +2345,7 @@ export const getPreviewFinanceAdvanceCorrectionResponseMock = (
   before: faker.helpers.arrayElement([
     {
       amount: { amount: "12.34", currency: "CNY" },
+      cancelled: faker.helpers.arrayElement([true, null]),
       confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
       fundingAccountId: faker.string.uuid(),
       hasConfirmedAllocations: faker.datatype.boolean(),
@@ -2346,6 +2378,7 @@ export const getPreviewFinanceAdvanceCorrectionResponseMock = (
     },
     {
       amount: { amount: "12.34", currency: "CNY" },
+      cancelled: faker.helpers.arrayElement([true, null]),
       confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
       fundingAccountId: faker.string.uuid(),
       hasConfirmedAllocations: faker.datatype.boolean(),
@@ -2426,7 +2459,23 @@ export const getPreviewFinanceAdvanceCorrectionResponseMock = (
         null,
       ]),
       position: faker.number.int(),
+      preservedSurplusIncome: faker.helpers.arrayElement([
+        {
+          amount: { amount: "12.34", currency: "CNY" },
+          categoryIds: Array.from(
+            { length: faker.number.int({ min: 1, max: 10 }) },
+            (_, i) => i + 1,
+          ).map(() => faker.string.uuid()),
+          transactionDate: faker.date.past().toISOString().slice(0, 10),
+          transactionId: faker.string.uuid(),
+        },
+        null,
+      ]),
       receiptAmount: { amount: "12.34", currency: "CNY" },
+      receivingAccountId: faker.helpers.arrayElement([
+        faker.string.uuid(),
+        null,
+      ]),
       released: { amount: "12.34", currency: "CNY" },
       settlementId: faker.string.uuid(),
       transactionDate: faker.date.past().toISOString().slice(0, 10),
@@ -2658,6 +2707,7 @@ export const getPreviewFinanceAdvanceCorrectionResponseMock200 = (
   advanceId: faker.string.uuid(),
   after: {
     amount: { amount: "12.34", currency: "CNY" },
+    cancelled: faker.helpers.arrayElement([true, null]),
     confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
     fundingAccountId: faker.string.uuid(),
     hasConfirmedAllocations: faker.datatype.boolean(),
@@ -2754,6 +2804,7 @@ export const getPreviewFinanceAdvanceCorrectionResponseMock200 = (
   before: faker.helpers.arrayElement([
     {
       amount: { amount: "12.34", currency: "CNY" },
+      cancelled: faker.helpers.arrayElement([true, null]),
       confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
       fundingAccountId: faker.string.uuid(),
       hasConfirmedAllocations: faker.datatype.boolean(),
@@ -2786,6 +2837,7 @@ export const getPreviewFinanceAdvanceCorrectionResponseMock200 = (
     },
     {
       amount: { amount: "12.34", currency: "CNY" },
+      cancelled: faker.helpers.arrayElement([true, null]),
       confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
       fundingAccountId: faker.string.uuid(),
       hasConfirmedAllocations: faker.datatype.boolean(),
@@ -2866,7 +2918,23 @@ export const getPreviewFinanceAdvanceCorrectionResponseMock200 = (
         null,
       ]),
       position: faker.number.int(),
+      preservedSurplusIncome: faker.helpers.arrayElement([
+        {
+          amount: { amount: "12.34", currency: "CNY" },
+          categoryIds: Array.from(
+            { length: faker.number.int({ min: 1, max: 10 }) },
+            (_, i) => i + 1,
+          ).map(() => faker.string.uuid()),
+          transactionDate: faker.date.past().toISOString().slice(0, 10),
+          transactionId: faker.string.uuid(),
+        },
+        null,
+      ]),
       receiptAmount: { amount: "12.34", currency: "CNY" },
+      receivingAccountId: faker.helpers.arrayElement([
+        faker.string.uuid(),
+        null,
+      ]),
       released: { amount: "12.34", currency: "CNY" },
       settlementId: faker.string.uuid(),
       transactionDate: faker.date.past().toISOString().slice(0, 10),
@@ -3225,6 +3293,7 @@ export const getGetFinanceAdvanceCorrectionResponseMock = (
   advanceId: faker.string.uuid(),
   after: {
     amount: { amount: "12.34", currency: "CNY" },
+    cancelled: faker.helpers.arrayElement([true, null]),
     confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
     fundingAccountId: faker.string.uuid(),
     hasConfirmedAllocations: faker.datatype.boolean(),
@@ -3321,6 +3390,7 @@ export const getGetFinanceAdvanceCorrectionResponseMock = (
   before: faker.helpers.arrayElement([
     {
       amount: { amount: "12.34", currency: "CNY" },
+      cancelled: faker.helpers.arrayElement([true, null]),
       confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
       fundingAccountId: faker.string.uuid(),
       hasConfirmedAllocations: faker.datatype.boolean(),
@@ -3353,6 +3423,7 @@ export const getGetFinanceAdvanceCorrectionResponseMock = (
     },
     {
       amount: { amount: "12.34", currency: "CNY" },
+      cancelled: faker.helpers.arrayElement([true, null]),
       confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
       fundingAccountId: faker.string.uuid(),
       hasConfirmedAllocations: faker.datatype.boolean(),
@@ -3433,7 +3504,23 @@ export const getGetFinanceAdvanceCorrectionResponseMock = (
         null,
       ]),
       position: faker.number.int(),
+      preservedSurplusIncome: faker.helpers.arrayElement([
+        {
+          amount: { amount: "12.34", currency: "CNY" },
+          categoryIds: Array.from(
+            { length: faker.number.int({ min: 1, max: 10 }) },
+            (_, i) => i + 1,
+          ).map(() => faker.string.uuid()),
+          transactionDate: faker.date.past().toISOString().slice(0, 10),
+          transactionId: faker.string.uuid(),
+        },
+        null,
+      ]),
       receiptAmount: { amount: "12.34", currency: "CNY" },
+      receivingAccountId: faker.helpers.arrayElement([
+        faker.string.uuid(),
+        null,
+      ]),
       released: { amount: "12.34", currency: "CNY" },
       settlementId: faker.string.uuid(),
       transactionDate: faker.date.past().toISOString().slice(0, 10),
@@ -3670,6 +3757,7 @@ export const getGetFinanceAdvanceCorrectionResponseMock200 = (
   advanceId: faker.string.uuid(),
   after: {
     amount: { amount: "12.34", currency: "CNY" },
+    cancelled: faker.helpers.arrayElement([true, null]),
     confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
     fundingAccountId: faker.string.uuid(),
     hasConfirmedAllocations: faker.datatype.boolean(),
@@ -3766,6 +3854,7 @@ export const getGetFinanceAdvanceCorrectionResponseMock200 = (
   before: faker.helpers.arrayElement([
     {
       amount: { amount: "12.34", currency: "CNY" },
+      cancelled: faker.helpers.arrayElement([true, null]),
       confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
       fundingAccountId: faker.string.uuid(),
       hasConfirmedAllocations: faker.datatype.boolean(),
@@ -3798,6 +3887,7 @@ export const getGetFinanceAdvanceCorrectionResponseMock200 = (
     },
     {
       amount: { amount: "12.34", currency: "CNY" },
+      cancelled: faker.helpers.arrayElement([true, null]),
       confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
       fundingAccountId: faker.string.uuid(),
       hasConfirmedAllocations: faker.datatype.boolean(),
@@ -3878,7 +3968,23 @@ export const getGetFinanceAdvanceCorrectionResponseMock200 = (
         null,
       ]),
       position: faker.number.int(),
+      preservedSurplusIncome: faker.helpers.arrayElement([
+        {
+          amount: { amount: "12.34", currency: "CNY" },
+          categoryIds: Array.from(
+            { length: faker.number.int({ min: 1, max: 10 }) },
+            (_, i) => i + 1,
+          ).map(() => faker.string.uuid()),
+          transactionDate: faker.date.past().toISOString().slice(0, 10),
+          transactionId: faker.string.uuid(),
+        },
+        null,
+      ]),
       receiptAmount: { amount: "12.34", currency: "CNY" },
+      receivingAccountId: faker.helpers.arrayElement([
+        faker.string.uuid(),
+        null,
+      ]),
       released: { amount: "12.34", currency: "CNY" },
       settlementId: faker.string.uuid(),
       transactionDate: faker.date.past().toISOString().slice(0, 10),
@@ -4877,6 +4983,7 @@ export const getGetFinanceAdvanceResponseMock = ():
   faker.helpers.arrayElement([
     {
       amount: { amount: "12.34", currency: "CNY" },
+      cancelled: faker.helpers.arrayElement([true, null]),
       confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
       fundingAccountId: faker.string.uuid(),
       hasConfirmedAllocations: faker.datatype.boolean(),
@@ -4909,6 +5016,7 @@ export const getGetFinanceAdvanceResponseMock = ():
     },
     {
       amount: { amount: "12.34", currency: "CNY" },
+      cancelled: faker.helpers.arrayElement([true, null]),
       confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
       fundingAccountId: faker.string.uuid(),
       hasConfirmedAllocations: faker.datatype.boolean(),
@@ -4952,6 +5060,7 @@ export const getGetFinanceAdvanceResponseMock200 = ():
   faker.helpers.arrayElement([
     {
       amount: { amount: "12.34", currency: "CNY" },
+      cancelled: faker.helpers.arrayElement([true, null]),
       confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
       fundingAccountId: faker.string.uuid(),
       hasConfirmedAllocations: faker.datatype.boolean(),
@@ -4984,6 +5093,7 @@ export const getGetFinanceAdvanceResponseMock200 = ():
     },
     {
       amount: { amount: "12.34", currency: "CNY" },
+      cancelled: faker.helpers.arrayElement([true, null]),
       confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
       fundingAccountId: faker.string.uuid(),
       hasConfirmedAllocations: faker.datatype.boolean(),
@@ -5146,6 +5256,7 @@ export const getListFinanceAdvanceCorrectionsResponseMock =
       advanceId: faker.string.uuid(),
       after: {
         amount: { amount: "12.34", currency: "CNY" },
+        cancelled: faker.helpers.arrayElement([true, null]),
         confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
         fundingAccountId: faker.string.uuid(),
         hasConfirmedAllocations: faker.datatype.boolean(),
@@ -5242,6 +5353,7 @@ export const getListFinanceAdvanceCorrectionsResponseMock =
       before: faker.helpers.arrayElement([
         {
           amount: { amount: "12.34", currency: "CNY" },
+          cancelled: faker.helpers.arrayElement([true, null]),
           confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
           fundingAccountId: faker.string.uuid(),
           hasConfirmedAllocations: faker.datatype.boolean(),
@@ -5274,6 +5386,7 @@ export const getListFinanceAdvanceCorrectionsResponseMock =
         },
         {
           amount: { amount: "12.34", currency: "CNY" },
+          cancelled: faker.helpers.arrayElement([true, null]),
           confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
           fundingAccountId: faker.string.uuid(),
           hasConfirmedAllocations: faker.datatype.boolean(),
@@ -5354,7 +5467,23 @@ export const getListFinanceAdvanceCorrectionsResponseMock =
             null,
           ]),
           position: faker.number.int(),
+          preservedSurplusIncome: faker.helpers.arrayElement([
+            {
+              amount: { amount: "12.34", currency: "CNY" },
+              categoryIds: Array.from(
+                { length: faker.number.int({ min: 1, max: 10 }) },
+                (_, i) => i + 1,
+              ).map(() => faker.string.uuid()),
+              transactionDate: faker.date.past().toISOString().slice(0, 10),
+              transactionId: faker.string.uuid(),
+            },
+            null,
+          ]),
           receiptAmount: { amount: "12.34", currency: "CNY" },
+          receivingAccountId: faker.helpers.arrayElement([
+            faker.string.uuid(),
+            null,
+          ]),
           released: { amount: "12.34", currency: "CNY" },
           settlementId: faker.string.uuid(),
           transactionDate: faker.date.past().toISOString().slice(0, 10),
@@ -5599,6 +5728,7 @@ export const getListFinanceAdvanceCorrectionsResponseMock200 =
       advanceId: faker.string.uuid(),
       after: {
         amount: { amount: "12.34", currency: "CNY" },
+        cancelled: faker.helpers.arrayElement([true, null]),
         confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
         fundingAccountId: faker.string.uuid(),
         hasConfirmedAllocations: faker.datatype.boolean(),
@@ -5695,6 +5825,7 @@ export const getListFinanceAdvanceCorrectionsResponseMock200 =
       before: faker.helpers.arrayElement([
         {
           amount: { amount: "12.34", currency: "CNY" },
+          cancelled: faker.helpers.arrayElement([true, null]),
           confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
           fundingAccountId: faker.string.uuid(),
           hasConfirmedAllocations: faker.datatype.boolean(),
@@ -5727,6 +5858,7 @@ export const getListFinanceAdvanceCorrectionsResponseMock200 =
         },
         {
           amount: { amount: "12.34", currency: "CNY" },
+          cancelled: faker.helpers.arrayElement([true, null]),
           confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
           fundingAccountId: faker.string.uuid(),
           hasConfirmedAllocations: faker.datatype.boolean(),
@@ -5807,7 +5939,23 @@ export const getListFinanceAdvanceCorrectionsResponseMock200 =
             null,
           ]),
           position: faker.number.int(),
+          preservedSurplusIncome: faker.helpers.arrayElement([
+            {
+              amount: { amount: "12.34", currency: "CNY" },
+              categoryIds: Array.from(
+                { length: faker.number.int({ min: 1, max: 10 }) },
+                (_, i) => i + 1,
+              ).map(() => faker.string.uuid()),
+              transactionDate: faker.date.past().toISOString().slice(0, 10),
+              transactionId: faker.string.uuid(),
+            },
+            null,
+          ]),
           receiptAmount: { amount: "12.34", currency: "CNY" },
+          receivingAccountId: faker.helpers.arrayElement([
+            faker.string.uuid(),
+            null,
+          ]),
           released: { amount: "12.34", currency: "CNY" },
           settlementId: faker.string.uuid(),
           transactionDate: faker.date.past().toISOString().slice(0, 10),
@@ -17062,7 +17210,7 @@ export const getGetFinanceSubmissionResponseAdvanceCorrectionSubmissionUnfinishe
   ): AdvanceCorrectionSubmissionUnfinished => ({
     ...{
       admittedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-      commandVersion: faker.helpers.arrayElement(["1", "2", "3"] as const),
+      commandVersion: faker.helpers.arrayElement(["1", "2", "3", "4"] as const),
       operation: faker.helpers.arrayElement([
         "createFinanceAdvanceCorrection",
       ] as const),
@@ -17687,7 +17835,7 @@ export const getGetFinanceSubmissionResponseAdvanceCorrectionSubmissionReceiptMo
   ): AdvanceCorrectionSubmissionReceipt => ({
     ...{
       admittedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-      commandVersion: faker.helpers.arrayElement(["1", "2", "3"] as const),
+      commandVersion: faker.helpers.arrayElement(["1", "2", "3", "4"] as const),
       operation: faker.helpers.arrayElement([
         "createFinanceAdvanceCorrection",
       ] as const),

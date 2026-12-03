@@ -198,6 +198,7 @@ export * from "./participantPositionResponse.zod.ts";
 export * from "./participantReceivablePreview.zod.ts";
 export * from "./participantResponse.zod.ts";
 export * from "./participantShareV2.zod.ts";
+export * from "./preservedSurplusIncome.zod.ts";
 export * from "./previewFinanceAdvanceBody.zod.ts";
 export * from "./previewFinanceAdvanceCorrectionBody.zod.ts";
 export * from "./previewFinanceSettlementBody.zod.ts";

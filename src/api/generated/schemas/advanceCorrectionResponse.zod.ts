@@ -38,6 +38,7 @@ export const AdvanceCorrectionResponse = zod.strictObject({
         currency: zod.enum(["CNY", "JPY", "USD"]),
       })
       .describe("Closed public projection of exact Finance Money."),
+    cancelled: zod.union([zod.literal(true), zod.null()]).optional(),
     confirmedAt: zod.iso.datetime({ offset: true }),
     fundingAccountId: zod.uuid(),
     hasConfirmedAllocations: zod
@@ -211,6 +212,7 @@ export const AdvanceCorrectionResponse = zod.strictObject({
           currency: zod.enum(["CNY", "JPY", "USD"]),
         })
         .describe("Closed public projection of exact Finance Money."),
+      cancelled: zod.union([zod.literal(true), zod.null()]).optional(),
       confirmedAt: zod.iso.datetime({ offset: true }),
       fundingAccountId: zod.uuid(),
       hasConfirmedAllocations: zod
@@ -278,6 +280,7 @@ export const AdvanceCorrectionResponse = zod.strictObject({
           currency: zod.enum(["CNY", "JPY", "USD"]),
         })
         .describe("Closed public projection of exact Finance Money."),
+      cancelled: zod.union([zod.literal(true), zod.null()]).optional(),
       confirmedAt: zod.iso.datetime({ offset: true }),
       fundingAccountId: zod.uuid(),
       hasConfirmedAllocations: zod
@@ -398,12 +401,29 @@ export const AdvanceCorrectionResponse = zod.strictObject({
         obligationId: zod.uuid(),
         payerParticipantId: zod.union([zod.uuid(), zod.null()]).optional(),
         position: zod.int(),
+        preservedSurplusIncome: zod
+          .union([
+            zod.strictObject({
+              amount: zod
+                .strictObject({
+                  amount: zod.string(),
+                  currency: zod.enum(["CNY", "JPY", "USD"]),
+                })
+                .describe("Closed public projection of exact Finance Money."),
+              categoryIds: zod.array(zod.uuid()),
+              transactionDate: zod.iso.date(),
+              transactionId: zod.uuid(),
+            }),
+            zod.null(),
+          ])
+          .optional(),
         receiptAmount: zod
           .strictObject({
             amount: zod.string(),
             currency: zod.enum(["CNY", "JPY", "USD"]),
           })
           .describe("Closed public projection of exact Finance Money."),
+        receivingAccountId: zod.union([zod.uuid(), zod.null()]).optional(),
         released: zod
           .strictObject({
             amount: zod.string(),

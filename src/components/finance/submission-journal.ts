@@ -134,6 +134,7 @@ function settlementCorrectionCommandVersion(
 function advanceCorrectionCommandVersion(
   body: z.infer<typeof correctionCommandBody>,
 ) {
+  if ("kind" in body) return "4";
   if ("correctedTransactionDate" in body) return "3";
   return body.debtorAttribution ? "2" : "1";
 }
@@ -173,7 +174,7 @@ const recordSchema = z
       receiptCorrectionCommand.shape,
       z.enum(["1", "2", "3", "4", "5"]),
     ),
-    recordsFor(correctionCommand.shape, z.enum(["1", "2", "3"])),
+    recordsFor(correctionCommand.shape, z.enum(["1", "2", "3", "4"])),
     recordsFor(ledgerCommand.shape, z.literal("1")),
     recordsFor(accountCommand.shape, z.literal("1")),
     recordsFor(categoryCommand.shape, z.literal("1")),
@@ -255,6 +256,7 @@ export function submissionLabel(
         ? "Settlement Correction"
         : "Cash repayment Correction";
     case "createFinanceAdvanceCorrection":
+      if (record.commandVersion === "4") return "Advance cancellation";
       return record.commandVersion === "2"
         ? "Debtor attribution Correction"
         : "Advance Correction";
@@ -286,6 +288,11 @@ export function isQuickEntrySubmission(command: CreateSubmissionCommand) {
 export function rejectionMessage(record: FinanceSubmission) {
   if (record.operation === "createFinanceSettlementCorrection")
     return `The ${submissionLabel(record)} was rejected without financial effects. Preserve the draft, request a fresh complete preview and confirm again.`;
+  if (
+    record.operation === "createFinanceAdvanceCorrection" &&
+    record.commandVersion === "4"
+  )
+    return "The Advance cancellation was rejected without financial effects. Keep the reason and review a fresh preview before confirming again.";
   if (record.operation === "createFinanceAdvanceCorrection")
     return "The Advance Correction was rejected without financial effects. Preserve the corrected facts, refresh dependencies and the complete preview, then explicitly confirm again. Some linked settlement consequences require a separate correction.";
   if (
@@ -349,6 +356,8 @@ export function submissionDescription(record: FinanceSubmission) {
     return `${submissionLabel(record)} · ${record.body.settlementId} · Cash ${record.body.amount.amount} ${record.body.amount.currency}${record.body.forgivenessAmount ? ` · Forgiven ${record.body.forgivenessAmount.amount} ${record.body.forgivenessAmount.currency}` : ""} · Reason ${record.body.reason} · Excess ${record.body.excessDisposition} · Category ${record.body.categoryId ?? "Uncategorized"}`;
   }
   if (record.operation === "createFinanceAdvanceCorrection") {
+    if ("kind" in record.body)
+      return `Advance cancellation · ${record.body.advanceId} · Reason ${record.body.reason}`;
     if ("correctedTransactionDate" in record.body)
       return `Advance date Correction · ${record.body.advanceId} · Effective date ${record.body.correctedTransactionDate} · Reason ${record.body.reason}`;
     return [

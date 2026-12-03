@@ -34,9 +34,11 @@ export function AdvanceDetail({
   refreshDependencies?: () => Promise<void>;
 }) {
   const [correcting, setCorrecting] = useState<
-    "facts" | "attribution" | "date" | null
+    "facts" | "attribution" | "date" | "cancel" | null
   >(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const cancelTrigger = useRef<HTMLButtonElement>(null);
+  const sourceHeading = useRef<HTMLHeadingElement>(null);
   const dateTrigger = useRef<HTMLButtonElement>(null);
   const attributionTrigger = useRef<HTMLButtonElement>(null);
   const journal = useFinanceSubmissions();
@@ -54,10 +56,8 @@ export function AdvanceDetail({
         parseAdvanceSource(response.data, ledgerId, advanceId),
     },
   });
-  const item = query.data;
   const history = useListFinanceAdvanceCorrections(ledgerId, advanceId, {
     query: {
-      enabled: !!item,
       select: (response) => {
         const rows = response.data.map((data) =>
           parseCorrection(data, ledgerId, advanceId),
@@ -71,6 +71,21 @@ export function AdvanceDetail({
       },
     },
   });
+  const cancelled =
+    query.data?.cancelled ||
+    history.data?.some((revision) => revision.after.cancelled) ||
+    journal.records.some(
+      (record) =>
+        record.operation === "createFinanceAdvanceCorrection" &&
+        record.targetLedgerId === ledgerId &&
+        record.body.advanceId === advanceId &&
+        record.commandVersion === "4" &&
+        record.state === "resolved" &&
+        !record.integrityBlocked &&
+        record.resolution.kind === "receipt" &&
+        record.resolution.receipt.outcome.kind === "created",
+    );
+  const item = cancelled && !query.data?.cancelled ? undefined : query.data;
   const funding = accounts.find(
     (account) => account.id === item?.fundingAccountId,
   );
@@ -86,13 +101,17 @@ export function AdvanceDetail({
       aria-label="Confirmed Advance source"
       className="flex min-w-0 flex-col gap-3 rounded-lg border bg-card p-4 [overflow-wrap:anywhere]"
     >
-      <h2 className="text-lg font-semibold">Confirmed Advance source</h2>
+      <h2 ref={sourceHeading} tabIndex={-1} className="text-lg font-semibold">
+        Confirmed Advance source
+      </h2>
+      {cancelled ? <p role="status">Advance cancelled</p> : null}
       {query.isPending ? <p role="status">Loading Advance source…</p> : null}
       {query.isError ? (
         <Alert variant="destructive">
           <AlertTitle>
-            Advance source is unavailable. A confirmed receipt stays confirmed;
-            do not record it again.
+            {cancelled
+              ? "Advance source is unavailable. The cancellation is confirmed."
+              : "Advance source is unavailable. A confirmed receipt stays confirmed; do not record it again."}
           </AlertTitle>
           <Button
             variant="outline"
@@ -105,31 +124,43 @@ export function AdvanceDetail({
       ) : null}
       {item ? (
         <>
-          <Button
-            ref={trigger}
-            disabled={correctionUnavailable}
-            onClick={() => setCorrecting("facts")}
-          >
-            Correct Advance
-          </Button>
-          <Button
-            ref={dateTrigger}
-            variant="outline"
-            disabled={correctionUnavailable}
-            onClick={() => setCorrecting("date")}
-          >
-            Correct Advance date
-          </Button>
-          {allocated && (
-            <Button
-              ref={attributionTrigger}
-              variant="outline"
-              disabled={correctionUnavailable}
-              onClick={() => setCorrecting("attribution")}
-            >
-              Correct debtor attribution
-            </Button>
-          )}
+          {!cancelled ? (
+            <>
+              <Button
+                ref={trigger}
+                disabled={correctionUnavailable}
+                onClick={() => setCorrecting("facts")}
+              >
+                Correct Advance
+              </Button>
+              <Button
+                ref={dateTrigger}
+                variant="outline"
+                disabled={correctionUnavailable}
+                onClick={() => setCorrecting("date")}
+              >
+                Correct Advance date
+              </Button>
+              {allocated && (
+                <Button
+                  ref={attributionTrigger}
+                  variant="outline"
+                  disabled={correctionUnavailable}
+                  onClick={() => setCorrecting("attribution")}
+                >
+                  Correct debtor attribution
+                </Button>
+              )}
+              <Button
+                ref={cancelTrigger}
+                variant="outline"
+                disabled={correctionUnavailable}
+                onClick={() => setCorrecting("cancel")}
+              >
+                Cancel Advance
+              </Button>
+            </>
+          ) : null}
           {retained ? (
             <p role="status">
               Resolve the retained Advance Correction in Finance recovery before
@@ -206,17 +237,13 @@ export function AdvanceDetail({
               </section>
             );
           })}
-          <AdvanceCorrectionHistory
-            query={history}
-            accounts={accounts}
-            participants={participants}
-          />
-          {correcting ? (
+          {correcting && !cancelled ? (
             <AdvanceCorrectionFormDialog
               key={journal.partitionKey + "|" + ledgerId + "|" + advanceId}
               source={item}
               attribution={correcting === "attribution"}
               dateOnly={correcting === "date"}
+              cancellation={correcting === "cancel"}
               accounts={accounts}
               participants={participants}
               onClose={() => setCorrecting(null)}
@@ -229,7 +256,9 @@ export function AdvanceDetail({
                   ? attributionTrigger
                   : correcting === "date"
                     ? dateTrigger
-                    : trigger
+                    : correcting === "cancel"
+                      ? () => cancelTrigger.current ?? sourceHeading.current
+                      : trigger
               }
               refreshDependencies={async () => {
                 await Promise.allSettled([
@@ -261,6 +290,11 @@ export function AdvanceDetail({
           ))}
         </>
       ) : null}
+      <AdvanceCorrectionHistory
+        query={history}
+        accounts={accounts}
+        participants={participants}
+      />
     </section>
   );
 }
