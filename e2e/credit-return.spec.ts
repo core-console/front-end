@@ -97,6 +97,11 @@ async function api(
       }
     } else if (path.includes("/participants/") && path.endsWith("/settlements"))
       body = committed ? [creditReturn] : [];
+    else if (
+      request.method() === "GET" &&
+      path.endsWith(`/settlements/${creditReturn.id}/corrections`)
+    )
+      body = [];
     else if (path.endsWith(`/settlements/${creditReturn.id}`))
       body = creditReturn;
     else throw new Error(`Unhandled T11 request ${request.method()} ${path}`);
