@@ -26,6 +26,17 @@ export const CreditConsumptionResponse = zod.strictObject({
       currency: zod.enum(["CNY", "JPY", "USD"]),
     })
     .describe("Closed public projection of exact Finance Money."),
+  effectiveAmount: zod
+    .union([
+      zod
+        .strictObject({
+          amount: zod.string(),
+          currency: zod.enum(["CNY", "JPY", "USD"]),
+        })
+        .describe("Closed public projection of exact Finance Money."),
+      zod.null(),
+    ])
+    .optional(),
   liabilityAccountId: zod.uuid(),
   originConfirmationOrder: zod.int(),
   originDate: zod.iso.date(),

@@ -16,6 +16,8 @@ const reason = z.string().refine((value) => {
   const length = [...correctionText(value)].length;
   return length > 0 && length <= 500;
 });
+export const settlementCancellationDraft =
+  PreviewFinanceSettlementCorrectionBody.options[3].extend({ reason });
 export const settlementCorrectionDraft = z.union([
   PreviewFinanceSettlementCorrectionBody.options[0].extend({ reason }),
   PreviewFinanceSettlementCorrectionBody.options[1].extend({ reason }),
@@ -25,6 +27,7 @@ export const settlementCorrectionCommand = z.union([
   CreateFinanceSettlementCorrectionBody.options[0].extend({ reason }),
   CreateFinanceSettlementCorrectionBody.options[1].extend({ reason }),
   CreateFinanceSettlementCorrectionBody.options[2].extend({ reason }),
+  CreateFinanceSettlementCorrectionBody.options[3].extend({ reason }),
 ]);
 
 const sum = (values: string[]) =>
@@ -32,9 +35,10 @@ const sum = (values: string[]) =>
 const unique = (ids: string[]) => new Set(ids).size === ids.length;
 export function settlementCorrectionEligible(source: SettlementSource) {
   return (
-    !("kind" in source) ||
-    source.kind === "combined" ||
-    source.kind === "forgiveness"
+    !source.cancelled &&
+    (!("kind" in source) ||
+      source.kind === "combined" ||
+      source.kind === "forgiveness")
   );
 }
 
@@ -352,6 +356,16 @@ function validAccountPlan(p: SettlementCorrectionPreview, ledgerId: string) {
 }
 
 function validPlan(p: SettlementCorrectionPreview, ledgerId: string) {
+  if (p.cancellation)
+    return (
+      /^[0-9a-f]{64}$/.test(p.previewToken) &&
+      p.confirmationOrder > 0 &&
+      equal(p.after.amount.amount, "0") &&
+      [...p.obligationsBefore, ...p.obligationsAfter].every(
+        (o) => o.ledgerId === ledgerId,
+      ) &&
+      p.cancellation.origins.every((row) => row.origin.ledgerId === ledgerId)
+    );
   if (!validCreditCorrection(p, ledgerId)) return false;
   if (p.correctedTransactionDate) {
     return (
@@ -435,11 +449,12 @@ function validPlan(p: SettlementCorrectionPreview, ledgerId: string) {
 export function parseSettlementCorrectionPreview(
   data: unknown,
   source: SettlementSource,
-  draft: PreviewFinanceSettlementCorrectionBody,
+  draft: z.infer<typeof settlementCorrectionDraft>,
 ) {
   return SettlementCorrectionPreview.refine(
     (p) =>
       settlementCorrectionEligible(source) &&
+      !p.cancellation &&
       validPlan(p, source.ledgerId) &&
       p.settlementId === source.id &&
       p.settlementId === draft.settlementId &&
@@ -490,6 +505,32 @@ export function parseSettlementCorrectionPreview(
         ),
   ).parse(data);
 }
+
+export function parseSettlementCancellationPreview(
+  data: unknown,
+  source: SettlementSource,
+  draft: z.infer<typeof settlementCancellationDraft>,
+) {
+  const targetKind =
+    "kind" in source &&
+    (source.kind === "creditApplication" || source.kind === "creditReturn")
+      ? source.kind
+      : "standard";
+  return SettlementCorrectionPreview.refine(
+    (p) =>
+      validPlan(p, source.ledgerId) &&
+      p.cancellation?.targetKind === targetKind &&
+      p.cancellation.cashDidNotOccur === draft.cashDidNotOccur &&
+      p.settlementId === source.id &&
+      p.settlementId === draft.settlementId &&
+      p.participantId === source.participantId &&
+      p.confirmationOrder === source.confirmationOrder &&
+      p.originalConfirmedAt === source.confirmedAt &&
+      p.transactionDate === source.transactionDate &&
+      p.before.amount.currency === source.amount.currency &&
+      p.reason === correctionText(draft.reason),
+  ).parse(data);
+}
 export function parseSettlementCorrection(
   data: unknown,
   ledgerId: string,
@@ -502,6 +543,7 @@ export function parseSettlementCorrection(
       p.settlementId === settlementId &&
       (!id || p.id === id) &&
       p.revision > 0 &&
+      !p.cancellation?.blockedReasons.length &&
       validPlan(p, ledgerId),
   ).parse(data);
 }

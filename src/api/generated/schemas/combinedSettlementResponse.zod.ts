@@ -149,6 +149,7 @@ export const CombinedSettlementResponse = zod.strictObject({
       currency: zod.enum(["CNY", "JPY", "USD"]),
     })
     .describe("Closed public projection of exact Finance Money."),
+  cancelled: zod.union([zod.literal(true), zod.null()]).optional(),
   confirmationOrder: zod.int(),
   confirmedAt: zod.iso.datetime({ offset: true }),
   creditOrigin: zod
@@ -179,6 +180,17 @@ export const CombinedSettlementResponse = zod.strictObject({
         transactionDate: zod.iso.date(),
         transactionId: zod.uuid(),
       }),
+      zod.null(),
+    ])
+    .optional(),
+  effectiveAmount: zod
+    .union([
+      zod
+        .strictObject({
+          amount: zod.string(),
+          currency: zod.enum(["CNY", "JPY", "USD"]),
+        })
+        .describe("Closed public projection of exact Finance Money."),
       zod.null(),
     ])
     .optional(),

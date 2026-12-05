@@ -108,7 +108,7 @@ export const settlementSourceSchema = z
               (item.effectiveCashAmount ?? item.amount).amount,
               item.creditOrigin?.amount.amount ?? "0",
             ),
-            item.acceptedSurplus?.amount ?? "0",
+            item.cancelled ? "0" : (item.acceptedSurplus?.amount ?? "0"),
           ),
         ),
       "Combined Allocations do not match retained cash, forgiveness or selected scope.",

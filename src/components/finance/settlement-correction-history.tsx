@@ -1,31 +1,34 @@
-import { useListFinanceSettlementCorrections } from "@/api/generated/core-console";
-import type { ParticipantResponse } from "@/api/generated/schemas";
-import { parseSettlementCorrectionHistory } from "./settlement-correction";
+import type { UseQueryResult } from "@tanstack/react-query";
+import type {
+  AccountResponse,
+  ParticipantResponse,
+  SettlementCorrectionResponse,
+} from "@/api/generated/schemas";
 import { SettlementCorrectionConsequences } from "./settlement-correction-consequences";
+import { SettlementCancellationConsequences } from "./settlement-cancellation-consequences";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertTitle } from "@/components/ui/alert";
 import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 
 export function SettlementCorrectionHistory({
   ledgerId,
-  settlementId,
+  query,
   includesForgiveness = false,
+  general = false,
   participants = [],
+  accounts = [],
 }: {
   ledgerId: string;
-  settlementId: string;
+  query: UseQueryResult<SettlementCorrectionResponse[]>;
   includesForgiveness?: boolean;
+  general?: boolean;
   participants?: ParticipantResponse[];
+  accounts?: AccountResponse[];
 }) {
-  const historyName = includesForgiveness
-    ? "Settlement Correction history"
-    : "Cash repayment Correction history";
-  const query = useListFinanceSettlementCorrections(ledgerId, settlementId, {
-    query: {
-      select: (response) =>
-        parseSettlementCorrectionHistory(response.data, ledgerId, settlementId),
-    },
-  });
+  const historyName =
+    includesForgiveness || general
+      ? "Settlement Correction history"
+      : "Cash repayment Correction history";
   return (
     <section aria-label={historyName} className="flex min-w-0 flex-col gap-3">
       <h3 className="text-lg font-semibold">{historyName}</h3>
@@ -34,7 +37,7 @@ export function SettlementCorrectionHistory({
         disabled={query.isFetching}
         onClick={() => void query.refetch()}
       >
-        {includesForgiveness
+        {includesForgiveness || general
           ? "Refresh Settlement Correction history"
           : "Refresh cash Correction history"}
       </Button>
@@ -53,7 +56,7 @@ export function SettlementCorrectionHistory({
         <Empty>
           <EmptyHeader>
             <EmptyTitle>
-              {includesForgiveness
+              {includesForgiveness || general
                 ? "No Settlement Corrections recorded."
                 : "No cash repayment Corrections recorded."}
             </EmptyTitle>
@@ -63,21 +66,30 @@ export function SettlementCorrectionHistory({
       {query.data?.map((r) => (
         <section
           key={r.id}
-          aria-label={`${includesForgiveness ? "Settlement" : "Cash"} Correction revision ${r.revision}`}
+          aria-label={`${includesForgiveness || general ? "Settlement" : "Cash"} Correction revision ${r.revision}`}
           className="flex flex-col gap-3 rounded-lg border p-3"
         >
           <h4 className="font-semibold">
-            Revision {r.revision} · Correction {r.id}
+            Revision {r.revision} ·{" "}
+            {r.cancellation ? "Cancellation" : "Correction"} {r.id}
           </h4>
           <p>Reason: {r.reason}</p>
           <p>
             Actor {r.actorId} · Correction confirmed {r.confirmedAt}
           </p>
-          <SettlementCorrectionConsequences
-            plan={r}
-            ledgerId={ledgerId}
-            participants={participants}
-          />
+          {r.cancellation ? (
+            <SettlementCancellationConsequences
+              plan={r}
+              cancellation={r.cancellation}
+              accounts={accounts}
+            />
+          ) : (
+            <SettlementCorrectionConsequences
+              plan={r}
+              ledgerId={ledgerId}
+              participants={participants}
+            />
+          )}
         </section>
       ))}
     </section>

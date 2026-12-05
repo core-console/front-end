@@ -13,6 +13,8 @@ export const previewFinanceSettlementCorrectionBodyTwoReasonMax = 500;
 
 export const previewFinanceSettlementCorrectionBodyThreeReasonMax = 500;
 
+export const previewFinanceSettlementCorrectionBodyFourReasonMax = 500;
+
 export const PreviewFinanceSettlementCorrectionBody = zod.union([
   zod.strictObject({
     amount: zod.strictObject({
@@ -53,6 +55,14 @@ export const PreviewFinanceSettlementCorrectionBody = zod.union([
     reason: zod
       .string()
       .max(previewFinanceSettlementCorrectionBodyThreeReasonMax),
+    settlementId: zod.uuid(),
+  }),
+  zod.strictObject({
+    cashDidNotOccur: zod.boolean(),
+    kind: zod.literal("cancel").meta({ title: "Kind" }),
+    reason: zod
+      .string()
+      .max(previewFinanceSettlementCorrectionBodyFourReasonMax),
     settlementId: zod.uuid(),
   }),
 ]);

@@ -19,6 +19,10 @@ export const createFinanceSettlementCorrectionBodyThreePreviewTokenRegExp =
   new RegExp("^[0-9a-f]{64}$");
 export const createFinanceSettlementCorrectionBodyThreeReasonMax = 500;
 
+export const createFinanceSettlementCorrectionBodyFourPreviewTokenRegExp =
+  new RegExp("^[0-9a-f]{64}$");
+export const createFinanceSettlementCorrectionBodyFourReasonMax = 500;
+
 export const CreateFinanceSettlementCorrectionBody = zod.union([
   zod.strictObject({
     amount: zod.strictObject({
@@ -64,6 +68,17 @@ export const CreateFinanceSettlementCorrectionBody = zod.union([
     reason: zod
       .string()
       .max(createFinanceSettlementCorrectionBodyThreeReasonMax),
+    settlementId: zod.uuid(),
+  }),
+  zod.strictObject({
+    cashDidNotOccur: zod.boolean(),
+    kind: zod.literal("cancel").meta({ title: "Kind" }),
+    previewToken: zod
+      .string()
+      .regex(createFinanceSettlementCorrectionBodyFourPreviewTokenRegExp),
+    reason: zod
+      .string()
+      .max(createFinanceSettlementCorrectionBodyFourReasonMax),
     settlementId: zod.uuid(),
   }),
 ]);

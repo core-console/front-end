@@ -172,6 +172,217 @@ export const SettlementCorrectionPreview = zod.strictObject({
       })
       .describe("Closed public projection of exact Finance Money."),
   }),
+  cancellation: zod
+    .union([
+      zod.strictObject({
+        allocationReleaseOrder: zod.array(zod.int()),
+        applications: zod.array(
+          zod.strictObject({
+            applicationTransactionId: zod.uuid(),
+            appliedAfter: zod
+              .strictObject({
+                amount: zod.string(),
+                currency: zod.enum(["CNY", "JPY", "USD"]),
+              })
+              .describe("Closed public projection of exact Finance Money."),
+            appliedBefore: zod
+              .strictObject({
+                amount: zod.string(),
+                currency: zod.enum(["CNY", "JPY", "USD"]),
+              })
+              .describe("Closed public projection of exact Finance Money."),
+            confirmationOrder: zod.int(),
+            obligationId: zod.uuid(),
+            originSettlementId: zod.uuid(),
+            originalApplied: zod
+              .strictObject({
+                amount: zod.string(),
+                currency: zod.enum(["CNY", "JPY", "USD"]),
+              })
+              .describe("Closed public projection of exact Finance Money."),
+            position: zod.int(),
+            released: zod
+              .strictObject({
+                amount: zod.string(),
+                currency: zod.enum(["CNY", "JPY", "USD"]),
+              })
+              .describe("Closed public projection of exact Finance Money."),
+            restatementTransactionId: zod.union([zod.uuid(), zod.null()]),
+            settlementId: zod.uuid(),
+            transactionDate: zod.iso.date(),
+          }),
+        ),
+        blockedReasons: zod.array(zod.string()),
+        cashDidNotOccur: zod.boolean(),
+        original: zod.strictObject({
+          acceptedSurplus: zod
+            .strictObject({
+              amount: zod.string(),
+              currency: zod.enum(["CNY", "JPY", "USD"]),
+            })
+            .describe("Closed public projection of exact Finance Money."),
+          allocations: zod.array(
+            zod.strictObject({
+              cashPaid: zod
+                .strictObject({
+                  amount: zod.string(),
+                  currency: zod.enum(["CNY", "JPY", "USD"]),
+                })
+                .describe("Closed public projection of exact Finance Money."),
+              expenseTransactionId: zod
+                .union([zod.uuid(), zod.null()])
+                .optional(),
+              forgiven: zod
+                .union([
+                  zod
+                    .strictObject({
+                      amount: zod.string(),
+                      currency: zod.enum(["CNY", "JPY", "USD"]),
+                    })
+                    .describe(
+                      "Closed public projection of exact Finance Money.",
+                    ),
+                  zod.null(),
+                ])
+                .optional(),
+              obligationId: zod.uuid(),
+              originalCashPaid: zod
+                .strictObject({
+                  amount: zod.string(),
+                  currency: zod.enum(["CNY", "JPY", "USD"]),
+                })
+                .describe("Closed public projection of exact Finance Money."),
+              originalForgiven: zod
+                .union([
+                  zod
+                    .strictObject({
+                      amount: zod.string(),
+                      currency: zod.enum(["CNY", "JPY", "USD"]),
+                    })
+                    .describe(
+                      "Closed public projection of exact Finance Money.",
+                    ),
+                  zod.null(),
+                ])
+                .optional(),
+              position: zod.int(),
+            }),
+          ),
+          amount: zod
+            .strictObject({
+              amount: zod.string(),
+              currency: zod.enum(["CNY", "JPY", "USD"]),
+            })
+            .describe("Closed public projection of exact Finance Money."),
+          categoryId: zod.union([zod.uuid(), zod.null()]),
+          forgivenessAmount: zod
+            .union([
+              zod
+                .strictObject({
+                  amount: zod.string(),
+                  currency: zod.enum(["CNY", "JPY", "USD"]),
+                })
+                .describe("Closed public projection of exact Finance Money."),
+              zod.null(),
+            ])
+            .optional(),
+          retainedCredit: zod
+            .strictObject({
+              amount: zod.string(),
+              currency: zod.enum(["CNY", "JPY", "USD"]),
+            })
+            .describe("Closed public projection of exact Finance Money."),
+        }),
+        originalReceivingAccountId: zod.union([zod.uuid(), zod.null()]),
+        origins: zod.array(
+          zod.strictObject({
+            availableAfter: zod
+              .strictObject({
+                amount: zod.string(),
+                currency: zod.enum(["CNY", "JPY", "USD"]),
+              })
+              .describe("Closed public projection of exact Finance Money."),
+            origin: zod.strictObject({
+              amount: zod
+                .strictObject({
+                  amount: zod.string(),
+                  currency: zod.enum(["CNY", "JPY", "USD"]),
+                })
+                .describe("Closed public projection of exact Finance Money."),
+              available: zod
+                .strictObject({
+                  amount: zod.string(),
+                  currency: zod.enum(["CNY", "JPY", "USD"]),
+                })
+                .describe("Closed public projection of exact Finance Money."),
+              confirmationOrder: zod.int(),
+              confirmedAt: zod.iso.datetime({ offset: true }),
+              hasReturnedCredit: zod
+                .union([zod.literal(true), zod.null()])
+                .optional(),
+              ledgerId: zod.uuid(),
+              liabilityAccountId: zod.uuid(),
+              participantId: zod.uuid(),
+              receivingAccountId: zod.uuid(),
+              settlementId: zod.uuid(),
+              transactionDate: zod.iso.date(),
+              transactionId: zod.uuid(),
+            }),
+            originalAmount: zod
+              .strictObject({
+                amount: zod.string(),
+                currency: zod.enum(["CNY", "JPY", "USD"]),
+              })
+              .describe("Closed public projection of exact Finance Money."),
+            retainedAfter: zod
+              .strictObject({
+                amount: zod.string(),
+                currency: zod.enum(["CNY", "JPY", "USD"]),
+              })
+              .describe("Closed public projection of exact Finance Money."),
+          }),
+        ),
+        payingAccountId: zod.union([zod.uuid(), zod.null()]),
+        returns: zod.array(
+          zod.strictObject({
+            confirmationOrder: zod.int(),
+            originAmount: zod
+              .strictObject({
+                amount: zod.string(),
+                currency: zod.enum(["CNY", "JPY", "USD"]),
+              })
+              .describe("Closed public projection of exact Finance Money."),
+            originSettlementId: zod.uuid(),
+            payingAccountId: zod.uuid(),
+            position: zod.int(),
+            returnAmount: zod
+              .strictObject({
+                amount: zod.string(),
+                currency: zod.enum(["CNY", "JPY", "USD"]),
+              })
+              .describe("Closed public projection of exact Finance Money."),
+            returnedAfter: zod
+              .strictObject({
+                amount: zod.string(),
+                currency: zod.enum(["CNY", "JPY", "USD"]),
+              })
+              .describe("Closed public projection of exact Finance Money."),
+            returnedBefore: zod
+              .strictObject({
+                amount: zod.string(),
+                currency: zod.enum(["CNY", "JPY", "USD"]),
+              })
+              .describe("Closed public projection of exact Finance Money."),
+            settlementId: zod.uuid(),
+            transactionDate: zod.iso.date(),
+            transactionId: zod.uuid(),
+          }),
+        ),
+        targetKind: zod.enum(["standard", "creditApplication", "creditReturn"]),
+      }),
+      zod.null(),
+    ])
+    .optional(),
   confirmationOrder: zod.int(),
   correctedParticipantId: zod.union([zod.uuid(), zod.null()]).optional(),
   correctedTransactionDate: zod.union([zod.iso.date(), zod.null()]).optional(),

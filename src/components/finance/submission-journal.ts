@@ -126,6 +126,7 @@ const receiptCorrectionCommand = z.strictObject({
 function settlementCorrectionCommandVersion(
   body: z.infer<typeof settlementCorrectionCommand>,
 ) {
+  if ("kind" in body) return "6";
   if ("correctedTransactionDate" in body) return "5";
   if ("correctedReceivingAccountId" in body) return "4";
   if (body.correctedParticipantId) return "3";
@@ -172,7 +173,7 @@ const recordSchema = z
   .discriminatedUnion("operation", [
     recordsFor(
       receiptCorrectionCommand.shape,
-      z.enum(["1", "2", "3", "4", "5"]),
+      z.enum(["1", "2", "3", "4", "5", "6"]),
     ),
     recordsFor(correctionCommand.shape, z.enum(["1", "2", "3", "4"])),
     recordsFor(ledgerCommand.shape, z.literal("1")),
@@ -248,6 +249,7 @@ export function submissionLabel(
 ) {
   switch (record.operation) {
     case "createFinanceSettlementCorrection":
+      if (record.commandVersion === "6") return "Settlement cancellation";
       if (record.commandVersion === "4") return "Receiving Account Correction";
       if (record.commandVersion === "5") return "Settlement date Correction";
       if (record.commandVersion === "3")
@@ -349,6 +351,8 @@ function endpointFor(command: CreateSubmissionCommand) {
 
 export function submissionDescription(record: FinanceSubmission) {
   if (record.operation === "createFinanceSettlementCorrection") {
+    if ("kind" in record.body)
+      return `Settlement cancellation · ${record.body.settlementId} · Reason ${record.body.reason}`;
     if ("correctedTransactionDate" in record.body)
       return `${submissionLabel(record)} · ${record.body.settlementId} · Effective date ${record.body.correctedTransactionDate} · Reason ${record.body.reason}`;
     if ("correctedReceivingAccountId" in record.body)

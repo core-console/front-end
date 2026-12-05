@@ -6,23 +6,26 @@ export function CreditApplicationOrigins({
   ledgerId,
   participantId,
   action = "application",
+  cancelled = false,
 }: {
   origins: CreditApplicationPreview["origins"];
   ledgerId: string;
   participantId: string;
   action?: "application" | "return";
+  cancelled?: boolean;
 }) {
+  const heading = cancelled
+    ? "Recorded credit origins"
+    : "Consumed credit origins";
   return (
     <div className="flex min-w-0 flex-col gap-2">
-      <h3 className="font-semibold">Consumed credit origins</h3>
+      <h3 className="font-semibold">{heading}</h3>
       <p>
-        Retained oldest receipt confirmation order, independently of financial
-        dates. Balances below are frozen at this {action}.
+        {cancelled
+          ? "The fragments retain their original receipt and confirmation order."
+          : `Retained oldest receipt confirmation order, independently of financial dates. Balances below are frozen at this ${action}.`}
       </p>
-      <ol
-        aria-label="Consumed credit origins"
-        className="flex min-w-0 flex-col gap-3"
-      >
+      <ol aria-label={heading} className="flex min-w-0 flex-col gap-3">
         {origins.map((origin) => (
           <li
             key={origin.originSettlementId}
@@ -33,9 +36,21 @@ export function CreditApplicationOrigins({
               {origin.originDate}
             </p>
             <p>
-              Consumed {formatFinanceMoney(origin.amount)} · Available before{" "}
-              {formatFinanceMoney(origin.availableBefore)} · Available after{" "}
-              {formatFinanceMoney(origin.availableAfter)}
+              {cancelled ? (
+                <>
+                  Recorded fragment {formatFinanceMoney(origin.amount)} ·
+                  Effective fragment{" "}
+                  {formatFinanceMoney(
+                    origin.effectiveAmount ?? { ...origin.amount, amount: "0" },
+                  )}
+                </>
+              ) : (
+                <>
+                  Consumed {formatFinanceMoney(origin.amount)} · Available
+                  before {formatFinanceMoney(origin.availableBefore)} ·
+                  Available after {formatFinanceMoney(origin.availableAfter)}
+                </>
+              )}
             </p>
             <p>Credit Liability Account · {origin.liabilityAccountId}</p>
             <Link

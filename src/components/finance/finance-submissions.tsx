@@ -534,6 +534,17 @@ export function FinanceSubmissionsProvider({ children }: PropsWithChildren) {
               );
             if (
               cash &&
+              "kind" in record.body &&
+              (!("cancellation" in correction) ||
+                correction.cancellation?.cashDidNotOccur !==
+                  record.body.cashDidNotOccur ||
+                correction.previewToken !== record.body.previewToken)
+            )
+              throw new Error(
+                "The confirmed Settlement cancellation did not match the recorded command.",
+              );
+            if (
+              cash &&
               "correctedTransactionDate" in record.body &&
               (!("correctedTransactionDate" in correction) ||
                 correction.correctedTransactionDate !==

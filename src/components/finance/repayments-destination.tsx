@@ -7,6 +7,7 @@ import {
   useListFinanceParticipants,
   useListFinanceCurrencies,
   useListFinanceParticipantSettlements,
+  useListFinanceSettlementCorrections,
   useGetFinanceSettlement,
 } from "@/api/generated/core-console";
 import {
@@ -15,8 +16,10 @@ import {
   CurrencyResponse,
 } from "@/api/generated/schemas";
 import { SettlementCorrectionFormDialog } from "./settlement-correction-form-dialog";
+import { SettlementCancellationDialog } from "./settlement-cancellation-dialog";
 import { SettlementCorrectionHistory } from "./settlement-correction-history";
 import {
+  parseSettlementCorrectionHistory,
   settlementAccountCorrectionEligible,
   settlementCorrectionEligible,
 } from "./settlement-correction";
@@ -93,6 +96,11 @@ function SettlementDetail({
   const attributionTrigger = useRef<HTMLButtonElement>(null);
   const accountTrigger = useRef<HTMLButtonElement>(null);
   const dateTrigger = useRef<HTMLButtonElement>(null);
+  const cancellationTrigger = useRef<HTMLButtonElement>(null);
+  const detailHeading = useRef<HTMLHeadingElement>(null);
+  const [cancellationOpen, setCancellationOpen] = useState(false);
+  const [cancelledLocally, setCancelledLocally] = useState(false);
+  const cancellationConfirmed = useRef(false);
   const correctionConfirmed = useRef(false);
   const journal = useFinanceSubmissions();
   const pendingCorrection =
@@ -109,7 +117,32 @@ function SettlementDetail({
         parseSettlementSource(response.data, ledgerId, id, participantId),
     },
   });
-  const item = query.data;
+  const history = useListFinanceSettlementCorrections(ledgerId, id, {
+    query: {
+      select: (response) =>
+        parseSettlementCorrectionHistory(response.data, ledgerId, id),
+    },
+  });
+  const cancellation = history.data?.find((revision) => revision.cancellation);
+  const cancelled =
+    query.data?.cancelled ||
+    !!cancellation ||
+    cancelledLocally ||
+    journal.records.some(
+      (record) =>
+        record.operation === "createFinanceSettlementCorrection" &&
+        record.targetLedgerId === ledgerId &&
+        record.commandVersion === "6" &&
+        record.body.settlementId === id &&
+        record.state === "resolved" &&
+        !record.integrityBlocked &&
+        record.resolution.kind === "receipt" &&
+        record.resolution.receipt.outcome.kind === "created",
+    );
+  const item =
+    cancelled && !query.data?.cancelled && !cancellationOpen
+      ? undefined
+      : query.data;
   const person = participants.find(
     (person) => person.id === item?.participantId,
   );
@@ -136,7 +169,11 @@ function SettlementDetail({
   const correctedApplication = item && restatedCreditApplied(item);
   const surplus =
     item && "acceptedSurplus" in item ? item.acceptedSurplus : null;
-  const hasIncome = !!surplus;
+  const original = cancellation?.cancellation?.original;
+  const recordedSurplus = original?.acceptedSurplus ?? surplus;
+  const effectiveSurplus =
+    cancellation?.after.acceptedSurplus ?? item?.effectiveAmount;
+  const hasIncome = !cancelled && !!surplus;
   const includesForgiveness =
     item &&
     "kind" in item &&
@@ -146,13 +183,16 @@ function SettlementDetail({
       aria-label="Confirmed Settlement"
       className="flex min-w-0 flex-col gap-3 rounded-lg border bg-card p-4 [overflow-wrap:anywhere]"
     >
-      <h2 className="text-lg font-semibold">Confirmed Settlement</h2>
+      <h2 ref={detailHeading} tabIndex={-1} className="text-lg font-semibold">
+        {cancelled ? "Cancelled Settlement" : "Confirmed Settlement"}
+      </h2>
       {query.isPending ? <p role="status">Loading Settlement…</p> : null}
       {query.isError ? (
         <Alert variant="destructive">
           <AlertTitle>
-            Settlement source is unavailable. A confirmed receipt stays
-            confirmed; do not record it again.
+            {cancelled
+              ? "Cancellation is confirmed. The Settlement detail could not refresh."
+              : "Settlement source is unavailable. Retry the detail read."}
           </AlertTitle>
           <Button
             variant="outline"
@@ -165,7 +205,42 @@ function SettlementDetail({
       ) : null}
       {item ? (
         <>
-          {settlementCorrectionEligible(item) ? (
+          {!cancelled && !query.isError ? (
+            <Button
+              ref={cancellationTrigger}
+              variant="outline"
+              disabled={correctionUnavailable}
+              onClick={() => setCancellationOpen(true)}
+            >
+              Cancel incorrect Settlement
+            </Button>
+          ) : null}
+          {cancellationOpen ? (
+            <SettlementCancellationDialog
+              source={item}
+              accounts={accounts}
+              onClose={() => setCancellationOpen(false)}
+              onConfirmed={() => {
+                cancellationConfirmed.current = true;
+                setCancelledLocally(true);
+                setCancellationOpen(false);
+              }}
+              finalFocus={() =>
+                !cancellationConfirmed.current &&
+                cancellationTrigger.current &&
+                !cancellationTrigger.current.disabled
+                  ? cancellationTrigger.current
+                  : detailHeading.current
+              }
+            />
+          ) : null}
+          {retainedCorrection ? (
+            <p role="status">
+              Resolve the retained Correction in Finance recovery before another
+              Correction.
+            </p>
+          ) : null}
+          {!cancelled && settlementCorrectionEligible(item) ? (
             <>
               <Button
                 ref={correctionTrigger}
@@ -219,18 +294,6 @@ function SettlementDetail({
                   Correct Settlement attribution
                 </Button>
               )}
-              {retainedCorrection ? (
-                <p role="status">
-                  Resolve the retained Correction in Finance recovery before
-                  another Correction.
-                </p>
-              ) : null}
-              <SettlementCorrectionHistory
-                ledgerId={ledgerId}
-                settlementId={item.id}
-                includesForgiveness={!!includesForgiveness}
-                participants={participants}
-              />
               {correctionOpen ? (
                 <SettlementCorrectionFormDialog
                   source={item}
@@ -321,17 +384,31 @@ function SettlementDetail({
                 item.transactionDate,
               ],
               [
-                "kind" in item && item.kind === "forgiveness"
-                  ? "Originally forgiven"
-                  : "kind" in item && item.kind === "creditReturn"
-                    ? "Credit returned / Account outflow"
-                    : "kind" in item && item.kind === "creditApplication"
-                      ? correctedApplication
-                        ? "Originally applied credit"
-                        : "Credit applied"
-                      : "Cash received",
-                formatFinanceMoney(item.amount),
+                cancelled
+                  ? "Recorded Settlement amount"
+                  : "kind" in item && item.kind === "forgiveness"
+                    ? "Originally forgiven"
+                    : "kind" in item && item.kind === "creditReturn"
+                      ? "Credit returned / Account outflow"
+                      : "kind" in item && item.kind === "creditApplication"
+                        ? correctedApplication
+                          ? "Originally applied credit"
+                          : "Credit applied"
+                        : "Cash received",
+                formatFinanceMoney(
+                  ("kind" in item && item.kind === "forgiveness"
+                    ? original?.forgivenessAmount
+                    : original?.amount) ?? item.amount,
+                ),
               ],
+              ...(cancelled && item.effectiveAmount
+                ? [
+                    [
+                      "Effective Settlement amount",
+                      formatFinanceMoney(item.effectiveAmount),
+                    ],
+                  ]
+                : []),
               ...(correctedApplication
                 ? [
                     [
@@ -365,9 +442,23 @@ function SettlementDetail({
                     ],
                   ]
                 : []),
-              ...(surplus
-                ? [["Accepted surplus Income", formatFinanceMoney(surplus)]]
-                : []),
+              ...(cancelled &&
+              recordedSurplus &&
+              effectiveSurplus &&
+              (surplus || /[1-9]/.test(recordedSurplus.amount))
+                ? [
+                    [
+                      "Recorded surplus Income",
+                      formatFinanceMoney(recordedSurplus),
+                    ],
+                    [
+                      "Effective surplus Income",
+                      formatFinanceMoney(effectiveSurplus),
+                    ],
+                  ]
+                : hasIncome && surplus
+                  ? [["Accepted surplus Income", formatFinanceMoney(surplus)]]
+                  : []),
               ...(creditOrigin
                 ? [
                     [
@@ -397,7 +488,9 @@ function SettlementDetail({
             ))}
           </dl>
           <p className="text-sm text-muted-foreground">
-            {"kind" in item && item.kind === "creditReturn" ? (
+            {cancelled ? (
+              "Correction history shows the recorded amounts and the effective Account movements after cancellation."
+            ) : "kind" in item && item.kind === "creditReturn" ? (
               "Actual paying Account outflow and matching credit Liability reduction. No Income, Expense or receivable change. Origin consumption retains its confirmed order and balances."
             ) : "kind" in item && item.kind === "creditApplication" ? (
               "Receivables and credit Liability decrease equally. No new cash, Income, Expense or forgiveness. Allocations and origin consumption retain their confirmed order and balances."
@@ -414,7 +507,7 @@ function SettlementDetail({
               </>
             )}
           </p>
-          {creditOrigin ? (
+          {!cancelled && creditOrigin ? (
             <p>Credit from this receipt is owed to the Participant.</p>
           ) : null}
           {hasIncome ? (
@@ -437,6 +530,7 @@ function SettlementDetail({
             <CreditApplicationOrigins
               action={item.kind === "creditReturn" ? "return" : "application"}
               origins={item.origins}
+              cancelled={!!cancelled}
               ledgerId={ledgerId}
               participantId={item.participantId}
             />
@@ -449,31 +543,32 @@ function SettlementDetail({
               participantId={originalParticipant ?? item.participantId}
             />
           ) : null}
-          {item.transactionIds.map((transactionId) => (
-            <Link
-              key={transactionId}
-              className="underline underline-offset-4"
-              to={`/finance/transactions/${transactionId}?ledger=${ledgerId}`}
-            >
-              {"incomeTransactionId" in item &&
-              transactionId === item.incomeTransactionId
-                ? "View accepted Income Transaction"
-                : hasIncome && transactionId === creditOrigin?.transactionId
-                  ? "View released Credit Internal Transfer"
-                  : "kind" in item && item.kind === "creditReturn"
-                    ? "View linked credit return Internal Transfer"
-                    : "kind" in item && item.kind === "creditApplication"
-                      ? "View linked credit application Internal Transfer"
-                      : "kind" in item && item.kind === "combined"
-                        ? transactionId === creditOrigin?.transactionId
-                          ? "View linked Credit Internal Transfer"
-                          : "View linked Transaction"
-                        : "kind" in item
-                          ? "View linked Expense Transaction"
-                          : "View linked Transaction"}{" "}
-              · {transactionId}
-            </Link>
-          ))}
+          {!cancelled &&
+            item.transactionIds.map((transactionId) => (
+              <Link
+                key={transactionId}
+                className="underline underline-offset-4"
+                to={`/finance/transactions/${transactionId}?ledger=${ledgerId}`}
+              >
+                {"incomeTransactionId" in item &&
+                transactionId === item.incomeTransactionId
+                  ? "View accepted Income Transaction"
+                  : hasIncome && transactionId === creditOrigin?.transactionId
+                    ? "View released Credit Internal Transfer"
+                    : "kind" in item && item.kind === "creditReturn"
+                      ? "View linked credit return Internal Transfer"
+                      : "kind" in item && item.kind === "creditApplication"
+                        ? "View linked credit application Internal Transfer"
+                        : "kind" in item && item.kind === "combined"
+                          ? transactionId === creditOrigin?.transactionId
+                            ? "View linked Credit Internal Transfer"
+                            : "View linked Transaction"
+                          : "kind" in item
+                            ? "View linked Expense Transaction"
+                            : "View linked Transaction"}{" "}
+                · {transactionId}
+              </Link>
+            ))}
           <Link
             className="underline underline-offset-4"
             to={`/finance/repayments?ledger=${ledgerId}&participant_id=${item.participantId}&settlement_id=${item.id}`}
@@ -482,6 +577,22 @@ function SettlementDetail({
           </Link>
         </>
       ) : null}
+      <SettlementCorrectionHistory
+        ledgerId={ledgerId}
+        query={history}
+        includesForgiveness={!!includesForgiveness}
+        general={
+          !!cancelled ||
+          !item ||
+          !!(
+            item &&
+            "kind" in item &&
+            (item.kind === "creditApplication" || item.kind === "creditReturn")
+          )
+        }
+        participants={participants}
+        accounts={accounts}
+      />
     </section>
   );
 }
@@ -562,17 +673,20 @@ function RepaymentHistory({
                   to={`/finance/repayments?ledger=${ledgerId}&participant_id=${participantId}&settlement_id=${item.id}`}
                 >
                   {item.transactionDate} ·{" "}
-                  {"kind" in item && item.kind === "forgiveness"
-                    ? "Forgiven"
-                    : "kind" in item && item.kind === "creditReturn"
-                      ? "Credit returned"
-                      : "kind" in item && item.kind === "creditApplication"
-                        ? correctedApplication
-                          ? "Effective credit applied"
-                          : "Credit applied"
-                        : "Cash received"}{" "}
+                  {item.cancelled
+                    ? "Cancelled Settlement"
+                    : "kind" in item && item.kind === "forgiveness"
+                      ? "Forgiven"
+                      : "kind" in item && item.kind === "creditReturn"
+                        ? "Credit returned"
+                        : "kind" in item && item.kind === "creditApplication"
+                          ? correctedApplication
+                            ? "Effective credit applied"
+                            : "Credit applied"
+                          : "Cash received"}{" "}
                   {formatFinanceMoney(
-                    correctedApplication ||
+                    item.effectiveAmount ||
+                      correctedApplication ||
                       ("effectiveCashAmount" in item &&
                         item.effectiveCashAmount) ||
                       ("effectiveForgivenessAmount" in item &&
