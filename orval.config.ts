@@ -86,7 +86,13 @@ export default defineConfig({
             mock: { properties: { "/MoneyResponse/": settlementMockMoney } },
           },
           listFinanceParticipantSettlements: {
-            mock: { properties: { "/MoneyResponse/": settlementMockMoney } },
+            mock: {
+              properties: {
+                "/MoneyResponse/": settlementMockMoney,
+                "/SettlementHistoryKind/": () =>
+                  Object.freeze({ kind: "cashReceipt" }).kind,
+              },
+            },
           },
         },
         query: {

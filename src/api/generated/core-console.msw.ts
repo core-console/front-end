@@ -10,7 +10,6 @@ import { faker } from "@faker-js/faker";
 import { HttpResponse, http } from "msw";
 import type { RequestHandlerOptions } from "msw";
 
-import { SettlementHistoryKind } from "./schemas";
 import type {
   AccountCreatedOutcome,
   AccountCreatedReceipt,
@@ -8953,7 +8952,7 @@ export const getListFinanceParticipantSettlementsResponseMock =
         null,
       ]),
       id: faker.string.uuid(),
-      kind: faker.helpers.arrayElement(Object.values(SettlementHistoryKind)),
+      kind: (() => Object.freeze({ kind: "cashReceipt" }).kind)(),
       ledgerId: faker.string.uuid(),
       originalCreditApplied: faker.helpers.arrayElement([
         (() => Object.freeze({ amount: "12.34", currency: "CNY" }))(),
@@ -8977,7 +8976,7 @@ export const getListFinanceParticipantSettlementsResponseMock200 =
         null,
       ]),
       id: faker.string.uuid(),
-      kind: faker.helpers.arrayElement(Object.values(SettlementHistoryKind)),
+      kind: (() => Object.freeze({ kind: "cashReceipt" }).kind)(),
       ledgerId: faker.string.uuid(),
       originalCreditApplied: faker.helpers.arrayElement([
         (() => Object.freeze({ amount: "12.34", currency: "CNY" }))(),
