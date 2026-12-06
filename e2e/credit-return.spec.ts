@@ -10,6 +10,7 @@ import {
 import {
   outstandingObligations,
   money,
+  settlementHistoryRow,
 } from "../src/test/settlement-fixtures.ts";
 import {
   creditReturn,
@@ -96,7 +97,9 @@ async function api(
         status = 201;
       }
     } else if (path.includes("/participants/") && path.endsWith("/settlements"))
-      body = committed ? [creditReturn] : [];
+      body = committed
+        ? [settlementHistoryRow(creditReturn, "creditReturn")]
+        : [];
     else if (
       request.method() === "GET" &&
       path.endsWith(`/settlements/${creditReturn.id}/corrections`)

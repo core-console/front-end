@@ -16,6 +16,7 @@ import {
 import {
   outstandingObligations,
   money,
+  settlementHistoryRow,
 } from "../src/test/settlement-fixtures.ts";
 import { submissionTestUser } from "../src/test/submission-fixtures.ts";
 
@@ -89,7 +90,7 @@ async function api(
           : item,
       );
     else if (path.includes("/participants/") && path.endsWith("/settlements"))
-      body = confirmed || lookupCreated ? [source] : [];
+      body = confirmed || lookupCreated ? [settlementHistoryRow(source)] : [];
     else if (path.endsWith("/corrections")) body = [];
     else if (path.endsWith(`/settlements/${source.id}`)) body = source;
     else if (path.includes("/submissions/"))

@@ -246,6 +246,8 @@ export * from "./settlementCreatedOutcome.zod.ts";
 export * from "./settlementCreatedReceipt.zod.ts";
 export * from "./settlementCreatedResource.zod.ts";
 export * from "./settlementFailureResponse.zod.ts";
+export * from "./settlementHistoryKind.zod.ts";
+export * from "./settlementHistorySummary.zod.ts";
 export * from "./settlementInvalidProblem.zod.ts";
 export * from "./settlementMissingProblem.zod.ts";
 export * from "./settlementPreview.zod.ts";

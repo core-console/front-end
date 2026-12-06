@@ -289,11 +289,18 @@ test("scope expansion removes confirmation until a new preview is reviewed", asy
     )
   ).json();
   expect(history).toHaveLength(1);
-  expect(history[0].selectedObligationIds.toSorted()).toEqual(
+  expect(history[0]).toMatchObject({
+    kind: "cashReceipt",
+    amount: { amount: "80.00", currency: "CNY" },
+  });
+  const detail = await (
+    await request.get(`${backend}${data.base}/settlements/${history[0].id}`)
+  ).json();
+  expect(detail.selectedObligationIds.toSorted()).toEqual(
     data.sources.map((source) => source.obligation.id).toSorted(),
   );
   expect(
-    history[0].allocations.map(
+    detail.allocations.map(
       (allocation: { obligationId: string; cashPaid: { amount: string } }) => [
         allocation.obligationId,
         allocation.cashPaid.amount,

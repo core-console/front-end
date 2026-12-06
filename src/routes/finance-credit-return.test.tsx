@@ -17,7 +17,11 @@ import {
   advanceParticipant as person,
   advanceFunding as account,
 } from "@/test/advance-fixtures";
-import { money, outstandingObligations } from "@/test/settlement-fixtures";
+import {
+  money,
+  outstandingObligations,
+  settlementHistoryRow,
+} from "@/test/settlement-fixtures";
 import {
   creditReturn,
   returnPreview,
@@ -147,7 +151,10 @@ it("confirms v8 and shows actual return history, paying Account and frozen prove
     ),
     http.get(
       "*/api/finance/ledgers/:ledger/participants/:person/settlements",
-      () => HttpResponse.json(committed ? [creditReturn] : []),
+      () =>
+        HttpResponse.json(
+          committed ? [settlementHistoryRow(creditReturn, "creditReturn")] : [],
+        ),
     ),
   );
   const { user, dialog } = await draft();

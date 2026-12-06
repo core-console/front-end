@@ -1,5 +1,6 @@
 import {
   SettlementCreatedReceipt,
+  type SettlementHistorySummary,
   type SettlementResponse,
   type SettlementPreview,
 } from "../api/generated/schemas/index.ts";
@@ -11,6 +12,33 @@ import {
 } from "./advance-fixtures.ts";
 
 export const money = (amount: string) => ({ amount, currency: "CNY" as const });
+
+export function settlementHistoryRow(
+  source: Pick<
+    SettlementHistorySummary,
+    | "id"
+    | "ledgerId"
+    | "participantId"
+    | "transactionDate"
+    | "confirmationOrder"
+    | "amount"
+  >,
+  kind: SettlementHistorySummary["kind"] = "cashReceipt",
+  forgivenessAmount?: SettlementHistorySummary["forgivenessAmount"],
+): SettlementHistorySummary {
+  return {
+    id: source.id,
+    ledgerId: source.ledgerId,
+    participantId: source.participantId,
+    transactionDate: source.transactionDate,
+    confirmationOrder: source.confirmationOrder,
+    amount: source.amount,
+    kind,
+    cancelled: false,
+    ...(forgivenessAmount ? { forgivenessAmount } : {}),
+  };
+}
+
 export const repaymentPreview: SettlementPreview = {
   previewToken: "a".repeat(64),
   amount: money("50.00"),

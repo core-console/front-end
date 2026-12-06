@@ -19,7 +19,11 @@ import {
   advanceParticipant as person,
   advanceFunding as account,
 } from "@/test/advance-fixtures";
-import { outstandingObligations, money } from "@/test/settlement-fixtures";
+import {
+  outstandingObligations,
+  money,
+  settlementHistoryRow,
+} from "@/test/settlement-fixtures";
 import {
   combinedSettlement,
   combinedPreview,
@@ -400,7 +404,18 @@ it("previews cash 40 + 50 before forgiveness 10 and confirms the whole v6 action
     ),
     http.get(
       "*/api/finance/ledgers/:ledger/participants/:person/settlements",
-      () => HttpResponse.json(confirmed ? [combinedSettlement] : []),
+      () =>
+        HttpResponse.json(
+          confirmed
+            ? [
+                settlementHistoryRow(
+                  combinedSettlement,
+                  "combined",
+                  combinedSettlement.forgivenessAmount,
+                ),
+              ]
+            : [],
+        ),
     ),
   );
   const { user, dialog } = await draft();

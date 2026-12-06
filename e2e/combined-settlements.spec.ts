@@ -12,6 +12,7 @@ import { submissionTestUser } from "../src/test/submission-fixtures.ts";
 import {
   outstandingObligations,
   money,
+  settlementHistoryRow,
 } from "../src/test/settlement-fixtures.ts";
 import {
   combinedSettlement,
@@ -74,7 +75,15 @@ async function api(
     else if (path.endsWith("/obligations"))
       body = confirmed ? combinedObligations : outstandingObligations;
     else if (path.includes("/participants/") && path.endsWith("/settlements"))
-      body = confirmed ? [combinedSettlement] : [];
+      body = confirmed
+        ? [
+            settlementHistoryRow(
+              combinedSettlement,
+              "combined",
+              combinedSettlement.forgivenessAmount,
+            ),
+          ]
+        : [];
     else if (path.endsWith(`/settlements/${combinedSettlement.id}`))
       body = sourceFails ? {} : combinedSettlement;
     else if (

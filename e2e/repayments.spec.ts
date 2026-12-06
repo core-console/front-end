@@ -16,6 +16,7 @@ import {
   outstandingObligations,
   repaidObligations,
   money,
+  settlementHistoryRow,
 } from "../src/test/settlement-fixtures.ts";
 import { submissionTestUser } from "../src/test/submission-fixtures.ts";
 import { CreateFinanceSettlementBody } from "../src/api/generated/schemas/index.ts";
@@ -93,7 +94,8 @@ async function api(
       status = 201;
       body = createdAdvanceReceipt(key);
     } else if (path.includes("/participants/") && path.endsWith("/settlements"))
-      body = confirmed || lookupCreated ? [settlement] : [];
+      body =
+        confirmed || lookupCreated ? [settlementHistoryRow(settlement)] : [];
     else if (path.includes("/submissions/")) {
       const key = path.split("/").at(-1)!;
       lookups.push(key);

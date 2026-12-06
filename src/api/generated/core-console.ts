@@ -106,6 +106,7 @@ import type {
   SettlementCorrectionResponse,
   SettlementCreatedReceipt,
   SettlementFailureResponse,
+  SettlementHistorySummary,
   SettlementPreview,
   SettlementSource,
   SharedAdvancePreview,
@@ -7532,7 +7533,7 @@ export function useGetFinanceParticipantPositions<
 }
 
 export type listFinanceParticipantSettlementsResponse200 = {
-  data: SettlementSource[];
+  data: SettlementHistorySummary[];
   status: 200;
 };
 
@@ -7583,7 +7584,8 @@ export const getListFinanceParticipantSettlementsUrl = (
 };
 
 /**
- * @summary Get Settlements
+ * Ordered by event date, then confirmation order. Read each Settlement separately for its Allocations and Credit provenance.
+ * @summary List participant Settlement history summaries
  */
 export const listFinanceParticipantSettlements = async (
   ledgerId: string,
@@ -7762,7 +7764,7 @@ export function useListFinanceParticipantSettlements<
   queryKey: DataTag<QueryKey, TData, TError>;
 };
 /**
- * @summary Get Settlements
+ * @summary List participant Settlement history summaries
  */
 
 export function useListFinanceParticipantSettlements<

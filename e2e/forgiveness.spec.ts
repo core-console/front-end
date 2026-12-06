@@ -12,6 +12,7 @@ import { submissionTestUser } from "../src/test/submission-fixtures.ts";
 import {
   outstandingObligations,
   money,
+  settlementHistoryRow,
 } from "../src/test/settlement-fixtures.ts";
 import {
   forgiveness,
@@ -74,7 +75,9 @@ async function api(
     else if (path.endsWith("/obligations"))
       body = confirmed ? forgivenObligations : outstandingObligations;
     else if (path.includes("/participants/") && path.endsWith("/settlements"))
-      body = confirmed ? [forgiveness] : [];
+      body = confirmed
+        ? [settlementHistoryRow(forgiveness, "forgiveness")]
+        : [];
     else if (path.endsWith(`/settlements/${forgiveness.id}`))
       body = sourceFails ? {} : forgiveness;
     else if (

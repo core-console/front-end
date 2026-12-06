@@ -23,7 +23,11 @@ import {
   advanceParticipant as person,
   advanceFunding as account,
 } from "@/test/advance-fixtures";
-import { outstandingObligations, money } from "@/test/settlement-fixtures";
+import {
+  outstandingObligations,
+  money,
+  settlementHistoryRow,
+} from "@/test/settlement-fixtures";
 import {
   creditApplication,
   creditPreview,
@@ -159,7 +163,10 @@ it("confirms v7 and presents credit application history and frozen origin balanc
     ),
     http.get(
       "*/api/finance/ledgers/:ledger/participants/:person/settlements",
-      () => HttpResponse.json([creditApplication]),
+      () =>
+        HttpResponse.json([
+          settlementHistoryRow(creditApplication, "creditApplication"),
+        ]),
     ),
   );
   const { user, dialog } = await draft();

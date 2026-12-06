@@ -17,7 +17,11 @@ import {
   advanceParticipant as person,
   advanceFunding as account,
 } from "@/test/advance-fixtures";
-import { outstandingObligations, money } from "@/test/settlement-fixtures";
+import {
+  outstandingObligations,
+  money,
+  settlementHistoryRow,
+} from "@/test/settlement-fixtures";
 import {
   forgiveness,
   forgivenessPreview,
@@ -134,7 +138,10 @@ it("forgives only selected debt, creates v5 intent and shows Expense separately 
     ),
     http.get(
       "*/api/finance/ledgers/:ledger/participants/:person/settlements",
-      () => HttpResponse.json(confirmed ? [forgiveness] : []),
+      () =>
+        HttpResponse.json(
+          confirmed ? [settlementHistoryRow(forgiveness, "forgiveness")] : [],
+        ),
     ),
   );
   const { user, dialog } = await draft();

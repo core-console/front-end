@@ -14,6 +14,7 @@ import {
   AccountResponse,
   ParticipantResponse,
   CurrencyResponse,
+  SettlementHistorySummary,
 } from "@/api/generated/schemas";
 import { SettlementCorrectionFormDialog } from "./settlement-correction-form-dialog";
 import { SettlementCancellationDialog } from "./settlement-cancellation-dialog";
@@ -32,13 +33,8 @@ import { ForgivenessFormDialog } from "./forgiveness-form-dialog";
 import { ParticipantObligations } from "./participant-obligations";
 import { ParticipantCredits } from "./participant-credits";
 import { SettlementAllocations } from "./settlement-allocations";
-import {
-  parseSettlementSource,
-  settlementSourceSchema,
-  type SettlementSource,
-} from "./settlement-source";
+import { parseSettlementSource } from "./settlement-source";
 import { formatFinanceMoney } from "./finance-money";
-import { subtractExactDecimals } from "./finance-decimal";
 import { Field, FieldLabel } from "@/components/ui/field";
 import {
   NativeSelect,
@@ -52,27 +48,6 @@ import {
   EmptyTitle,
   EmptyDescription,
 } from "@/components/ui/empty";
-
-function restatedCreditApplied(item: SettlementSource) {
-  if (
-    !("kind" in item) ||
-    item.kind !== "creditApplication" ||
-    !item.allocations.some((allocation) => allocation.effectiveCreditApplied)
-  )
-    return null;
-
-  return {
-    currency: item.amount.currency,
-    amount: item.allocations.reduce(
-      (total, allocation) =>
-        subtractExactDecimals(
-          total,
-          `-${(allocation.effectiveCreditApplied ?? allocation.creditApplied).amount}`,
-        ),
-      "0",
-    ),
-  };
-}
 
 function SettlementDetail({
   ledgerId,
@@ -166,7 +141,10 @@ function SettlementDetail({
   );
   const creditOrigin =
     item && "creditOrigin" in item ? item.creditOrigin : undefined;
-  const correctedApplication = item && restatedCreditApplied(item);
+  const correctedApplication =
+    item && "kind" in item && item.kind === "creditApplication"
+      ? item.effectiveAmount
+      : undefined;
   const surplus =
     item && "acceptedSurplus" in item ? item.acceptedSurplus : null;
   const original = cancellation?.cancellation?.original;
@@ -596,6 +574,14 @@ function SettlementDetail({
     </section>
   );
 }
+const historyLabels = {
+  cashReceipt: "Cash received",
+  combined: "Cash received",
+  forgiveness: "Forgiven",
+  creditApplication: "Credit applied",
+  creditReturn: "Credit returned",
+};
+
 function RepaymentHistory({
   ledgerId,
   participantId,
@@ -606,8 +592,7 @@ function RepaymentHistory({
   const query = useListFinanceParticipantSettlements(ledgerId, participantId, {
     query: {
       select: (response) =>
-        settlementSourceSchema
-          .array()
+        SettlementHistorySummary.array()
           .refine((items) =>
             items.every(
               (item) =>
@@ -664,46 +649,27 @@ function RepaymentHistory({
       ) : null}
       {query.data?.length ? (
         <ol className="flex flex-col gap-2">
-          {query.data.map((item) => {
-            const correctedApplication = restatedCreditApplied(item);
-            return (
-              <li key={item.id}>
-                <Link
-                  className="underline underline-offset-4"
-                  to={`/finance/repayments?ledger=${ledgerId}&participant_id=${participantId}&settlement_id=${item.id}`}
-                >
-                  {item.transactionDate} ·{" "}
-                  {item.cancelled
-                    ? "Cancelled Settlement"
-                    : "kind" in item && item.kind === "forgiveness"
-                      ? "Forgiven"
-                      : "kind" in item && item.kind === "creditReturn"
-                        ? "Credit returned"
-                        : "kind" in item && item.kind === "creditApplication"
-                          ? correctedApplication
-                            ? "Effective credit applied"
-                            : "Credit applied"
-                          : "Cash received"}{" "}
-                  {formatFinanceMoney(
-                    item.effectiveAmount ||
-                      correctedApplication ||
-                      ("effectiveCashAmount" in item &&
-                        item.effectiveCashAmount) ||
-                      ("effectiveForgivenessAmount" in item &&
-                        item.kind === "forgiveness" &&
-                        item.effectiveForgivenessAmount) ||
-                      item.amount,
-                  )}
-                  {correctedApplication &&
-                    ` · Originally applied ${formatFinanceMoney(item.amount)}`}
-                  {"forgivenessAmount" in item
-                    ? ` · Forgiven ${formatFinanceMoney(item.effectiveForgivenessAmount ?? item.forgivenessAmount)}`
-                    : ""}{" "}
-                  · Confirmation {item.confirmationOrder}
-                </Link>
-              </li>
-            );
-          })}
+          {query.data.map((item) => (
+            <li key={item.id}>
+              <Link
+                className="underline underline-offset-4"
+                to={`/finance/repayments?ledger=${ledgerId}&participant_id=${participantId}&settlement_id=${item.id}`}
+              >
+                {item.transactionDate} ·{" "}
+                {item.cancelled
+                  ? "Cancelled Settlement"
+                  : item.originalCreditApplied
+                    ? "Effective credit applied"
+                    : historyLabels[item.kind]}{" "}
+                {formatFinanceMoney(item.amount)}
+                {item.originalCreditApplied &&
+                  ` · Originally applied ${formatFinanceMoney(item.originalCreditApplied)}`}
+                {item.forgivenessAmount &&
+                  ` · Forgiven ${formatFinanceMoney(item.forgivenessAmount)}`}{" "}
+                · Confirmation {item.confirmationOrder}
+              </Link>
+            </li>
+          ))}
         </ol>
       ) : null}
     </section>

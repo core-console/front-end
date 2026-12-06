@@ -12,6 +12,7 @@ import {
 import { server } from "@/mocks/server";
 import { renderRoute } from "@/test/render";
 import { submissionTestUser } from "@/test/submission-fixtures";
+import { creditApplication } from "@/test/credit-application-fixtures";
 import { getListFinanceAccountsQueryKey } from "@/api/generated/core-console";
 import {
   advanceLedger as ledger,
@@ -25,6 +26,7 @@ import {
   outstandingObligations,
   repaidObligations,
   money,
+  settlementHistoryRow,
 } from "@/test/settlement-fixtures";
 
 beforeEach(() =>
@@ -47,6 +49,106 @@ beforeEach(() =>
     ),
   ),
 );
+
+it("renders summary history and fetches corrected and cancelled details only when opened", async () => {
+  const corrected = {
+    ...creditApplication,
+    amount: money("25.00"),
+    effectiveAmount: money("5.00"),
+    allocations: creditApplication.allocations.map((allocation, index) =>
+      index === 0
+        ? { ...allocation, effectiveCreditApplied: money("0.00") }
+        : allocation,
+    ),
+  };
+  const cancelled = {
+    ...settlement,
+    id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+    cancelled: true,
+    effectiveAmount: money("0.00"),
+  };
+  const detailReads: string[] = [];
+  const correctionReads: string[] = [];
+  server.use(
+    http.get(
+      "*/api/finance/ledgers/:ledger/participants/:person/settlements",
+      () =>
+        HttpResponse.json([
+          {
+            id: corrected.id,
+            ledgerId: ledger.id,
+            participantId: person.id,
+            transactionDate: corrected.transactionDate,
+            confirmationOrder: corrected.confirmationOrder,
+            kind: "creditApplication",
+            cancelled: false,
+            amount: money("5.00"),
+            originalCreditApplied: money("25.00"),
+          },
+          {
+            id: cancelled.id,
+            ledgerId: ledger.id,
+            participantId: person.id,
+            transactionDate: cancelled.transactionDate,
+            confirmationOrder: cancelled.confirmationOrder,
+            kind: "cashReceipt",
+            cancelled: true,
+            amount: money("0.00"),
+          },
+        ]),
+    ),
+    http.get("*/api/finance/ledgers/:ledger/settlements/:id", ({ params }) => {
+      detailReads.push(String(params.id));
+      return HttpResponse.json(
+        params.id === corrected.id ? corrected : cancelled,
+      );
+    }),
+    http.get(
+      "*/api/finance/ledgers/:ledger/settlements/:id/corrections",
+      ({ params }) => {
+        correctionReads.push(String(params.id));
+        return HttpResponse.json([]);
+      },
+    ),
+  );
+  const user = userEvent.setup();
+  renderRoute(
+    `/finance/repayments?ledger=${ledger.id}&participant_id=${person.id}`,
+  );
+  const history = await screen.findByRole("region", {
+    name: "Settlement history",
+  });
+  const creditLink = await within(history).findByRole("link", {
+    name: /Effective credit applied 5\.00 CNY.*Originally applied 25\.00 CNY/,
+  });
+  const cancelledLink = within(history).getByRole("link", {
+    name: /Cancelled Settlement 0\.00 CNY/,
+  });
+  expect(detailReads).toEqual([]);
+  expect(correctionReads).toEqual([]);
+
+  await user.click(creditLink);
+  const detail = await screen.findByRole("region", {
+    name: "Confirmed Settlement",
+  });
+  expect(
+    await within(detail).findByRole("table", { name: "Confirmed Allocations" }),
+  ).toBeVisible();
+  expect(
+    within(detail).getByRole("list", { name: "Consumed credit origins" }),
+  ).toBeVisible();
+  await waitFor(() => expect(correctionReads).toEqual([corrected.id]));
+
+  await user.click(cancelledLink);
+  expect(
+    await screen.findByRole("heading", { name: "Cancelled Settlement" }),
+  ).toBeVisible();
+  await waitFor(() =>
+    expect(correctionReads).toEqual([corrected.id, cancelled.id]),
+  );
+  expect(detailReads).toEqual([corrected.id, cancelled.id]);
+});
+
 async function draft(amount = "50") {
   const user = userEvent.setup();
   const record = await screen.findByRole(
@@ -113,7 +215,8 @@ it("previews and confirms 40 plus 10 with retained Allocations and separate curr
     ),
     http.get(
       "*/api/finance/ledgers/:ledger/participants/:person/settlements",
-      () => HttpResponse.json(confirmed ? [settlement] : []),
+      () =>
+        HttpResponse.json(confirmed ? [settlementHistoryRow(settlement)] : []),
     ),
   );
   renderRoute(`/finance/repayments?ledger=${ledger.id}`);
@@ -380,7 +483,7 @@ it("shows 98 paid and 2 still owed, preserving the historical result after later
     ),
     http.get(
       "*/api/finance/ledgers/:ledger/participants/:person/settlements",
-      () => HttpResponse.json([original]),
+      () => HttpResponse.json([settlementHistoryRow(original)]),
     ),
     http.get(
       "*/api/finance/ledgers/:ledger/participants/:person/obligations",
