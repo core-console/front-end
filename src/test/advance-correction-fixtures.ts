@@ -8,6 +8,7 @@ import {
   advanceFunding as funding,
   advanceParticipant as person,
   advanceLedger as ledger,
+  sharedParticipant,
 } from "./advance-fixtures.ts";
 export const correctionMoney = (amount: string) => ({
   amount,
@@ -88,6 +89,69 @@ export const correction = AdvanceCorrectionResponse.parse({
   confirmedAt: "2026-11-01T00:00:00Z",
   revision: 1,
 });
+
+const reassignedObligation = {
+  ...before.obligation,
+  id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+  participantId: sharedParticipant.id,
+  receivableAccountId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+};
+const zero = correctionMoney("0.00");
+export const debtorCorrection = AdvanceCorrectionResponse.parse({
+  ...correction,
+  before: { ...before, hasConfirmedAllocations: true },
+  after: {
+    ...correction.after,
+    hasConfirmedAllocations: true,
+    transactionDate: before.transactionDate,
+    note: before.note,
+    ownerShare: before.ownerShare,
+    obligations: [
+      { ...before.obligation, principal: zero, remaining: zero },
+      reassignedObligation,
+    ],
+  },
+  debtorAttribution: {
+    originalParticipantId: person.id,
+    correctedParticipantId: sharedParticipant.id,
+  },
+  financialEffectsAfter: [
+    {
+      ...transfer,
+      movements: transfer.movements.map((movement) =>
+        movement.role === "destination"
+          ? { ...movement, accountId: reassignedObligation.receivableAccountId }
+          : movement,
+      ),
+    },
+  ],
+  accountEffects: [
+    ...correction.accountEffects,
+    {
+      accountId: reassignedObligation.receivableAccountId,
+      nature: "asset",
+      balanceBefore: zero,
+      balanceAfter: reassignedObligation.principal,
+    },
+  ],
+  participantPositions: [
+    {
+      participantId: person.id,
+      outstandingReceivablesBefore: before.obligation.remaining,
+      outstandingReceivablesAfter: zero,
+      availableCreditBefore: zero,
+      availableCreditAfter: zero,
+    },
+    {
+      participantId: sharedParticipant.id,
+      outstandingReceivablesBefore: zero,
+      outstandingReceivablesAfter: reassignedObligation.remaining,
+      availableCreditBefore: zero,
+      availableCreditAfter: zero,
+    },
+  ],
+});
+
 export const correctionDraft = {
   advanceId: before.id,
   fundingAccountId: funding.id,

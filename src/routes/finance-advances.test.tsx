@@ -13,6 +13,7 @@ import {
 import { server } from "@/mocks/server";
 import { renderRoute } from "@/test/render";
 import { submissionTestUser } from "@/test/submission-fixtures";
+import { debtorCorrection } from "@/test/advance-correction-fixtures";
 import {
   advanceLedger as ledger,
   advanceParticipant as person,
@@ -560,6 +561,64 @@ it.each([false, true])(
     ).not.toBeInTheDocument();
   },
 );
+
+it("refreshes the original Advance after debtor attribution only with its retained Correction", async () => {
+  const available = /Advance creation is confirmed\. Its source is available/;
+  let creates = 0;
+  let corrected = false;
+  let historyAvailable = false;
+  server.use(
+    getListFinanceParticipantsMockHandler([person, sharedParticipant]),
+    http.post("*/api/finance/ledgers/:ledger/advances/preview", () =>
+      HttpResponse.json(preview),
+    ),
+    http.post("*/api/finance/ledgers/:ledger/advances", ({ request }) => {
+      creates++;
+      return HttpResponse.json(
+        createdAdvanceReceipt(request.headers.get("Idempotency-Key")!),
+        { status: 201 },
+      );
+    }),
+    http.get("*/api/finance/ledgers/:ledger/advances/:id", () =>
+      HttpResponse.json(corrected ? debtorCorrection.after : confirmedAdvance),
+    ),
+    http.get("*/api/finance/ledgers/:ledger/advances/:id/corrections", () =>
+      HttpResponse.json(historyAvailable ? [debtorCorrection] : []),
+    ),
+  );
+  renderRoute(`/finance/advances?ledger=${ledger.id}`);
+  const { user, dialog } = await draft();
+  await user.click(
+    within(dialog).getByRole("button", { name: "Preview Advance" }),
+  );
+  await user.click(
+    await within(dialog).findByRole("button", { name: "Confirm Advance" }),
+  );
+  await screen.findByText(available);
+
+  const refresh = screen.getByRole("button", {
+    name: "Refresh Advance source",
+  });
+  await waitFor(() => expect(refresh).toBeEnabled());
+  corrected = true;
+  await user.click(refresh);
+  expect(await screen.findByText(/Its source could not refresh/)).toBeVisible();
+
+  await waitFor(() => expect(refresh).toBeEnabled());
+  historyAvailable = true;
+  await user.click(refresh);
+  expect(await screen.findByText(available)).toBeVisible();
+  expect(
+    await screen.findByRole("region", {
+      name: `Participant ${sharedParticipant.id}`,
+    }),
+  ).toBeVisible();
+  expect(screen.getByRole("link", { name: "Open Advance" })).toHaveAttribute(
+    "href",
+    expect.stringContaining(confirmedAdvance.id),
+  );
+  expect(creates).toBe(1);
+});
 
 it("keeps a shared command unresolved when a same-key receipt has the old command version", async () => {
   server.use(

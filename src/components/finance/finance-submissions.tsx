@@ -63,7 +63,11 @@ import {
   parseSettlementCorrectionHistory,
 } from "./settlement-correction";
 import { parseCorrection } from "./advance-correction";
-import { parseAdvanceSource, advanceObligations } from "./advance-source";
+import {
+  parseAdvanceSource,
+  advanceObligations,
+  type AdvanceSource,
+} from "./advance-source";
 import { parseSettlementSource } from "./settlement-source";
 import { subtractExactDecimals } from "./finance-decimal";
 import { refreshSubmittedTransaction } from "./transaction-submission-refresh";
@@ -640,35 +644,39 @@ export function FinanceSubmissionsProvider({ children }: PropsWithChildren) {
                     (share) => share.participantId,
                   )
                 : [record.body.participantId];
-            const original = advance.cancelled
-              ? (
-                  await listFinanceAdvanceCorrections(
-                    record.targetLedgerId,
-                    id,
-                    { cache: "no-store" },
-                  )
-                ).data
-                  .map((revision) =>
-                    parseCorrection(revision, record.targetLedgerId, id),
-                  )
-                  .find((revision) => revision.revision === 1)?.before
-              : advance;
-            if (!original)
-              throw new Error(
-                "Original Advance facts are unavailable. Retry source refresh.",
+            const hasSubmittedParticipants = (source: AdvanceSource) => {
+              const obligations = advanceObligations(source);
+              return (
+                obligations.length === participantIds.length &&
+                participantIds.every((participantId) =>
+                  obligations.some(
+                    (item) => item.participantId === participantId,
+                  ),
+                )
               );
-            const obligations = advanceObligations(original);
-            if (
-              obligations.length !== participantIds.length ||
-              !participantIds.every((participantId) =>
-                obligations.some(
-                  (item) => item.participantId === participantId,
-                ),
-              )
-            )
-              throw new Error(
-                "Advance source attribution does not match the confirmed command.",
+            };
+            // A Correction can add a debtor while retaining the original Obligation.
+            // Verify the submitted attribution against the original facts in that case.
+            if (advance.cancelled || !hasSubmittedParticipants(advance)) {
+              const history = await listFinanceAdvanceCorrections(
+                record.targetLedgerId,
+                id,
+                { cache: "no-store" },
               );
+              const original = history.data
+                .map((revision) =>
+                  parseCorrection(revision, record.targetLedgerId, id),
+                )
+                .find((revision) => revision.revision === 1)?.before;
+              if (!original)
+                throw new Error(
+                  "Original Advance facts are unavailable. Retry source refresh.",
+                );
+              if (!hasSubmittedParticipants(original))
+                throw new Error(
+                  "Advance source attribution does not match the confirmed command.",
+                );
+            }
             if (!matches(record)) return {};
             const key = getGetFinanceAdvanceQueryKey(record.targetLedgerId, id);
             await queryClient.cancelQueries({ queryKey: key });
