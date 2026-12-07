@@ -766,9 +766,10 @@ function EditForm({
       if (mounted.current) onSaved(transaction.kind);
     } catch (error) {
       if (!mounted.current) return;
+      const code = problemCode(error);
       if (
-        problemCode(error) === "finance_transaction_not_found" ||
-        (status(error) === 404 && !problemCode(error))
+        code === "finance_transaction_not_found" ||
+        (status(error) === 404 && !code)
       ) {
         onUnavailable();
         return;
@@ -780,18 +781,18 @@ function EditForm({
         );
         return;
       }
-      if (problemCode(error) === "finance_transaction_kind_immutable")
+      if (code === "finance_transaction_kind_immutable")
         setServerError(
           "Transaction kind changed or cannot be edited here. Reload Transaction detail.",
         );
       else if (
         transaction.kind !== "internalTransfer" &&
-        (problemCode(error) === "finance_account_archived" ||
-          problemCode(error) === "finance_account_not_found")
+        (code === "finance_account_archived" ||
+          code === "finance_account_not_found")
       ) {
         const next = {
           accountId:
-            problemCode(error) === "finance_account_archived"
+            code === "finance_account_archived"
               ? "The selected Account is archived. Choose an active Account or retain this Transaction's original Account."
               : "The selected Account is no longer available. Choose another Account.",
         };
@@ -799,25 +800,25 @@ function EditForm({
         setServerFieldToFocus("accountId");
       } else if (
         transaction.kind !== "internalTransfer" &&
-        (problemCode(error) === "finance_category_archived" ||
-          problemCode(error) === "finance_category_not_found")
+        (code === "finance_category_archived" ||
+          code === "finance_category_not_found")
       ) {
         const next = {
           categoryId:
-            problemCode(error) === "finance_category_archived"
+            code === "finance_category_archived"
               ? "The selected Category is archived. Choose an active Category or retain this Transaction's original Category."
               : "The selected Category is no longer available. Choose another Category or Uncategorized.",
         };
         setErrors(next);
         setServerFieldToFocus("categoryId");
       } else if (
-        problemCode(error) === "finance_account_archived" ||
-        problemCode(error) === "finance_account_not_found"
+        code === "finance_account_archived" ||
+        code === "finance_account_not_found"
       )
         setServerError(
           "A selected Account changed. Review the Source and Destination Accounts, then retry.",
         );
-      else if (problemCode(error) === "validation_error")
+      else if (code === "validation_error")
         setServerError("Check the Transaction fields and try again.");
       else setServerError("Transaction could not be replaced. Try again.");
     } finally {
