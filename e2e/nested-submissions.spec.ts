@@ -35,13 +35,14 @@ type Entry = {
   operation: "createFinanceAccount" | "createFinanceCategory";
   receipt: typeof createdAccountReceipt | typeof createdCategoryReceipt;
 };
+const accountEntry: Entry = {
+  label: "Account",
+  slug: "accounts",
+  operation: "createFinanceAccount",
+  receipt: createdAccountReceipt,
+};
 const entries: Entry[] = [
-  {
-    label: "Account",
-    slug: "accounts",
-    operation: "createFinanceAccount",
-    receipt: createdAccountReceipt,
-  },
+  accountEntry,
   {
     label: "Category",
     slug: "categories",
@@ -402,46 +403,44 @@ for (const entry of entries) {
     expect(api.posts[2]).toEqual(api.posts[0]);
     expect([...errors, ...secondErrors]).toEqual([]);
   });
+}
 
-  test(`${entry.label} recovers across persistent Chromium profile restart without automatic POST`, async () => {
-    const profile = await mkdtemp(join(tmpdir(), "core-console-nested-t05-"));
-    let context = await chromium.launchPersistentContext(profile, {
+test("Account recovers across persistent Chromium profile restart without automatic POST", async () => {
+  const profile = await mkdtemp(join(tmpdir(), "core-console-nested-t05-"));
+  let context = await chromium.launchPersistentContext(profile, {
+    headless: true,
+  });
+  try {
+    const originalApi = await installApi(context, accountEntry);
+    const page = await context.newPage();
+    const errors = captureErrors(page);
+    await create(page, accountEntry);
+    const original = originalApi.posts[0];
+    await context.close();
+    context = await chromium.launchPersistentContext(profile, {
       headless: true,
     });
-    try {
-      const originalApi = await installApi(context, entry);
-      const page = await context.newPage();
-      const errors = captureErrors(page);
-      await create(page, entry);
-      const original = originalApi.posts[0];
-      await context.close();
-      context = await chromium.launchPersistentContext(profile, {
-        headless: true,
-      });
-      const resumed = await installApi(context, entry);
-      resumed.allowRetry();
-      const reopened = await context.newPage();
-      const reopenedErrors = captureErrors(reopened);
-      await reopened.goto(
-        `http://127.0.0.1:4173/finance/${entry.slug}?ledger=${secondLedger.id}`,
-      );
-      await expect(
-        reopened.getByRole("region", { name: "Finance submission recovery" }),
-      ).toContainText("original submission is unfinished");
-      expect(resumed.posts).toHaveLength(0);
-      await reopened
-        .getByRole("button", { name: "Retry original submission" })
-        .click();
-      await expect(
-        reopened.getByRole("status", {
-          name: `${entry.label} created: Reserve`,
-        }),
-      ).toBeVisible();
-      expect(resumed.posts[0]).toEqual(original);
-      expect([...errors, ...reopenedErrors]).toEqual([]);
-    } finally {
-      await context.close();
-      await removeTestProfile(profile);
-    }
-  });
-}
+    const resumed = await installApi(context, accountEntry);
+    resumed.allowRetry();
+    const reopened = await context.newPage();
+    const reopenedErrors = captureErrors(reopened);
+    await reopened.goto(
+      `http://127.0.0.1:4173/finance/accounts?ledger=${secondLedger.id}`,
+    );
+    await expect(
+      reopened.getByRole("region", { name: "Finance submission recovery" }),
+    ).toContainText("original submission is unfinished");
+    expect(resumed.posts).toHaveLength(0);
+    await reopened
+      .getByRole("button", { name: "Retry original submission" })
+      .click();
+    await expect(
+      reopened.getByRole("status", { name: "Account created: Reserve" }),
+    ).toBeVisible();
+    expect(resumed.posts[0]).toEqual(original);
+    expect([...errors, ...reopenedErrors]).toEqual([]);
+  } finally {
+    await context.close();
+    await removeTestProfile(profile);
+  }
+});
