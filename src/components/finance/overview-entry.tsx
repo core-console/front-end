@@ -148,11 +148,16 @@ export function OverviewEntry({
   return (
     <section
       aria-labelledby="quick-entry-title"
-      lang={locale}
       className="min-w-0 rounded-lg border border-border bg-card p-4"
+      id="quick-entry"
+      lang={locale}
     >
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-base font-semibold" id="quick-entry-title">
+        <h2
+          className="text-base font-semibold"
+          id="quick-entry-title"
+          tabIndex={-1}
+        >
           {copy.title}
         </h2>
         <DropdownMenu>

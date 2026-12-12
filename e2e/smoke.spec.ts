@@ -972,6 +972,7 @@ test("keeps the seven-day Finance Calendar usable in the expanded 1024px shell",
   page,
 }, testInfo) => {
   const errors = collectBrowserErrors(page);
+  let createRequests = 0;
   await mockOverviewDetails(page);
   await page.setViewportSize({ height: 900, width: 1024 });
   await page.route("**/api/finance/ledgers", async (route) => {
@@ -984,24 +985,41 @@ test("keeps the seven-day Finance Calendar usable in the expanded 1024px shell",
       await route.fulfill({ json: financeOverviewForMonth(month) });
     },
   );
+  await page.route("**/api/finance/ledgers/*/transactions", async (route) => {
+    if (route.request().method() === "POST") {
+      createRequests += 1;
+      await route.fulfill({ json: {}, status: 500 });
+      return;
+    }
+    await route.fallback();
+  });
   const overview = page.getByRole("region", { exact: true, name: "Overview" });
   await page.goto(
     `/finance/overview?ledger=${financeLedgers[0]!.id}&month=2026-08&date=2026-08-16`,
   );
+  const initialUrl = page.url();
   const calendar = overview.getByRole("grid", {
-    name: "2026-08 Finance calendar",
+    name: "2026年8月记账日历",
   });
+  const quickEntry = overview.getByRole("form", { name: "快速记账" });
+  const amount = quickEntry.getByRole("textbox", { name: "金额" });
+  const note = quickEntry.getByRole("textbox", { name: "备注" });
+  await expect(page.getByRole("button", { name: "收起侧边栏" })).toBeVisible();
   await expect(calendar).toBeVisible();
-  await expect(overview.getByRole("form", { name: "快速记账" })).toBeVisible();
+  const calendarBox = await calendar.boundingBox();
+  const overviewBox = await overview.boundingBox();
+  expect(calendarBox!.width).toBeGreaterThanOrEqual(overviewBox!.width - 2);
+  await expect(quickEntry).toBeVisible();
   await expect(
     overview
       .getByRole("region", { name: "Selected-day activity" })
       .getByRole("listitem"),
   ).toHaveCount(2);
   await expect(calendar.getByRole("button")).toHaveCount(31);
+  await expect(calendar.locator("button[tabindex='0']")).toHaveCount(1);
   await expect(
     calendar.getByRole("button", {
-      name: /2026-08-16.*Selected.*2 transactions.*Internal Transfer.*Balance Adjustment.*CNY and USD/,
+      name: /2026-08-16.*已选.*2 笔 Transaction.*Internal Transfer.*Balance Adjustment.*CNY、USD/,
     }),
   ).toBeVisible();
   await expect(
@@ -1015,6 +1033,22 @@ test("keeps the seven-day Finance Calendar usable in the expanded 1024px shell",
       .getByRole("region", { name: "当前资产与负债" })
       .getByRole("cell", { name: "-842.10 USD" }),
   ).toBeVisible();
+  await amount.fill("99.25");
+  await note.fill("Draft stays");
+  await quickEntry.getByRole("button", { name: "收入", exact: true }).click();
+  await page.getByRole("button", { name: "记一笔", exact: true }).click();
+  await expect(amount).toBeFocused();
+  await expect(amount).toBeInViewport();
+  await expect(amount).toHaveValue("99.25");
+  await expect(note).toHaveValue("Draft stays");
+  await expect(
+    quickEntry.getByRole("button", { name: "收入", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(page).toHaveURL(initialUrl);
+  await expect(
+    calendar.getByRole("button", { name: /2026-08-16.*已选/ }),
+  ).toHaveAttribute("aria-pressed", "true");
+  expect(createRequests).toBe(0);
   for (const width of [1024, 1280, 1440]) {
     await page.setViewportSize({ height: 900, width });
     await expect(calendar).toBeVisible();
@@ -1025,6 +1059,9 @@ test("keeps the seven-day Finance Calendar usable in the expanded 1024px shell",
     ).toBe(true);
   }
   await page.setViewportSize({ height: 900, width: 1024 });
+  await expect(amount).toHaveValue("99.25");
+  await expect(amount).toBeFocused();
+  expect(createRequests).toBe(0);
   await expectNoAccessibilityViolations(page, overview, testInfo);
   expectNoBrowserErrors(errors);
 });
@@ -1175,7 +1212,7 @@ test("keeps current position and monthly activity distinct, ordered, and respons
   });
 
   const drilldown = page
-    .getByRole("region", { name: "Calendar" })
+    .getByRole("region", { name: "记账日历" })
     .getByRole("link", { name: "查看本月流水" });
   await expect(drilldown).toBeVisible();
   await page
@@ -1361,7 +1398,7 @@ test("records Quick Entry with keyboard order and refreshes the selected day", a
   await expectNoAccessibilityViolations(page, form, testInfo);
   await expect(category).toHaveValue(financeCategories[0]!.id);
   await expect(
-    page.getByRole("button", { name: /2026-08-17.*1 transaction.*Expense/ }),
+    page.getByRole("button", { name: /2026-08-17.*1 笔 Transaction.*支出/ }),
   ).toBeVisible();
   await expect(
     page
@@ -1393,17 +1430,17 @@ test.describe("Finance Overview civil dates in Pacific/Apia", () => {
       `/finance/overview?ledger=${financeLedgers[0]!.id}&month=2011-12&date=2011-12-30`,
     );
     const calendar = page.getByRole("grid", {
-      name: "2011-12 Finance calendar",
+      name: "2011年12月记账日历",
     });
     await expect(
       calendar.getByRole("button", {
-        name: /2011-12-30, Friday, December 30, 2011.*Selected/,
+        name: /2011-12-30.*已选/,
       }),
     ).toBeVisible();
     await expect(
       page
-        .getByRole("region", { name: "Calendar" })
-        .getByText("December 2011 · Selected Friday, December 30, 2011"),
+        .getByRole("region", { name: "记账日历" })
+        .getByText("2011年12月 · 已选 2011年12月30日星期五"),
     ).toBeVisible();
     expectNoBrowserErrors(errors);
   });
@@ -1685,7 +1722,7 @@ test("drills into the selected Overview month and restores context with Back", a
   await page.getByRole("button", { name: "下个月", exact: true }).click();
   await expect(page).toHaveURL(augustUrl);
   const summary = page.getByRole("region", { name: "月度收支" });
-  const calendar = page.getByRole("region", { name: "Calendar" });
+  const calendar = page.getByRole("region", { name: "记账日历" });
   const drilldown = calendar.getByRole("link", { name: "查看本月流水" });
   await expect(drilldown).toHaveAttribute("href", historyUrl);
   await expectLanguage(drilldown, "zh-CN");
@@ -1786,7 +1823,7 @@ test("drills into the selected Overview month and restores context with Back", a
     page.getByRole("button", { name: ledger.name, exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: /^2026-08-31,/ }),
+    page.getByRole("button", { name: /^2026-08-31/ }),
   ).toHaveAttribute("aria-pressed", "true");
   await expect(
     quickEntry.getByRole("textbox", { name: "金额", exact: true }),
@@ -4149,14 +4186,14 @@ test("preserves Calendar focus and Quick Entry draft during an Overview refresh"
   await page.goto(initialUrl);
   const overview = page.getByRole("region", { exact: true, name: "Overview" });
   const calendar = overview.getByRole("grid", {
-    name: "2026-08 Finance calendar",
+    name: "2026年8月记账日历",
   });
   const amount = overview
     .getByRole("form", { name: "快速记账" })
     .getByRole("textbox", { name: "金额" });
   await amount.fill("99.25");
   const selected = calendar.getByRole("button", {
-    name: /2026-08-16.*Selected/,
+    name: /2026-08-16.*已选/,
   });
   await selected.focus();
   await selected.press("ArrowRight");
@@ -4184,7 +4221,7 @@ test("preserves Calendar focus and Quick Entry draft during an Overview refresh"
   await expect(page).toHaveURL(initialUrl);
   await page.reload();
   await expect(
-    calendar.getByRole("button", { name: /2026-08-16.*Selected/ }),
+    calendar.getByRole("button", { name: /2026-08-16.*已选/ }),
   ).toBeVisible();
   expectNoBrowserErrors(errors);
 });
