@@ -21,7 +21,10 @@ import type {
   TransactionHistoryPageResponseOutput,
 } from "@/api/generated/schemas";
 import { BalanceAdjustmentFormDialog } from "@/components/finance/balance-adjustment-form-dialog";
-import { formatFinanceMoney } from "@/components/finance/finance-money";
+import {
+  formatFinanceMoney,
+  formatSignedFinanceMoney,
+} from "@/components/finance/finance-money";
 import { TransactionDeleteDialog } from "@/components/finance/transaction-detail";
 import { TransactionEditDialog } from "@/components/finance/transaction-edit-dialog";
 import { BalanceAdjustmentEditDialog } from "@/components/finance/balance-adjustment-edit-dialog";
@@ -100,13 +103,6 @@ function referenceLabel(reference: { name: string; status: string }) {
   return `${reference.name}${
     reference.status === "archived" ? " (archived)" : ""
   }`;
-}
-
-function formatSignedFinanceMoney(
-  money: Parameters<typeof formatFinanceMoney>[0],
-) {
-  const formatted = formatFinanceMoney(money);
-  return money.amount.startsWith("-") ? formatted : `+${formatted}`;
 }
 
 function filtersToDraft(filters: AppliedFilters): FilterDraft {

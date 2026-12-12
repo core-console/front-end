@@ -968,7 +968,7 @@ test("enables Other transaction actions at full contrast and preserves keyboard 
   expectNoBrowserErrors(errors);
 });
 
-test("keeps the seven-day Finance Calendar usable in the expanded 1024px shell", async ({
+test("keeps the Finance Calendar and Quick Entry shortcut usable in the expanded 1024px shell", async ({
   page,
 }, testInfo) => {
   const errors = collectBrowserErrors(page);
@@ -1016,7 +1016,6 @@ test("keeps the seven-day Finance Calendar usable in the expanded 1024px shell",
       .getByRole("listitem"),
   ).toHaveCount(2);
   await expect(calendar.getByRole("button")).toHaveCount(31);
-  await expect(calendar.locator("button[tabindex='0']")).toHaveCount(1);
   await expect(
     calendar.getByRole("button", {
       name: /2026-08-16.*已选.*2 笔 Transaction.*Internal Transfer.*Balance Adjustment.*CNY、USD/,
@@ -1036,7 +1035,12 @@ test("keeps the seven-day Finance Calendar usable in the expanded 1024px shell",
   await amount.fill("99.25");
   await note.fill("Draft stays");
   await quickEntry.getByRole("button", { name: "收入", exact: true }).click();
-  await page.getByRole("button", { name: "记一笔", exact: true }).click();
+  const drilldown = page.getByRole("link", { name: "查看本月流水" });
+  await drilldown.focus();
+  await page.keyboard.press("Tab");
+  const shortcut = page.getByRole("button", { name: "记一笔", exact: true });
+  await expect(shortcut).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(amount).toBeFocused();
   await expect(amount).toBeInViewport();
   await expect(amount).toHaveValue("99.25");

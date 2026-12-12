@@ -16,7 +16,10 @@ import {
 } from "@/api/generated/core-console";
 import { FinanceTransactionResponse } from "@/api/generated/schemas";
 import type { FinanceTransactionResponseOutput } from "@/api/generated/schemas";
-import { formatFinanceMoney } from "@/components/finance/finance-money";
+import {
+  formatFinanceMoney,
+  formatSignedFinanceMoney,
+} from "@/components/finance/finance-money";
 import { BalanceAdjustmentEditDialog } from "@/components/finance/balance-adjustment-edit-dialog";
 import {
   isMissingAdjustmentTransaction,
@@ -67,14 +70,6 @@ const detailDateFormatter = new Intl.DateTimeFormat("en-GB", {
 
 function formatTransactionDate(value: string) {
   return detailDateFormatter.format(new Date(`${value}T00:00:00Z`));
-}
-
-function formatSignedCorrection(money: {
-  amount: string;
-  currency: "CNY" | "JPY" | "USD";
-}) {
-  const formatted = formatFinanceMoney(money);
-  return money.amount.startsWith("-") ? formatted : `+${formatted}`;
 }
 
 function Reference({
@@ -167,7 +162,7 @@ function TransactionProjection({ transaction }: { transaction: Transaction }) {
         <Reference reference={transaction.account} />
       </DetailField>
       <DetailField label="Correction delta">
-        {formatSignedCorrection(transaction.correctionDelta)}
+        {formatSignedFinanceMoney(transaction.correctionDelta)}
       </DetailField>
       <DetailField label="Adjustment semantics">
         This signed correction changes the Account balance. It does not store a
@@ -184,7 +179,7 @@ function deleteSummary(transaction: Transaction) {
     return `${formatFinanceMoney(transaction.sourceAmount)} leaves ${reference(transaction.sourceAccount)} and ${formatFinanceMoney(transaction.destinationAmount)} enters ${reference(transaction.destinationAccount)}.`;
   }
   if (transaction.kind === "balanceAdjustment") {
-    return `The signed correction ${formatSignedCorrection(transaction.correctionDelta)} for ${reference(transaction.account)} will be removed.`;
+    return `The signed correction ${formatSignedFinanceMoney(transaction.correctionDelta)} for ${reference(transaction.account)} will be removed.`;
   }
   return `${formatFinanceMoney(transaction.economicAmount)} ${transaction.kind === "income" ? "enters" : "leaves"} ${reference(transaction.account)}.`;
 }

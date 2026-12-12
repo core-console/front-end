@@ -693,7 +693,10 @@ describe("Finance Overview", () => {
     await user.type(note, "Lunch");
     await user.click(within(form).getByRole("button", { name: "收入" }));
 
-    await user.click(await screen.findByRole("button", { name: "记一笔" }));
+    const shortcut = await screen.findByRole("button", { name: "记一笔" });
+    shortcut.focus();
+    expect(shortcut).toHaveFocus();
+    await user.keyboard("{Enter}");
 
     expect(amount).toHaveFocus();
     expect(amount).toHaveValue("12.34");
@@ -811,11 +814,61 @@ describe("Finance Overview", () => {
       name: /2026-08-16.*1 笔 Transaction.*支出.*-35\.80 CNY/,
     });
     expect(expenseDay).toHaveTextContent("-35.80 CNY");
+    expect(expenseDay).toHaveAccessibleName(/净额 -35\.80 CNY/);
     expect(expenseDay).not.toHaveTextContent(/0\.00/);
     const incomeDay = await within(calendar).findByRole("button", {
-      name: /2026-08-17.*1 笔 Transaction.*收入.*\+1,280 JPY/,
+      name: /2026-08-17.*1 笔 Transaction.*收入.*净额 \+1,280 JPY/,
     });
     expect(incomeDay).toHaveTextContent("+1,280 JPY");
+  });
+
+  it("does not duplicate a pending submission through 记一笔", async () => {
+    const user = userEvent.setup();
+    const account = { ...overview.accounts[0]!, status: "active" as const };
+    const createdExpense = {
+      ...dayTransactions[1]!,
+      id: "99999999-9999-4999-8999-999999999998",
+      transactionDate: "2026-08-17",
+    };
+    let createRequests = 0;
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(
+      getGetFinanceOverviewMockHandler({
+        ...overview,
+        accounts: [account],
+        days: [],
+      }),
+      getListFinanceAccountsMockHandler([account]),
+      getListFinanceCategoriesMockHandler([]),
+      getListFinanceCurrenciesMockHandler([{ code: "CNY", minorUnit: 2 }]),
+      getListFinanceTransactionsMockHandler({ items: [], nextCursor: null }),
+      transactionCreateHandler(async () => {
+        createRequests += 1;
+        await held;
+        return HttpResponse.json(createdExpense, { status: 201 });
+      }),
+    );
+    renderRoute(
+      `/finance/overview?ledger=${ledger.id}&month=2026-08&date=2026-08-17`,
+    );
+    const form = await screen.findByRole("form", { name: "快速记账" });
+    const amount = within(form).getByRole("textbox", { name: "金额" });
+    await user.type(amount, "35.00");
+    await user.click(within(form).getByRole("button", { name: "记录支出" }));
+    await waitFor(() => expect(createRequests).toBe(1));
+    expect(amount).toBeDisabled();
+
+    await user.click(await screen.findByRole("button", { name: "记一笔" }));
+
+    expect(
+      screen.getByRole("heading", { level: 2, name: "快速记账" }),
+    ).toHaveFocus();
+    expect(createRequests).toBe(1);
+    release();
+    await waitFor(() => expect(amount).toHaveValue(""));
   });
 
   it("keeps backend order and kind-specific meaning across selected-day pages", async () => {
@@ -2149,7 +2202,7 @@ describe("Finance Overview", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("keeps Calendar focus separate from selection and exposes transfer-only activity", async () => {
+  it("keeps Calendar focus separate from selection while exposing activity and instructions", async () => {
     const user = userEvent.setup();
     const account = { ...overview.accounts[0]!, status: "active" as const };
     server.use(
@@ -2322,14 +2375,41 @@ describe("Finance Overview", () => {
     );
   });
 
-  it("suppresses cached counts while the exact Overview refresh is paused", async () => {
-    server.use(getGetFinanceOverviewMockHandler(overview));
+  it("suppresses cached counts and amounts while the exact Overview refresh is paused", async () => {
+    const activity = overview.days[0]!;
+    server.use(
+      getGetFinanceOverviewMockHandler({
+        ...overview,
+        days: [
+          {
+            ...activity,
+            activityByCurrency: [
+              {
+                currency: "CNY",
+                expense: { amount: "35.80", currency: "CNY" },
+                income: { amount: "0.00", currency: "CNY" },
+                net: { amount: "-35.80", currency: "CNY" },
+                transactionCount: 1,
+              },
+            ],
+            transactionCount: 1,
+            transactionCountByKind: {
+              balanceAdjustment: 0,
+              expense: 1,
+              income: 0,
+              internalTransfer: 0,
+            },
+          },
+        ],
+      }),
+    );
     const { queryClient } = renderRoute(
       `/finance/overview?ledger=${ledger.id}&month=2026-08&date=2026-08-16`,
     );
     const day = await screen.findByRole("button", {
-      name: /2026-08-16.*1 笔 Transaction/,
+      name: /2026-08-16.*1 笔 Transaction.*支出.*净额 -35\.80 CNY/,
     });
+    expect(day).toHaveTextContent("-35.80 CNY");
     day.focus();
     try {
       onlineManager.setOnline(false);
@@ -2340,12 +2420,15 @@ describe("Finance Overview", () => {
       });
       await waitFor(() => expect(day).toHaveAccessibleName(/正在更新活动/));
       expect(day).toHaveFocus();
+      expect(day).not.toHaveTextContent("-35.80 CNY");
+      expect(day).not.toHaveAccessibleName(/净额/);
       expect(
         screen.getByRole("region", { name: "Selected-day activity" }),
       ).toHaveTextContent("Updating activity count");
       onlineManager.setOnline(true);
       await refresh;
       await waitFor(() => expect(day).toHaveAccessibleName(/1 笔 Transaction/));
+      expect(day).toHaveTextContent("-35.80 CNY");
     } finally {
       onlineManager.setOnline(true);
     }
@@ -2765,9 +2848,11 @@ describe("Finance Overview", () => {
     ).toBeVisible();
     expect(form).toBeInTheDocument();
     expect(amount).toHaveValue("5.00");
+    const calendar = screen.getByRole("region", { name: "记账日历" });
     expect(
-      screen.getByText("日历活动计数不可用。请重试 Overview。"),
+      within(calendar).getByText(/日历活动计数不可用。请重试 /),
     ).toBeInTheDocument();
+    expect(within(calendar).getByText("Overview")).toBeInTheDocument();
     expect(
       screen.getByRole("region", { name: "Selected-day activity" }),
     ).toBeVisible();
@@ -2904,7 +2989,7 @@ describe("Finance Overview", () => {
     expect(day).toHaveTextContent("CNY");
   });
 
-  it("keeps a constrained single-currency daily net complete in the accessible name", async () => {
+  it("shows a long single-currency daily net without truncation", async () => {
     const activity = overview.days[0]!;
     server.use(
       getGetFinanceOverviewMockHandler({
@@ -2942,10 +3027,10 @@ describe("Finance Overview", () => {
       name: "2026年8月记账日历",
     });
     const day = await within(calendar).findByRole("button", {
-      name: /2026-08-16.*1 笔 Transaction.*收入.*\+123,456,789,012,345\.67 CNY/,
+      name: /2026-08-16.*1 笔 Transaction.*收入.*净额 \+123,456,789,012,345\.67 CNY/,
     });
-    expect(day).toHaveTextContent("CNY");
-    expect(day).not.toHaveTextContent("123,456,789,012,345.67");
+    expect(day).toHaveTextContent("+123,456,789,012,345.67 CNY");
+    expect(day).toHaveAccessibleName(/净额 \+123,456,789,012,345\.67 CNY/);
   });
 
   it("preserves Ledger, month, and cached position on failed background refresh", async () => {

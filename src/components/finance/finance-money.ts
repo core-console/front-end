@@ -26,3 +26,13 @@ export function formatFinanceAmount(money: MoneyResponse) {
 export function formatFinanceMoney(money: MoneyResponse) {
   return `${formatFinanceAmount(money)} ${money.currency}`;
 }
+
+export function formatSignedFinanceMoney(
+  money: MoneyResponse,
+  { signZero = true }: { signZero?: boolean } = {},
+) {
+  const formatted = formatFinanceMoney(money);
+  if (money.amount.startsWith("-")) return formatted;
+  if (!signZero && !/[1-9]/.test(money.amount)) return formatted;
+  return `+${formatted}`;
+}

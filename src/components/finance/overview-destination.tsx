@@ -25,6 +25,7 @@ import {
 import {
   formatFinanceAmount,
   formatFinanceMoney,
+  formatSignedFinanceMoney,
 } from "@/components/finance/finance-money";
 import { OverviewEntry } from "@/components/finance/overview-entry";
 import { OverviewSelectedDay } from "@/components/finance/overview-selected-day";
@@ -64,19 +65,19 @@ type OverviewDestinationProps = {
 };
 
 const calendarCopy = messages.finance.overview.calendar;
+type CalendarKindLabel = {
+  label: string;
+  lang: "en" | typeof locale;
+};
 const kindLabels: [
   keyof FinanceOverviewDayResponse["transactionCountByKind"],
-  string,
+  CalendarKindLabel,
 ][] = [
-  ["income", messages.finance.quickEntry.income],
-  ["expense", messages.finance.quickEntry.expense],
-  ["internalTransfer", glossary.internalTransfer],
-  ["balanceAdjustment", glossary.balanceAdjustment],
+  ["income", { label: messages.finance.quickEntry.income, lang: locale }],
+  ["expense", { label: messages.finance.quickEntry.expense, lang: locale }],
+  ["internalTransfer", { label: glossary.internalTransfer, lang: "en" }],
+  ["balanceAdjustment", { label: glossary.balanceAdjustment, lang: "en" }],
 ];
-// Calendar cells are narrow at the 1024px shell width. A longer net stays
-// available through the day's accessible name while the cell shows its code.
-const maximumDailyNetLength = 16;
-
 function byCurrency<T extends { currency: string }>(items: T[]) {
   return [...items].sort((left, right) =>
     left.currency < right.currency
@@ -89,13 +90,6 @@ function byCurrency<T extends { currency: string }>(items: T[]) {
 
 function isZeroAmount(amount: string) {
   return !/[1-9]/.test(amount);
-}
-
-function signedFinanceMoney(money: MoneyResponse) {
-  const formatted = formatFinanceMoney(money);
-  return isZeroAmount(money.amount) || /^[+-]/.test(money.amount)
-    ? formatted
-    : `+${formatted}`;
 }
 
 function dayMoney(day: FinanceOverviewDayResponse) {
@@ -120,10 +114,10 @@ function dayMoney(day: FinanceOverviewDayResponse) {
     return { accessible: group.currency, visible: group.currency };
   }
 
-  const net = signedFinanceMoney(group.net);
+  const net = formatSignedFinanceMoney(group.net, { signZero: false });
   return {
-    accessible: net,
-    visible: net.length <= maximumDailyNetLength ? net : group.currency,
+    accessible: calendarCopy.net(net),
+    visible: net,
   };
 }
 
@@ -532,14 +526,16 @@ function Calendar({
             {calendarCopy.instructions}
           </p>
           {countStatus !== "ready" ? (
-            <p
-              aria-live="polite"
-              className="text-sm text-muted-foreground"
-              id="calendar-status"
-            >
-              {countStatus === "updating"
-                ? calendarCopy.updatingStatus
-                : calendarCopy.unavailableStatus}
+            <p className="text-sm text-muted-foreground" id="calendar-status">
+              {countStatus === "updating" ? (
+                calendarCopy.updatingStatus
+              ) : (
+                <>
+                  {calendarCopy.unavailableStatusBefore}
+                  <span lang="en">{glossary.overview}</span>
+                  {calendarCopy.unavailableStatusAfter}
+                </>
+              )}
             </p>
           ) : null}
         </div>
@@ -615,33 +611,17 @@ function Calendar({
               const kinds = day
                 ? kindLabels
                     .filter(([kind]) => day.transactionCountByKind[kind] > 0)
-                    .map(([, label]) => label)
+                    .map(([, kind]) => kind)
                 : [];
-              const money = day ? dayMoney(day) : null;
+              const money = day && hasActivity ? dayMoney(day) : null;
               const isToday = cell === localFinanceDate();
               const selected = cell === date;
-              const activityName =
-                countStatus !== "ready"
-                  ? countStatus === "updating"
-                    ? calendarCopy.updating
-                    : calendarCopy.unavailable
-                  : hasActivity
-                    ? calendarCopy.transactionCount(transactionCount)
-                    : calendarCopy.noTransactions;
-              const accessibleName = cell
-                ? [
-                    cell,
-                    formatOverviewDate(cell, locale),
-                    isToday ? calendarCopy.today : null,
-                    selected ? calendarCopy.selectedBadge : null,
-                    activityName,
-                    ...kinds,
-                    money?.accessible ?? null,
-                  ]
-                    .filter(Boolean)
-                    .join("，")
-                : undefined;
-
+              const activityStatus =
+                countStatus === "updating"
+                  ? calendarCopy.updating
+                  : countStatus === "unavailable"
+                    ? calendarCopy.unavailable
+                    : null;
               return (
                 <div
                   className="min-w-0 border-r border-b border-border last:border-r-0"
@@ -651,10 +631,9 @@ function Calendar({
                   {cell ? (
                     <button
                       aria-current={isToday ? "date" : undefined}
-                      aria-label={accessibleName}
                       aria-pressed={selected}
                       className={cn(
-                        "flex min-h-20 w-full min-w-0 flex-col items-start gap-1 p-1.5 text-left text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:min-h-24 sm:p-2",
+                        "flex min-h-20 w-full min-w-0 flex-col items-start gap-1 p-1.5 text-left text-xs outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-dashed sm:min-h-24 sm:p-2",
                         selected && "bg-accent ring-2 ring-primary ring-inset",
                         !selected && "hover:bg-muted/40",
                       )}
@@ -691,28 +670,65 @@ function Calendar({
                       tabIndex={cell === focusedDate ? 0 : -1}
                       type="button"
                     >
-                      <span className="flex w-full flex-wrap items-center gap-1 font-medium">
+                      <span className="sr-only">
+                        {`${cell}，${formatOverviewDate(cell, locale)}`}
+                        {isToday ? `，${calendarCopy.today}` : null}
+                        {selected ? `，${calendarCopy.selectedBadge}` : null}
+                        {activityStatus ? `，${activityStatus}` : null}
+                        {!activityStatus && hasActivity ? (
+                          <>
+                            {`，${calendarCopy.count(transactionCount)} `}
+                            <span lang="en">{glossary.transaction}</span>
+                          </>
+                        ) : null}
+                        {!activityStatus && !hasActivity ? (
+                          <>
+                            {`，${calendarCopy.noTransactions} `}
+                            <span lang="en">{glossary.transaction}</span>
+                          </>
+                        ) : null}
+                        {kinds.map((kind) => (
+                          <span key={kind.label}>
+                            {"，"}
+                            <span lang={kind.lang}>{kind.label}</span>
+                          </span>
+                        ))}
+                        {money?.accessible ? `，${money.accessible}` : null}
+                      </span>
+                      <span
+                        aria-hidden="true"
+                        className="flex w-full flex-wrap items-center gap-1 font-medium"
+                      >
                         {Number(cell.slice(8, 10))}
                         {isToday ? (
-                          <span className="rounded-sm bg-muted px-1 text-[10px] font-medium text-foreground">
+                          <span className="rounded-sm bg-muted px-1 text-[11px] font-medium text-foreground">
                             {calendarCopy.today}
                           </span>
                         ) : null}
                         {selected ? (
-                          <span className="rounded-sm bg-primary px-1 text-[10px] font-medium text-primary-foreground">
+                          <span className="rounded-sm bg-primary px-1 text-[11px] font-medium text-primary-foreground">
                             {calendarCopy.selectedBadge}
                           </span>
                         ) : null}
                       </span>
                       {day && hasActivity ? (
-                        <span className="flex min-w-0 flex-col gap-0.5 text-[11px] leading-4 [overflow-wrap:anywhere] text-muted-foreground">
+                        <span
+                          aria-hidden="true"
+                          className="flex min-w-0 flex-col gap-0.5 text-xs leading-4 [overflow-wrap:anywhere] text-muted-foreground"
+                        >
                           <span>
-                            {calendarCopy.transactionCount(
-                              day.transactionCount,
-                            )}
+                            {calendarCopy.count(transactionCount)}{" "}
+                            <span lang="en">{glossary.transaction}</span>
                           </span>
                           {kinds.length > 0 ? (
-                            <span>{kinds.join(" · ")}</span>
+                            <span>
+                              {kinds.map((kind, index) => (
+                                <span key={kind.label}>
+                                  {index > 0 ? " · " : null}
+                                  <span lang={kind.lang}>{kind.label}</span>
+                                </span>
+                              ))}
+                            </span>
                           ) : null}
                           {money ? (
                             <span className="font-medium text-foreground tabular-nums">
@@ -838,7 +854,7 @@ export function OverviewDestination({
 
   const focusQuickEntry = () => {
     const amount = document.getElementById("quick-entry-amount");
-    if (amount) {
+    if (amount && !amount.matches(":disabled")) {
       amount.focus({ preventScroll: true });
       if (typeof amount.scrollIntoView === "function") {
         amount.scrollIntoView({ block: "center" });
