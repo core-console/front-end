@@ -1104,12 +1104,12 @@ test("keeps current position and monthly activity distinct, ordered, and respons
   const monthTable = month.getByRole("table", {
     name: "月度收支，2026-08，按币种",
   });
-  expect(await positionTable.getByRole("rowheader").allTextContents()).toEqual([
+  await expect(positionTable.getByRole("rowheader")).toHaveText([
     "CNY",
     "JPY",
     "USD",
   ]);
-  expect(await monthTable.getByRole("rowheader").allTextContents()).toEqual([
+  await expect(monthTable.getByRole("rowheader")).toHaveText([
     "CNY",
     "JPY",
     "USD",
@@ -1123,15 +1123,24 @@ test("keeps current position and monthly activity distinct, ordered, and respons
   await expect(
     month.getByRole("group", { name: "Overview 月份导航" }),
   ).toBeVisible();
+  const largeValueCell = positionTable
+    .getByRole("cell", { name: "123,456,789,012,345.67 CNY" })
+    .first();
+  await expect(largeValueCell).toBeVisible();
+  await expect(largeValueCell).toHaveText("123,456,789,012,345.67 CNY");
 
-  const beside = await Promise.all([
+  const sideBySideBounds = await Promise.all([
     position.boundingBox(),
     month.boundingBox(),
   ]);
-  expect(beside[0]).not.toBeNull();
-  expect(beside[1]).not.toBeNull();
-  expect(Math.abs(beside[0]!.y - beside[1]!.y)).toBeLessThanOrEqual(1);
-  expect(beside[0]!.x + beside[0]!.width).toBeLessThanOrEqual(beside[1]!.x);
+  expect(sideBySideBounds[0]).not.toBeNull();
+  expect(sideBySideBounds[1]).not.toBeNull();
+  expect(
+    Math.abs(sideBySideBounds[0]!.y - sideBySideBounds[1]!.y),
+  ).toBeLessThanOrEqual(1);
+  expect(
+    sideBySideBounds[0]!.x + sideBySideBounds[0]!.width,
+  ).toBeLessThanOrEqual(sideBySideBounds[1]!.x);
   expect(
     await page.evaluate<boolean>(
       "document.documentElement.scrollWidth <= document.documentElement.clientWidth",

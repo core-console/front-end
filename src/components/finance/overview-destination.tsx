@@ -46,6 +46,14 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { locale, messages } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -78,72 +86,75 @@ function byCurrency<T extends { currency: string }>(items: T[]) {
 
 type SummaryStatus = "loading" | "unavailable" | "ready";
 
-type SummaryRow = {
-  currency: string;
-  values: readonly MoneyResponse[];
+type SummaryColumn<T> = {
+  label: string;
+  money: (item: T) => MoneyResponse;
 };
 
-function SummaryTable({
+function SummaryTable<T extends { currency: string }>({
   caption,
   columns,
-  rows,
+  items,
 }: {
   caption: string;
-  columns: readonly string[];
-  rows: readonly SummaryRow[];
+  columns: readonly SummaryColumn<T>[];
+  items: readonly T[];
 }) {
   return (
-    <table
-      aria-label={caption}
-      className="mt-3 w-full table-fixed border-collapse text-sm"
-    >
-      <thead>
-        <tr>
-          <th
-            className="w-12 border-b border-border pb-2 text-left text-xs font-normal text-muted-foreground"
+    <Table aria-label={caption} className="mt-3 table-fixed border-collapse">
+      <TableHeader className="[&_tr]:border-b-0">
+        <TableRow className="border-b-0 hover:bg-transparent">
+          <TableHead
+            className="h-auto w-12 pb-2 text-left text-xs font-normal text-muted-foreground"
             scope="col"
           >
             {messages.finance.overview.columns.currency}
-          </th>
+          </TableHead>
           {columns.map((column, index) => (
-            <th
+            <TableHead
               className={cn(
-                "border-b border-border pb-2 pl-2 text-right text-xs font-normal text-muted-foreground",
+                "h-auto pb-2 pl-2 text-right text-xs font-normal whitespace-normal text-muted-foreground",
                 index === columns.length - 1 && "font-medium text-foreground",
               )}
-              key={column}
+              key={column.label}
               scope="col"
             >
-              {column}
-            </th>
+              {column.label}
+            </TableHead>
           ))}
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((row) => (
-          <tr key={row.currency}>
-            <th
-              className="border-t border-border py-2 pr-2 text-left align-top text-xs font-medium"
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {items.map((item) => (
+          <TableRow
+            className="border-b-0 hover:bg-transparent"
+            key={item.currency}
+          >
+            <TableHead
+              className="border-t border-border py-2 pr-2 text-left align-top text-xs font-medium whitespace-normal"
               scope="row"
             >
-              {row.currency}
-            </th>
-            {row.values.map((money, index) => (
-              <td
-                className={cn(
-                  "min-w-0 border-t border-border py-2 pl-2 text-right align-top [overflow-wrap:anywhere] tabular-nums",
-                  index === row.values.length - 1 && "font-semibold",
-                )}
-                key={`${row.currency}:${index}`}
-              >
-                {formatFinanceAmount(money)}{" "}
-                <span className="sr-only">{money.currency}</span>
-              </td>
-            ))}
-          </tr>
+              {item.currency}
+            </TableHead>
+            {columns.map((column, index) => {
+              const money = column.money(item);
+              return (
+                <TableCell
+                  className={cn(
+                    "border-t border-border p-0 py-2 pl-2 text-right align-top [overflow-wrap:anywhere] whitespace-normal tabular-nums",
+                    index === columns.length - 1 && "font-semibold",
+                  )}
+                  key={column.label}
+                >
+                  {formatFinanceAmount(money)}{" "}
+                  <span className="sr-only">{money.currency}</span>
+                </TableCell>
+              );
+            })}
+          </TableRow>
         ))}
-      </tbody>
-    </table>
+      </TableBody>
+    </Table>
   );
 }
 
@@ -158,6 +169,24 @@ function SummaryTableSkeleton() {
   );
 }
 
+function SummaryContent({
+  empty,
+  status,
+  table,
+  unavailable,
+}: {
+  empty: ReactNode;
+  status: SummaryStatus;
+  table: ReactNode;
+  unavailable: string;
+}) {
+  if (status === "loading") return <SummaryTableSkeleton />;
+  if (status === "unavailable") {
+    return <p className="mt-4 text-sm text-muted-foreground">{unavailable}</p>;
+  }
+  return <>{table ?? empty}</>;
+}
+
 function Position({
   data,
   status,
@@ -165,6 +194,7 @@ function Position({
   data: Overview | undefined;
   status: SummaryStatus;
 }) {
+  const groups = data ? byCurrency(data.financialPositionByCurrency) : [];
   return (
     <section
       aria-labelledby="current-position-title"
@@ -177,43 +207,52 @@ function Position({
       <p className="mt-1 text-sm text-muted-foreground">
         {messages.finance.overview.currentPosition.description}
       </p>
-      {status === "loading" ? (
-        <SummaryTableSkeleton />
-      ) : status === "unavailable" || !data ? (
-        <p className="mt-4 text-sm text-muted-foreground">
-          {messages.finance.overview.currentPosition.unavailable}
-        </p>
-      ) : data.financialPositionByCurrency.length === 0 ? (
-        <Empty className="mt-4 border border-dashed">
-          <EmptyHeader>
-            <EmptyTitle>
-              {messages.finance.overview.currentPosition.emptyTitle}
-            </EmptyTitle>
-            <EmptyDescription>
-              {messages.finance.overview.currentPosition.emptyDescription}
-            </EmptyDescription>
-          </EmptyHeader>
-          <Link
-            className="text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-            to={`/finance/accounts${buildFinanceSearch(data.ledger.id)}`}
-          >
-            {messages.finance.overview.currentPosition.goToAccounts}
-          </Link>
-        </Empty>
-      ) : (
-        <SummaryTable
-          caption={messages.finance.overview.currentPosition.caption}
-          columns={[
-            messages.finance.overview.columns.assets,
-            messages.finance.overview.columns.liabilities,
-            messages.finance.overview.columns.netPosition,
-          ]}
-          rows={byCurrency(data.financialPositionByCurrency).map((group) => ({
-            currency: group.currency,
-            values: [group.assetTotal, group.liabilityTotal, group.netPosition],
-          }))}
-        />
-      )}
+      <SummaryContent
+        empty={
+          data ? (
+            <Empty className="mt-4 border border-dashed">
+              <EmptyHeader>
+                <EmptyTitle>
+                  {messages.finance.overview.currentPosition.emptyTitle}
+                </EmptyTitle>
+                <EmptyDescription>
+                  {messages.finance.overview.currentPosition.emptyDescription}
+                </EmptyDescription>
+              </EmptyHeader>
+              <Link
+                className="text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                to={`/finance/accounts${buildFinanceSearch(data.ledger.id)}`}
+              >
+                {messages.finance.overview.currentPosition.goToAccounts}
+              </Link>
+            </Empty>
+          ) : null
+        }
+        status={status}
+        table={
+          groups.length > 0 ? (
+            <SummaryTable
+              caption={messages.finance.overview.currentPosition.caption}
+              columns={[
+                {
+                  label: messages.finance.overview.columns.assets,
+                  money: (group) => group.assetTotal,
+                },
+                {
+                  label: messages.finance.overview.columns.liabilities,
+                  money: (group) => group.liabilityTotal,
+                },
+                {
+                  label: messages.finance.overview.columns.netPosition,
+                  money: (group) => group.netPosition,
+                },
+              ]}
+              items={groups}
+            />
+          ) : null
+        }
+        unavailable={messages.finance.overview.currentPosition.unavailable}
+      />
     </section>
   );
 }
@@ -229,6 +268,7 @@ function MonthSummary({
   onMoveMonth: (offset: -1 | 1) => void;
   status: SummaryStatus;
 }) {
+  const groups = data ? byCurrency(data.monthSummaryByCurrency) : [];
   return (
     <section
       aria-labelledby="month-activity-title"
@@ -277,30 +317,37 @@ function MonthSummary({
       <p className="mt-1 text-sm text-muted-foreground">
         {messages.finance.overview.monthActivity.description}
       </p>
-      {status === "loading" ? (
-        <SummaryTableSkeleton />
-      ) : status === "unavailable" || !data ? (
-        <p className="mt-4 text-sm text-muted-foreground">
-          {messages.finance.overview.monthActivity.unavailable}
-        </p>
-      ) : data.monthSummaryByCurrency.length === 0 ? (
-        <p className="mt-4 text-sm text-muted-foreground">
-          {messages.finance.overview.monthActivity.empty}
-        </p>
-      ) : (
-        <SummaryTable
-          caption={messages.finance.overview.monthActivity.caption(month)}
-          columns={[
-            messages.finance.overview.columns.income,
-            messages.finance.overview.columns.expense,
-            messages.finance.overview.columns.net,
-          ]}
-          rows={byCurrency(data.monthSummaryByCurrency).map((group) => ({
-            currency: group.currency,
-            values: [group.income, group.expense, group.net],
-          }))}
-        />
-      )}
+      <SummaryContent
+        empty={
+          <p className="mt-4 text-sm text-muted-foreground">
+            {messages.finance.overview.monthActivity.empty}
+          </p>
+        }
+        status={status}
+        table={
+          groups.length > 0 ? (
+            <SummaryTable
+              caption={messages.finance.overview.monthActivity.caption(month)}
+              columns={[
+                {
+                  label: messages.finance.overview.columns.income,
+                  money: (group) => group.income,
+                },
+                {
+                  label: messages.finance.overview.columns.expense,
+                  money: (group) => group.expense,
+                },
+                {
+                  label: messages.finance.overview.columns.net,
+                  money: (group) => group.net,
+                },
+              ]}
+              items={groups}
+            />
+          ) : null
+        }
+        unavailable={messages.finance.overview.monthActivity.unavailable}
+      />
     </section>
   );
 }
@@ -427,12 +474,13 @@ function Calendar({
       className="rounded-lg border border-border bg-card"
     >
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-4 py-3">
-        <div className="min-w-0">
+        <div className="min-w-0" lang="en">
           <h2 className="text-base font-semibold" id="calendar-title">
             Calendar
           </h2>
           <p className="text-sm text-muted-foreground">
-            {formatOverviewMonth(month)} · Selected {formatOverviewDate(date)}
+            {formatOverviewMonth(month, "en")} · Selected{" "}
+            {formatOverviewDate(date, "en")}
           </p>
           {countStatus !== "ready" ? (
             <p className="text-sm text-muted-foreground">
@@ -496,7 +544,7 @@ function Calendar({
               const accessibleName = cell
                 ? [
                     cell,
-                    formatOverviewDate(cell),
+                    formatOverviewDate(cell, "en"),
                     isToday ? "Today" : null,
                     selected ? "Selected" : null,
                     countStatus !== "ready"
@@ -716,6 +764,7 @@ export function OverviewDestination({
         <p
           aria-label={messages.finance.overview.loading.label}
           className="sr-only"
+          lang={locale}
           role="status"
         >
           {messages.finance.overview.loading.initial}
@@ -725,6 +774,7 @@ export function OverviewDestination({
         <div
           aria-label={messages.finance.overview.loading.errorLabel}
           className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-5"
+          lang={locale}
           role="alert"
         >
           <p>
@@ -747,7 +797,11 @@ export function OverviewDestination({
         </div>
       ) : null}
       {query.isFetching && query.data ? (
-        <p className="text-sm text-muted-foreground" role="status">
+        <p
+          className="text-sm text-muted-foreground"
+          lang={locale}
+          role="status"
+        >
           {messages.finance.overview.loading.refreshing}
         </p>
       ) : null}
