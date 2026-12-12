@@ -132,11 +132,11 @@ function SummaryTable<T extends { currency: string }>({
   items: readonly T[];
 }) {
   return (
-    <Table aria-label={caption} className="mt-3 table-fixed border-collapse">
+    <Table aria-label={caption} className="mt-1.5 table-fixed border-collapse">
       <TableHeader className="[&_tr]:border-b-0">
         <TableRow className="border-b-0 hover:bg-transparent">
           <TableHead
-            className="h-auto w-12 pb-2 text-left text-xs font-normal text-muted-foreground"
+            className="h-auto w-12 pb-1 text-left text-xs leading-4 font-normal text-muted-foreground"
             scope="col"
           >
             {messages.finance.overview.columns.currency}
@@ -144,7 +144,7 @@ function SummaryTable<T extends { currency: string }>({
           {columns.map((column, index) => (
             <TableHead
               className={cn(
-                "h-auto pb-2 pl-2 text-right text-xs font-normal whitespace-normal text-muted-foreground",
+                "h-auto pb-1 pl-2 text-right text-xs leading-4 font-normal whitespace-normal text-muted-foreground",
                 index === columns.length - 1 && "font-medium text-foreground",
               )}
               key={column.label}
@@ -162,7 +162,7 @@ function SummaryTable<T extends { currency: string }>({
             key={item.currency}
           >
             <TableHead
-              className="border-t border-border py-2 pr-2 text-left align-top text-xs font-medium whitespace-normal"
+              className="h-auto border-t border-border py-0.5 pr-2 text-left align-top text-xs font-medium whitespace-normal"
               scope="row"
             >
               {item.currency}
@@ -172,7 +172,7 @@ function SummaryTable<T extends { currency: string }>({
               return (
                 <TableCell
                   className={cn(
-                    "border-t border-border p-0 py-2 pl-2 text-right align-top [overflow-wrap:anywhere] whitespace-normal tabular-nums",
+                    "border-t border-border p-0 py-0.5 pl-2 text-right align-top [overflow-wrap:anywhere] whitespace-normal tabular-nums",
                     index === columns.length - 1 && "font-semibold",
                   )}
                   key={column.label}
@@ -191,10 +191,10 @@ function SummaryTable<T extends { currency: string }>({
 
 function SummaryTableSkeleton() {
   return (
-    <div aria-hidden="true" className="mt-3 flex flex-col gap-2">
-      <Skeleton className="h-4 w-full" />
+    <div aria-hidden="true" className="mt-1.5 flex flex-col gap-1.5">
+      <Skeleton className="h-3.5 w-full" />
       {Array.from({ length: 3 }, (_, index) => (
-        <Skeleton className="h-8 w-full" key={index} />
+        <Skeleton className="h-6 w-full" key={index} />
       ))}
     </div>
   );
@@ -213,7 +213,7 @@ function SummaryContent({
 }) {
   if (status === "loading") return <SummaryTableSkeleton />;
   if (status === "unavailable") {
-    return <p className="mt-4 text-sm text-muted-foreground">{unavailable}</p>;
+    return <p className="mt-3 text-sm text-muted-foreground">{unavailable}</p>;
   }
   return <>{table ?? empty}</>;
 }
@@ -229,19 +229,21 @@ function Position({
   return (
     <section
       aria-labelledby="current-position-title"
-      className="flex min-w-0 flex-col rounded-lg border border-border bg-card p-4"
+      className="flex min-w-0 flex-col rounded-lg border border-border bg-card p-2.5"
       lang={locale}
     >
-      <h2 className="text-base font-semibold" id="current-position-title">
-        {messages.finance.overview.currentPosition.title}
-      </h2>
-      <p className="mt-1 text-sm text-muted-foreground">
-        {messages.finance.overview.currentPosition.description}
-      </p>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+        <h2 className="text-base font-semibold" id="current-position-title">
+          {messages.finance.overview.currentPosition.title}
+        </h2>
+        <p className="text-xs leading-4 text-muted-foreground">
+          {messages.finance.overview.currentPosition.description}
+        </p>
+      </div>
       <SummaryContent
         empty={
           data ? (
-            <Empty className="mt-4 border border-dashed">
+            <Empty className="mt-3 border border-dashed">
               <EmptyHeader>
                 <EmptyTitle>
                   {messages.finance.overview.currentPosition.emptyTitle}
@@ -302,17 +304,24 @@ function MonthSummary({
   const groups = data ? byCurrency(data.monthSummaryByCurrency) : [];
   return (
     <section
+      aria-describedby="month-activity-description"
       aria-labelledby="month-activity-title"
-      className="flex min-w-0 flex-col rounded-lg border border-border bg-card p-4"
+      className="flex min-w-0 flex-col rounded-lg border border-border bg-card p-2.5"
       lang={locale}
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-base font-semibold" id="month-activity-title">
           {messages.finance.overview.monthActivity.title}
         </h2>
+        <p
+          aria-hidden="true"
+          className="text-xs leading-4 text-muted-foreground"
+        >
+          {messages.finance.overview.monthActivity.hint}
+        </p>
         <div
           aria-label={messages.finance.overview.navigation.label}
-          className="flex shrink-0 items-center gap-2"
+          className="ml-auto flex shrink-0 items-center gap-1.5"
           role="group"
         >
           <Button
@@ -329,7 +338,7 @@ function MonthSummary({
               month,
             )}
             aria-live="polite"
-            className="min-w-28 text-center text-sm font-medium"
+            className="min-w-24 text-center text-sm font-medium"
             dateTime={month}
           >
             {formatOverviewMonth(month, locale)}
@@ -345,12 +354,12 @@ function MonthSummary({
           </Button>
         </div>
       </div>
-      <p className="mt-1 text-sm text-muted-foreground">
+      <p className="sr-only" id="month-activity-description">
         {messages.finance.overview.monthActivity.description}
       </p>
       <SummaryContent
         empty={
-          <p className="mt-4 text-sm text-muted-foreground">
+          <p className="mt-3 text-sm text-muted-foreground">
             {messages.finance.overview.monthActivity.empty}
           </p>
         }
@@ -892,7 +901,7 @@ export function OverviewDestination({
       : "loading";
 
   return (
-    <div className="@container/overview flex min-w-0 flex-col gap-5">
+    <div className="@container/overview flex min-w-0 flex-col gap-4">
       <p aria-live="polite" className="sr-only">
         {announcement}
       </p>
@@ -952,9 +961,9 @@ export function OverviewDestination({
       </div>
       <div
         className={cn(
-          "grid min-w-0 gap-5",
+          "grid min-w-0 gap-4",
           query.data &&
-            "@5xl/overview:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)]",
+            "@4xl/overview:grid-cols-[minmax(0,2fr)_minmax(17rem,1fr)]",
         )}
       >
         <Calendar

@@ -39,7 +39,7 @@ import {
   NativeSelectOption,
 } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import { formatOverviewDate } from "@/components/finance/overview-date";
+import { formatOverviewDateWithoutWeekday } from "@/components/finance/overview-date";
 import { glossary, locale, messages } from "@/lib/i18n";
 
 const copy = messages.finance.quickEntry;
@@ -421,18 +421,94 @@ export function TransactionFormDialog({
       });
   };
 
+  const noteField = (
+    <Field
+      className={inline ? "min-w-40 flex-1 gap-1" : undefined}
+      data-invalid={Boolean(errors.note)}
+    >
+      <FieldLabel htmlFor={`${formId}-note`}>
+        {inline ? copy.note : "Note"}
+      </FieldLabel>
+      {inline ? (
+        <Input
+          aria-errormessage={errors.note ? `${formId}-note-error` : undefined}
+          aria-invalid={Boolean(errors.note)}
+          disabled={create.pending}
+          id={`${formId}-note`}
+          onChange={(event) => {
+            setNote(event.target.value);
+            clearFieldError("note");
+          }}
+          placeholder={copy.optional}
+          ref={inlineNoteRef}
+          value={note}
+        />
+      ) : (
+        <Textarea
+          aria-errormessage={errors.note ? `${formId}-note-error` : undefined}
+          aria-invalid={Boolean(errors.note)}
+          disabled={create.pending}
+          id={`${formId}-note`}
+          onChange={(event) => {
+            setNote(event.target.value);
+            clearFieldError("note");
+          }}
+          placeholder="Optional"
+          ref={noteRef}
+          rows={3}
+          value={note}
+        />
+      )}
+      <FieldError id={`${formId}-note-error`}>{errors.note}</FieldError>
+    </Field>
+  );
+
+  const actionButtons = (
+    <>
+      {!inline ? (
+        <Button
+          disabled={create.pending}
+          onClick={() => onOpenChange(false)}
+          type="button"
+          variant="ghost"
+        >
+          Cancel
+        </Button>
+      ) : null}
+      {create.unresolved && !create.integrityBlocked && !create.pending ? (
+        <Button type="button" variant="outline" onClick={create.startAnother}>
+          {inline ? copy.startAnother : "Start a separate Transaction create"}
+        </Button>
+      ) : null}
+      <Button
+        disabled={
+          create.pending || submitBlocked || create.unresolved || !create.ready
+        }
+        type="submit"
+      >
+        {inline
+          ? create.pending
+            ? copy.recording(kind)
+            : copy.record(kind)
+          : create.pending
+            ? `Recording ${kind}…`
+            : `Record ${kind}`}
+      </Button>
+    </>
+  );
+
   const form = (
     <form
       aria-busy={create.pending}
       aria-describedby={inline ? "quick-entry-effective-date" : undefined}
       aria-label={inline ? copy.title : `Record ${kind}`}
       lang={inline ? locale : undefined}
-      className="flex flex-col gap-4"
+      className={inline ? "flex flex-col gap-2.5" : "flex flex-col gap-4"}
       noValidate
       onSubmit={handleSubmit}
     >
       {inline ? (
-        <>
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div aria-label={copy.kind} className="flex gap-2" role="group">
             <Button
               aria-pressed={kind === "expense"}
@@ -457,15 +533,19 @@ export function TransactionFormDialog({
             className="text-sm text-muted-foreground"
             id="quick-entry-effective-date"
           >
-            {copy.effectiveDate}
+            <span className="sr-only">{copy.effectiveDate}</span>
+            <span aria-hidden="true">{copy.dateLabel}</span>
             <time dateTime={effectiveDate}>
-              {formatOverviewDate(effectiveDate, locale)}
+              {formatOverviewDateWithoutWeekday(effectiveDate, locale)}
             </time>
           </p>
-        </>
+        </div>
       ) : null}
-      <FieldGroup>
-        <Field data-invalid={Boolean(errors.amount)}>
+      <FieldGroup className={inline ? "gap-2.5" : undefined}>
+        <Field
+          className={inline ? "gap-1" : undefined}
+          data-invalid={Boolean(errors.amount)}
+        >
           <FieldLabel htmlFor={`${formId}-amount`}>
             {inline ? copy.amount : "Amount"}
           </FieldLabel>
@@ -487,7 +567,10 @@ export function TransactionFormDialog({
             value={amount}
           />
           {selectedAccount ? (
-            <FieldDescription id={`${formId}-amount-description`}>
+            <FieldDescription
+              className={inline ? "text-xs leading-4" : undefined}
+              id={`${formId}-amount-description`}
+            >
               {inline ? (
                 copy.amountCurrency(selectedAccount.currency)
               ) : (
@@ -498,7 +581,10 @@ export function TransactionFormDialog({
               )}
             </FieldDescription>
           ) : (
-            <FieldDescription id={`${formId}-amount-description`}>
+            <FieldDescription
+              className={inline ? "text-xs leading-4" : undefined}
+              id={`${formId}-amount-description`}
+            >
               {inline
                 ? copy.selectCurrencyAccount
                 : "Select an Account to establish currency."}
@@ -506,12 +592,19 @@ export function TransactionFormDialog({
           )}
           <FieldError id={`${formId}-amount-error`}>{errors.amount}</FieldError>
         </Field>
-        <Field data-invalid={Boolean(errors.accountId)}>
+        <Field
+          className={inline ? "gap-1" : undefined}
+          data-invalid={Boolean(errors.accountId)}
+        >
           <FieldLabel htmlFor={`${formId}-account`}>
             <span lang="en">{glossary.account}</span>
           </FieldLabel>
           <NativeSelect
-            aria-describedby={`${formId}-account-description`}
+            aria-describedby={
+              inline
+                ? `${formId}-references-guidance`
+                : `${formId}-account-description`
+            }
             aria-errormessage={
               errors.accountId ? `${formId}-account-error` : undefined
             }
@@ -559,21 +652,43 @@ export function TransactionFormDialog({
               </NativeSelectOption>
             ))}
           </NativeSelect>
-          <FieldDescription id={`${formId}-account-description`}>
-            {inline
-              ? copy.accountGuidance
-              : "Only active Accounts can be selected. The selected Account supplies currency."}
-          </FieldDescription>
+          {!inline ? (
+            <FieldDescription id={`${formId}-account-description`}>
+              Only active Accounts can be selected. The selected Account
+              supplies currency.
+            </FieldDescription>
+          ) : null}
           <FieldError id={`${formId}-account-error`}>
             {errors.accountId}
           </FieldError>
         </Field>
-        <Field data-invalid={Boolean(errors.categoryId)}>
-          <FieldLabel htmlFor={`${formId}-category`}>
-            <span lang="en">{glossary.category}</span>
-          </FieldLabel>
+        <Field
+          className={inline ? "gap-1" : undefined}
+          data-invalid={Boolean(errors.categoryId)}
+        >
+          {inline ? (
+            <div className="flex items-baseline justify-between gap-2">
+              <FieldLabel htmlFor={`${formId}-category`}>
+                <span lang="en">{glossary.category}</span>
+              </FieldLabel>
+              <span
+                aria-hidden="true"
+                className="text-xs text-muted-foreground"
+              >
+                {copy.optional}
+              </span>
+            </div>
+          ) : (
+            <FieldLabel htmlFor={`${formId}-category`}>
+              <span lang="en">{glossary.category}</span>
+            </FieldLabel>
+          )}
           <NativeSelect
-            aria-describedby={`${formId}-category-description`}
+            aria-describedby={
+              inline
+                ? `${formId}-references-guidance`
+                : `${formId}-category-description`
+            }
             aria-errormessage={
               errors.categoryId ? `${formId}-category-error` : undefined
             }
@@ -626,11 +741,11 @@ export function TransactionFormDialog({
               </NativeSelectOption>
             ))}
           </NativeSelect>
-          <FieldDescription id={`${formId}-category-description`}>
-            {inline
-              ? copy.categoryGuidance
-              : "Categories are optional; Uncategorized is a complete allocation."}
-          </FieldDescription>
+          {!inline ? (
+            <FieldDescription id={`${formId}-category-description`}>
+              Categories are optional; Uncategorized is a complete allocation.
+            </FieldDescription>
+          ) : null}
           <FieldError id={`${formId}-category-error`}>
             {errors.categoryId}
           </FieldError>
@@ -662,85 +777,29 @@ export function TransactionFormDialog({
             {errors.transactionDate}
           </p>
         ) : null}
-        <Field data-invalid={Boolean(errors.note)}>
-          <FieldLabel htmlFor={`${formId}-note`}>
-            {inline ? copy.note : "Note"}
-          </FieldLabel>
-          {inline ? (
-            <Input
-              aria-errormessage={
-                errors.note ? `${formId}-note-error` : undefined
-              }
-              aria-invalid={Boolean(errors.note)}
-              disabled={create.pending}
-              id={`${formId}-note`}
-              onChange={(event) => {
-                setNote(event.target.value);
-                clearFieldError("note");
-              }}
-              placeholder={copy.optional}
-              ref={inlineNoteRef}
-              value={note}
-            />
-          ) : (
-            <Textarea
-              aria-errormessage={
-                errors.note ? `${formId}-note-error` : undefined
-              }
-              aria-invalid={Boolean(errors.note)}
-              disabled={create.pending}
-              id={`${formId}-note`}
-              onChange={(event) => {
-                setNote(event.target.value);
-                clearFieldError("note");
-              }}
-              placeholder="Optional"
-              ref={noteRef}
-              rows={3}
-              value={note}
-            />
-          )}
-          <FieldError id={`${formId}-note-error`}>{errors.note}</FieldError>
-        </Field>
+        {inline ? (
+          <p
+            className="text-xs leading-4 text-muted-foreground"
+            id={`${formId}-references-guidance`}
+          >
+            {copy.referencesGuidance}
+          </p>
+        ) : (
+          noteField
+        )}
       </FieldGroup>
       {serverError ? (
         <p className="text-sm text-destructive" role="alert">
           {serverError}
         </p>
       ) : null}
-      <div className="flex justify-end gap-2">
-        {!inline ? (
-          <Button
-            disabled={create.pending}
-            onClick={() => onOpenChange(false)}
-            type="button"
-            variant="ghost"
-          >
-            Cancel
-          </Button>
-        ) : null}
-        {create.unresolved && !create.integrityBlocked && !create.pending ? (
-          <Button type="button" variant="outline" onClick={create.startAnother}>
-            {inline ? copy.startAnother : "Start a separate Transaction create"}
-          </Button>
-        ) : null}
-        <Button
-          disabled={
-            create.pending ||
-            submitBlocked ||
-            create.unresolved ||
-            !create.ready
-          }
-          type="submit"
-        >
-          {inline
-            ? create.pending
-              ? copy.recording(kind)
-              : copy.record(kind)
-            : create.pending
-              ? `Recording ${kind}…`
-              : `Record ${kind}`}
-        </Button>
+      <div
+        className={
+          inline ? "flex flex-wrap items-end gap-2" : "flex justify-end gap-2"
+        }
+      >
+        {inline ? noteField : null}
+        {actionButtons}
       </div>
     </form>
   );

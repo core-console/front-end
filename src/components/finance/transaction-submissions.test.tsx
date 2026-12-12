@@ -639,7 +639,7 @@ it.each(["expense", "income"] as const)(
     const category = within(form).getByRole("combobox", { name: "Category" });
     expect(form).toHaveAttribute("lang", "zh-CN");
     expect(amount).toHaveAccessibleDescription(
-      "金额币种：USD，由所选 Account 决定。 本次 Transaction 日期：2026年10月5日星期一",
+      "金额币种：USD，由所选 Account 决定。 本次 Transaction 日期：2026年10月5日",
     );
     expect(note).toHaveAttribute("placeholder", "选填");
     expect(

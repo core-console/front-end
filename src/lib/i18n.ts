@@ -51,6 +51,7 @@ export const messages = {
       },
       monthActivity: {
         title: "月度收支",
+        hint: "仅含收入与支出",
         description:
           "所选月份的收入、支出与结余；Internal Transfer 和 Balance Adjustment 不计入。",
         caption: (month: string) => `月度收支，${month}，按币种`,
@@ -176,6 +177,9 @@ export const messages = {
       expense: "支出",
       income: "收入",
       effectiveDate: "本次 Transaction 日期：",
+      // The visible prefix stays short for the compact desktop workspace; the
+      // full effectiveDate label remains associated with the controls.
+      dateLabel: "日期：",
       amount: "金额",
       amountCurrency: (currency: string) =>
         `金额币种：${currency}，由所选 Account 决定。`,
@@ -184,9 +188,8 @@ export const messages = {
       selectedAccount: "所选 Account",
       selectedCategory: "所选 Category",
       unavailable: (label: string) => `${label}（不可用）`,
-      accountGuidance: "仅可选择启用的 Account，金额币种由所选 Account 决定。",
+      referencesGuidance: "启用 Account 提供币种；Category 可选，未分类即可。",
       uncategorized: "未分类",
-      categoryGuidance: "Category 为选填；选择未分类即可完成金额分配。",
       note: "备注",
       optional: "选填",
       record: (kind: "expense" | "income") =>

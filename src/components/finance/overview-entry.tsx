@@ -148,11 +148,11 @@ export function OverviewEntry({
   return (
     <section
       aria-labelledby="quick-entry-title"
-      className="min-w-0 rounded-lg border border-border bg-card p-4"
+      className="min-w-0 self-start rounded-lg border border-border bg-card p-2.5"
       id="quick-entry"
       lang={locale}
     >
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
         <h2
           className="text-base font-semibold"
           id="quick-entry-title"
@@ -193,7 +193,7 @@ export function OverviewEntry({
         </DropdownMenu>
       </div>
       {hasReferences && activeAccounts.length > 0 && !hasTransferPair ? (
-        <p className="mb-4 text-sm text-muted-foreground">
+        <p className="mb-2.5 text-sm text-muted-foreground">
           {copy.transferGuidance}{" "}
           <Link
             className="text-primary underline"

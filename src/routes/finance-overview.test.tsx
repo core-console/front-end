@@ -737,10 +737,9 @@ describe("Finance Overview", () => {
     await user.click(
       await within(day).findByRole("button", { name: "为此日期记账" }),
     );
-    expect(await screen.findByRole("textbox", { name: "金额" })).toHaveFocus();
-    expect(
-      screen.getByText(/本次 Transaction 日期：/).querySelector("time"),
-    ).toHaveAttribute("datetime", "2026-08-17");
+    const amount = await screen.findByRole("textbox", { name: "金额" });
+    expect(amount).toHaveFocus();
+    expect(amount).toHaveAccessibleDescription(/2026年8月17日/);
   });
 
   it("keeps the date and Quick Entry draft when 记一笔 focuses Amount", async () => {
@@ -2494,9 +2493,7 @@ describe("Finance Overview", () => {
       within(calendar).getByRole("button", { name: /2026-08-22.*已选/ }),
     ).toHaveAttribute("aria-pressed", "true");
     expect(amount).toHaveValue("12.34");
-    expect(
-      screen.getByText(/本次 Transaction 日期：/).querySelector("time"),
-    ).toHaveAttribute("datetime", "2026-08-22");
+    expect(amount).toHaveAccessibleDescription(/2026年8月22日/);
     await user.keyboard("{ArrowLeft}{Home}");
     expect(
       within(calendar).getByRole("button", { name: /2026-08-16/ }),
@@ -2506,9 +2503,7 @@ describe("Finance Overview", () => {
     await waitFor(() =>
       expect(router.state.location.search).toContain("date=2026-08-16"),
     );
-    expect(
-      screen.getByText(/本次 Transaction 日期：/).querySelector("time"),
-    ).toHaveAttribute("datetime", "2026-08-16");
+    expect(amount).toHaveAccessibleDescription(/2026年8月16日/);
     const lastDay = within(calendar).getByRole("button", {
       name: /2026-08-31/,
     });

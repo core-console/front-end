@@ -43,7 +43,11 @@ export function weekday(date: string) {
   return value.getUTCDay();
 }
 
-export function formatOverviewDate(date: string, locale?: string) {
+function formatOverviewDateValue(
+  date: string,
+  locale: string | undefined,
+  includeWeekday: boolean,
+) {
   const [year, month, day] = date.split("-").map(Number);
   const value = new Date(0);
   value.setUTCFullYear(year!, month! - 1, day!);
@@ -51,9 +55,20 @@ export function formatOverviewDate(date: string, locale?: string) {
     day: "numeric",
     month: "long",
     timeZone: "UTC",
-    weekday: "long",
+    ...(includeWeekday ? { weekday: "long" as const } : {}),
     year: "numeric",
   }).format(value);
+}
+
+export function formatOverviewDate(date: string, locale?: string) {
+  return formatOverviewDateValue(date, locale, true);
+}
+
+export function formatOverviewDateWithoutWeekday(
+  date: string,
+  locale?: string,
+) {
+  return formatOverviewDateValue(date, locale, false);
 }
 
 export function formatOverviewMonth(month: string, locale?: string) {

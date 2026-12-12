@@ -386,6 +386,48 @@ const expectLanguage = async (surface: Locator, language: "en" | "zh-CN") => {
     .toBe(language);
 };
 
+const expectEntirelyVisibleAndUnobscured = async (
+  target: Locator,
+  viewport: { width: number; height: number },
+) => {
+  const box = await target.boundingBox();
+  expect(box, "target has measurable bounds").not.toBeNull();
+  expect(
+    box!.x,
+    "target starts inside the viewport horizontally",
+  ).toBeGreaterThanOrEqual(0);
+  expect(
+    box!.y,
+    "target starts inside the viewport vertically",
+  ).toBeGreaterThanOrEqual(0);
+  expect(
+    box!.x + box!.width,
+    "target ends inside the viewport horizontally",
+  ).toBeLessThanOrEqual(viewport.width);
+  expect(
+    box!.y + box!.height,
+    "target ends inside the viewport vertically",
+  ).toBeLessThanOrEqual(viewport.height);
+
+  const inset = Math.min(8, box!.width / 4, box!.height / 4);
+  const points = [
+    { x: box!.x + inset, y: box!.y + inset },
+    { x: box!.x + box!.width - inset, y: box!.y + inset },
+    { x: box!.x + inset, y: box!.y + box!.height - inset },
+    { x: box!.x + box!.width - inset, y: box!.y + box!.height - inset },
+    { x: box!.x + box!.width / 2, y: box!.y + box!.height / 2 },
+  ];
+  for (const point of points) {
+    expect(
+      await target.evaluate((element, { x, y }) => {
+        const hit = document.elementFromPoint(x, y);
+        return hit === element || element.contains(hit);
+      }, point),
+      `target is unobscured at ${Math.round(point.x)},${Math.round(point.y)}`,
+    ).toBe(true);
+  }
+};
+
 const formatAxeViolations = (violations: AxeResults["violations"]) =>
   violations
     .map(({ help, id, impact, nodes }) => {
@@ -1068,6 +1110,343 @@ test("keeps the Finance Calendar and Quick Entry shortcut usable in the expanded
   expectNoBrowserErrors(errors);
 });
 
+for (const currencyCount of [1, 2, 3] as const) {
+  test(`keeps both summaries, the Calendar start, and the complete Quick Entry in the first 1280x800 viewport with ${currencyCount} ${currencyCount === 1 ? "currency" : "currencies"}`, async ({
+    page,
+  }, testInfo) => {
+    const errors = collectBrowserErrors(page);
+    const viewport = { height: 800, width: 1280 };
+    await page.setViewportSize(viewport);
+    await mockOverviewDetails(page);
+
+    const base = financeOverviewForMonth("2026-08");
+    const jpyPosition = {
+      assetTotal: { amount: "12000", currency: "JPY" },
+      currency: "JPY",
+      liabilityTotal: { amount: "0", currency: "JPY" },
+      netPosition: { amount: "12000", currency: "JPY" },
+    };
+    const jpyMonth = {
+      currency: "JPY",
+      expense: { amount: "0", currency: "JPY" },
+      income: { amount: "900", currency: "JPY" },
+      net: { amount: "900", currency: "JPY" },
+    };
+    const jpyAccount = AccountResponse.parse({
+      currency: "JPY",
+      currentBalance: { amount: "12000", currency: "JPY" },
+      id: "66666666-6666-4666-8666-666666666666",
+      name: "Tokyo wallet",
+      nature: "asset",
+      openingBalance: { amount: "0", currency: "JPY" },
+      status: "active",
+      trackingStartDate: "2026-01-01",
+    });
+    const representedCurrencies = new Set(
+      ["CNY", "USD", "JPY"].slice(0, currencyCount),
+    );
+    const accountsForScenario =
+      currencyCount === 1
+        ? financeAccounts.filter((account) => account.currency === "CNY")
+        : currencyCount === 3
+          ? [...financeAccounts, jpyAccount]
+          : financeAccounts;
+    const overview = FinanceOverviewResponse.parse({
+      ...base,
+      accounts: accountsForScenario,
+      days: base.days.map((day) => ({
+        ...day,
+        activityByCurrency: day.activityByCurrency.filter((group) =>
+          representedCurrencies.has(group.currency),
+        ),
+      })),
+      financialPositionByCurrency: [
+        ...base.financialPositionByCurrency,
+        jpyPosition,
+      ].slice(0, currencyCount),
+      monthSummaryByCurrency: [...base.monthSummaryByCurrency, jpyMonth].slice(
+        0,
+        currencyCount,
+      ),
+    });
+
+    await page.route("**/api/finance/ledgers", (route) =>
+      route.fulfill({ json: financeLedgers }),
+    );
+    await page.route("**/api/finance/ledgers/*/accounts", (route) =>
+      route.fulfill({ json: accountsForScenario }),
+    );
+    await page.route("**/api/finance/ledgers/*/overview?month=*", (route) => {
+      const month = new URL(route.request().url()).searchParams.get("month")!;
+      route.fulfill({ json: { ...overview, month } });
+    });
+
+    await page.goto(
+      `/finance/overview?ledger=${financeLedgers[0]!.id}&month=2026-08&date=2026-08-16`,
+    );
+    const overviewRegion = page.getByRole("region", {
+      exact: true,
+      name: "Overview",
+    });
+    const position = overviewRegion.getByRole("region", {
+      name: "当前资产与负债",
+    });
+    const month = overviewRegion.getByRole("region", { name: "月度收支" });
+    const calendarHeading = overviewRegion.getByRole("heading", {
+      level: 2,
+      name: "记账日历",
+    });
+    const calendarFirstWeek = overviewRegion
+      .getByRole("grid", { name: "2026年8月记账日历" })
+      .getByRole("row")
+      .nth(1);
+    const quickEntry = overviewRegion.getByRole("form", { name: "快速记账" });
+    const effectiveDate = page.locator("#quick-entry-effective-date");
+    const kindExpense = quickEntry.getByRole("button", {
+      name: "支出",
+      exact: true,
+    });
+    const kindIncome = quickEntry.getByRole("button", {
+      name: "收入",
+      exact: true,
+    });
+    const amount = quickEntry.getByRole("textbox", { name: "金额" });
+    const account = quickEntry.getByRole("combobox", { name: "Account" });
+    const category = quickEntry.getByRole("combobox", { name: "Category" });
+    const note = quickEntry.getByRole("textbox", { name: "备注" });
+    const submit = quickEntry.getByRole("button", { name: "记录支出" });
+
+    await expect(quickEntry).toBeVisible();
+    await expect(
+      position.getByRole("table", { name: "当前资产与负债，按币种" }),
+    ).toBeVisible();
+    await expect(
+      month.getByRole("table", { name: /月度收支，2026-08，按币种/ }),
+    ).toBeVisible();
+    await expect(
+      overviewRegion
+        .getByRole("grid", { name: "2026年8月记账日历" })
+        .getByRole("row"),
+    ).toHaveCount(7);
+    await expect(overviewRegion.getByRole("alert")).toHaveCount(0);
+    await expect(
+      page.getByRole("complementary", { name: "Core Console 侧边栏" }),
+    ).toHaveCSS("width", "240px");
+    await expect(account).toBeEnabled();
+    await expect(category).toBeEnabled();
+    await expect(submit).toBeEnabled();
+    await page.evaluate(() => document.fonts.ready);
+
+    for (const target of [
+      position,
+      month,
+      calendarHeading,
+      calendarFirstWeek,
+      effectiveDate,
+      kindExpense,
+      kindIncome,
+      amount,
+      account,
+      category,
+      note,
+      submit,
+    ]) {
+      await expectEntirelyVisibleAndUnobscured(target, viewport);
+    }
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+    await expect(effectiveDate).toContainText("2026年8月16日");
+    await expect(amount).toHaveAccessibleDescription(/金额币种：CNY/);
+
+    await page.screenshot({
+      path: testInfo.outputPath(
+        "issue-64",
+        `first-screen-1280x800-${currencyCount}-currency.png`,
+      ),
+    });
+    await page.screenshot({
+      path: testInfo.outputPath(
+        "issue-64",
+        `first-screen-1280x800-${currencyCount}-currency-full.png`,
+      ),
+      fullPage: true,
+    });
+
+    const otherActions = overviewRegion.getByRole("button", {
+      name: "其他 Transaction 操作",
+    });
+    await otherActions.click();
+    const menu = page.getByRole("menu");
+    await expect(
+      menu.getByRole("menuitem", { name: "Internal Transfer", exact: true }),
+    ).toBeEnabled();
+    await menu.press("Escape");
+    await expect(menu).not.toBeVisible();
+    await expect(otherActions).toBeFocused();
+
+    await expectNoAccessibilityViolations(page, overviewRegion, testInfo);
+    expectNoBrowserErrors(errors);
+  });
+}
+
+test("keeps the Overview workspace order, ratio, and draft across desktop widths and sidebar changes", async ({
+  page,
+}, testInfo) => {
+  const errors = collectBrowserErrors(page);
+  const base = financeOverviewForMonth("2026-08");
+  await mockOverviewDetails(page);
+  await page.route("**/api/finance/ledgers", (route) =>
+    route.fulfill({ json: financeLedgers }),
+  );
+  await page.route("**/api/finance/ledgers/*/overview?month=*", (route) => {
+    const month = new URL(route.request().url()).searchParams.get("month")!;
+    route.fulfill({ json: { ...base, month } });
+  });
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await page.goto(
+    `/finance/overview?ledger=${financeLedgers[0]!.id}&month=2026-08&date=2026-08-16`,
+  );
+
+  const overview = page.getByRole("region", { exact: true, name: "Overview" });
+  const position = overview.getByRole("region", { name: "当前资产与负债" });
+  const month = overview.getByRole("region", { name: "月度收支" });
+  const calendar = overview.getByRole("region", { name: "记账日历" });
+  const calendarGrid = calendar.getByRole("grid", {
+    name: "2026年8月记账日历",
+  });
+  const quickEntry = overview.getByRole("region", { name: "快速记账" });
+  const form = overview.getByRole("form", { name: "快速记账" });
+  const selectedDay = overview.getByRole("region", { name: "当日明细" });
+  const accountSummary = overview.getByRole("region", { name: "Account 余额" });
+  const amount = form.getByRole("textbox", { name: "金额" });
+  const category = form.getByRole("combobox", { name: "Category" });
+  const note = form.getByRole("textbox", { name: "备注" });
+  const submit = form.getByRole("button", { name: "记录收入" });
+
+  const verticalOrder = async () => {
+    const boxes = await Promise.all([
+      position.boundingBox(),
+      month.boundingBox(),
+      calendar.boundingBox(),
+      quickEntry.boundingBox(),
+      selectedDay.boundingBox(),
+      accountSummary.boundingBox(),
+    ]);
+    for (const box of boxes) expect(box).not.toBeNull();
+    for (let index = 1; index < boxes.length; index += 1) {
+      expect(
+        boxes[index]!.y,
+        `region ${index} follows region ${index - 1}`,
+      ).toBeGreaterThanOrEqual(
+        boxes[index - 1]!.y + boxes[index - 1]!.height - 1,
+      );
+    }
+    return boxes as { height: number; width: number; x: number; y: number }[];
+  };
+
+  await expect(form).toBeVisible();
+  await expect(calendarGrid.getByRole("columnheader")).toHaveCount(7);
+  const [overviewBox, calendarBox] = await Promise.all([
+    overview.boundingBox(),
+    calendar.boundingBox(),
+  ]);
+  expect(overviewBox).not.toBeNull();
+  expect(calendarBox).not.toBeNull();
+  expect(calendarBox!.width).toBeGreaterThanOrEqual(overviewBox!.width - 2);
+  await verticalOrder();
+
+  await amount.fill("12.34");
+  await note.fill("Resize draft");
+  await category.selectOption(financeCategories[0]!.id);
+  await form.getByRole("button", { name: "收入", exact: true }).click();
+  const drilldown = calendar.getByRole("link", { name: "查看本月流水" });
+  await drilldown.focus();
+  await page.keyboard.press("Tab");
+  const shortcut = calendar.getByRole("button", {
+    name: "记一笔",
+    exact: true,
+  });
+  await expect(shortcut).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(amount).toBeFocused();
+  await expect(page).toHaveURL(/date=2026-08-16/);
+
+  const assertSideBySide = async (width: number) => {
+    const [overviewNow, calendarNow, quickEntryNow, formNow] =
+      await Promise.all([
+        overview.boundingBox(),
+        calendar.boundingBox(),
+        quickEntry.boundingBox(),
+        form.boundingBox(),
+      ]);
+    for (const box of [overviewNow, calendarNow, quickEntryNow, formNow]) {
+      expect(box).not.toBeNull();
+    }
+    expect(Math.abs(calendarNow!.y - quickEntryNow!.y)).toBeLessThanOrEqual(1);
+    expect(calendarNow!.x + calendarNow!.width).toBeLessThanOrEqual(
+      quickEntryNow!.x,
+    );
+    const ratio = quickEntryNow!.width / overviewNow!.width;
+    expect(ratio, `Quick Entry share at ${width}px`).toBeGreaterThan(0.3);
+    expect(ratio, `Quick Entry share at ${width}px`).toBeLessThan(0.38);
+    expect(
+      await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth <=
+          document.documentElement.clientWidth,
+      ),
+    ).toBe(true);
+    await expect(amount).toHaveValue("12.34");
+    await expect(note).toHaveValue("Resize draft");
+    await expect(category).toHaveValue(financeCategories[0]!.id);
+    await expect(
+      form.getByRole("button", { name: "收入", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(submit).toBeVisible();
+    await expect(
+      calendarGrid.getByRole("button", { name: /2026-08-16.*已选/ }),
+    ).toHaveAttribute("aria-pressed", "true");
+  };
+
+  for (const [width, height] of [
+    [1280, 800],
+    [1440, 900],
+    [1920, 1080],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await assertSideBySide(width);
+    await expect(amount).toBeFocused();
+  }
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.getByRole("button", { name: "收起侧边栏" }).click();
+  await expect(page.getByRole("complementary")).toHaveCSS("width", "56px");
+  await assertSideBySide(1280);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({
+    path: testInfo.outputPath("issue-64", "workspace-1280x800-collapsed.png"),
+  });
+  await page.getByRole("button", { name: "展开侧边栏" }).click();
+  await expect(page.getByRole("complementary")).toHaveCSS("width", "240px");
+
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await verticalOrder();
+  const [overviewAt1024, calendarAt1024] = await Promise.all([
+    overview.boundingBox(),
+    calendar.boundingBox(),
+  ]);
+  expect(calendarAt1024!.width).toBeGreaterThanOrEqual(
+    overviewAt1024!.width - 2,
+  );
+  await expect(amount).toHaveValue("12.34");
+  await expect(note).toHaveValue("Resize draft");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({
+    path: testInfo.outputPath("issue-64", "workspace-1024x900-expanded.png"),
+  });
+  await expectNoAccessibilityViolations(page, overview, testInfo);
+  expectNoBrowserErrors(errors);
+});
+
 test("keeps selected-day detail and every Account balance full width after the Calendar workspace", async ({
   page,
 }, testInfo) => {
@@ -1682,8 +2061,9 @@ test("records Quick Entry with keyboard order and refreshes the selected day", a
   await expectLanguage(form, "zh-CN");
   await expectLanguage(form.getByText("Account", { exact: true }), "en");
   await expectLanguage(form.getByText("Category", { exact: true }), "en");
+  await expect(amount).toHaveAccessibleDescription(/金额币种：CNY/);
   await expect(amount).toHaveAccessibleDescription(
-    /金额币种：CNY.*本次 Transaction 日期：2026年8月17日/,
+    /本次 Transaction 日期：\s*2026年8月17日/,
   );
   await expect(amount).not.toBeFocused();
   await amount.fill("0");
