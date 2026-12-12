@@ -39,6 +39,50 @@ export const messages = {
       retry: (label: string) => `重试加载${label}`,
     },
     viewMonthTransactions: "查看本月流水",
+    overview: {
+      currentPosition: {
+        title: "当前资产与负债",
+        description: "含已录入的未来 Transaction。",
+        caption: "当前资产与负债，按币种",
+        emptyTitle: "尚无 Account 余额",
+        emptyDescription: "创建 Account 后可查看当前资产与负债。",
+        goToAccounts: "前往 Accounts",
+        unavailable: "当前资产与负债暂时不可用。",
+      },
+      monthActivity: {
+        title: "月度收支",
+        description:
+          "所选月份的收入、支出与结余；Internal Transfer 和 Balance Adjustment 不计入。",
+        caption: (month: string) => `月度收支，${month}，按币种`,
+        empty: "此 Ledger 尚无 Account 币种。",
+        unavailable: "月度收支暂时不可用。",
+      },
+      columns: {
+        currency: "币种",
+        assets: "资产",
+        liabilities: "负债",
+        netPosition: "净资产",
+        income: "收入",
+        expense: "支出",
+        net: "结余",
+      },
+      navigation: {
+        label: "Overview 月份导航",
+        previousMonth: "上个月",
+        nextMonth: "下个月",
+        selectedMonth: (month: string) => `所选月份 ${month}`,
+      },
+      loading: {
+        label: "正在加载 Finance Overview",
+        initial: "正在加载 Overview…",
+        refreshing: "正在刷新 Overview…",
+        errorLabel: "Finance Overview 错误",
+        error: (month: string) => `无法加载 ${month} 的 Overview。请重试。`,
+        errorWithCachedData: (month: string) =>
+          `无法加载 ${month} 的 Overview。仍显示上次加载的数据。请重试。`,
+        retry: "重试 Overview",
+      },
+    },
     quickEntry: {
       title: "快速记账",
       kind: "记账类型",

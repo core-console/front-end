@@ -1006,14 +1006,14 @@ test("keeps the seven-day Finance Calendar usable in the expanded 1024px shell",
   ).toBeVisible();
   await expect(
     overview
-      .getByRole("region", { name: "Current financial position" })
-      .getByText("21,620.35 CNY")
+      .getByRole("region", { name: "当前资产与负债" })
+      .getByRole("cell", { name: "21,620.35 CNY" })
       .first(),
   ).toBeVisible();
   await expect(
     overview
-      .getByRole("region", { name: "Current financial position" })
-      .getByText("-842.10 USD"),
+      .getByRole("region", { name: "当前资产与负债" })
+      .getByRole("cell", { name: "-842.10 USD" }),
   ).toBeVisible();
   for (const width of [1024, 1280, 1440]) {
     await page.setViewportSize({ height: 900, width });
@@ -1026,6 +1026,182 @@ test("keeps the seven-day Finance Calendar usable in the expanded 1024px shell",
   }
   await page.setViewportSize({ height: 900, width: 1024 });
   await expectNoAccessibilityViolations(page, overview, testInfo);
+  expectNoBrowserErrors(errors);
+});
+
+test("keeps current position and monthly activity distinct, ordered, and responsive", async ({
+  page,
+}, testInfo) => {
+  const errors = collectBrowserErrors(page);
+  const longLedger = LedgerResponse.parse({
+    id: financeLedgers[0]!.id,
+    name: "Personal household and travel Ledger with a long descriptive name",
+  });
+  const threeCurrencyOverview = FinanceOverviewResponse.parse({
+    ...financeOverviewForMonth("2026-08"),
+    financialPositionByCurrency: [
+      {
+        assetTotal: { amount: "0.00", currency: "USD" },
+        currency: "USD",
+        liabilityTotal: { amount: "842.10", currency: "USD" },
+        netPosition: { amount: "-842.10", currency: "USD" },
+      },
+      {
+        assetTotal: { amount: "12000", currency: "JPY" },
+        currency: "JPY",
+        liabilityTotal: { amount: "0", currency: "JPY" },
+        netPosition: { amount: "12000", currency: "JPY" },
+      },
+      {
+        assetTotal: { amount: "123456789012345.67", currency: "CNY" },
+        currency: "CNY",
+        liabilityTotal: { amount: "0.00", currency: "CNY" },
+        netPosition: { amount: "123456789012345.67", currency: "CNY" },
+      },
+    ],
+    ledger: longLedger,
+    monthSummaryByCurrency: [
+      {
+        currency: "USD",
+        expense: { amount: "12.99", currency: "USD" },
+        income: { amount: "0.00", currency: "USD" },
+        net: { amount: "-12.99", currency: "USD" },
+      },
+      {
+        currency: "JPY",
+        expense: { amount: "900", currency: "JPY" },
+        income: { amount: "0", currency: "JPY" },
+        net: { amount: "-900", currency: "JPY" },
+      },
+      {
+        currency: "CNY",
+        expense: { amount: "1250.00", currency: "CNY" },
+        income: { amount: "8500.00", currency: "CNY" },
+        net: { amount: "7250.00", currency: "CNY" },
+      },
+    ],
+  });
+  await mockOverviewDetails(page);
+  await page.route("**/api/finance/ledgers", (route) =>
+    route.fulfill({ json: [longLedger] }),
+  );
+  await page.route("**/api/finance/ledgers/*/overview?month=*", (route) => {
+    const month = new URL(route.request().url()).searchParams.get("month")!;
+    route.fulfill({ json: { ...threeCurrencyOverview, month } });
+  });
+  await page.setViewportSize({ height: 800, width: 1280 });
+  await page.goto(
+    `/finance/overview?ledger=${longLedger.id}&month=2026-08&date=2026-08-16`,
+  );
+
+  const position = page.getByRole("region", { name: "当前资产与负债" });
+  const month = page.getByRole("region", { name: "月度收支" });
+  await expect(position).toBeVisible();
+  await expect(month).toBeVisible();
+  const positionTable = position.getByRole("table", {
+    name: "当前资产与负债，按币种",
+  });
+  const monthTable = month.getByRole("table", {
+    name: "月度收支，2026-08，按币种",
+  });
+  expect(await positionTable.getByRole("rowheader").allTextContents()).toEqual([
+    "CNY",
+    "JPY",
+    "USD",
+  ]);
+  expect(await monthTable.getByRole("rowheader").allTextContents()).toEqual([
+    "CNY",
+    "JPY",
+    "USD",
+  ]);
+  await expect(
+    positionTable.getByRole("cell", { name: "12,000 JPY" }).first(),
+  ).toBeVisible();
+  await expect(monthTable.getByRole("cell", { name: "0.00 USD" })).toHaveCount(
+    1,
+  );
+  await expect(
+    month.getByRole("group", { name: "Overview 月份导航" }),
+  ).toBeVisible();
+
+  const beside = await Promise.all([
+    position.boundingBox(),
+    month.boundingBox(),
+  ]);
+  expect(beside[0]).not.toBeNull();
+  expect(beside[1]).not.toBeNull();
+  expect(Math.abs(beside[0]!.y - beside[1]!.y)).toBeLessThanOrEqual(1);
+  expect(beside[0]!.x + beside[0]!.width).toBeLessThanOrEqual(beside[1]!.x);
+  expect(
+    await page.evaluate<boolean>(
+      "document.documentElement.scrollWidth <= document.documentElement.clientWidth",
+    ),
+  ).toBe(true);
+  await page.screenshot({
+    path: testInfo.outputPath("finance-overview-summaries-1280.png"),
+  });
+
+  await page.setViewportSize({ height: 900, width: 1024 });
+  const stackedPosition = await position.boundingBox();
+  const stackedMonth = await month.boundingBox();
+  expect(stackedPosition).not.toBeNull();
+  expect(stackedMonth).not.toBeNull();
+  expect(stackedMonth!.y).toBeGreaterThanOrEqual(
+    stackedPosition!.y + stackedPosition!.height,
+  );
+  expect(
+    await page.evaluate<boolean>(
+      "document.documentElement.scrollWidth <= document.documentElement.clientWidth",
+    ),
+  ).toBe(true);
+  await expect(
+    positionTable
+      .getByRole("cell", {
+        name: "123,456,789,012,345.67 CNY",
+      })
+      .first(),
+  ).toBeVisible();
+  await page.screenshot({
+    path: testInfo.outputPath("finance-overview-summaries-1024.png"),
+  });
+
+  const drilldown = page
+    .getByRole("region", { name: "Calendar" })
+    .getByRole("link", { name: "查看本月流水" });
+  await expect(drilldown).toBeVisible();
+  await page
+    .getByRole("button", { name: longLedger.name, exact: true })
+    .focus();
+  await page.keyboard.press("Tab");
+  await expect(month.getByRole("button", { name: "上个月" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(month.getByRole("button", { name: "下个月" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(drilldown).toBeFocused();
+  for (const [width, height] of [
+    [1440, 900],
+    [1920, 1080],
+  ] as const) {
+    await page.setViewportSize({ height, width });
+    await expect(position).toBeVisible();
+    await expect(drilldown).toBeVisible();
+    expect(
+      await page.evaluate<boolean>(
+        "document.documentElement.scrollWidth <= document.documentElement.clientWidth",
+      ),
+    ).toBe(true);
+    await page.screenshot({
+      path: testInfo.outputPath(`finance-overview-summaries-${width}.png`),
+    });
+  }
+  await page.setViewportSize({ height: 900, width: 1024 });
+  await month.getByRole("button", { name: "上个月" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/month=2026-07/);
+  await expect(page.getByLabel("所选月份 2026-07")).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/month=2026-08/);
+  await expectNoAccessibilityViolations(page, page.getByRole("main"), testInfo);
   expectNoBrowserErrors(errors);
 });
 
@@ -1497,10 +1673,11 @@ test("drills into the selected Overview month and restores context with Back", a
   const augustUrl = `/finance/overview?ledger=${ledger.id}&month=2026-08&date=2026-08-31`;
   const historyUrl = `/finance/transactions?ledger=${ledger.id}&from=2026-08-01&to=2026-08-31`;
   await page.goto(julyUrl);
-  await page.getByRole("button", { name: "Next month", exact: true }).click();
+  await page.getByRole("button", { name: "下个月", exact: true }).click();
   await expect(page).toHaveURL(augustUrl);
-  const summary = page.getByRole("region", { name: "Selected-month activity" });
-  const drilldown = summary.getByRole("link", { name: "查看本月流水" });
+  const summary = page.getByRole("region", { name: "月度收支" });
+  const calendar = page.getByRole("region", { name: "Calendar" });
+  const drilldown = calendar.getByRole("link", { name: "查看本月流水" });
   await expect(drilldown).toHaveAttribute("href", historyUrl);
   await expectLanguage(drilldown, "zh-CN");
   const quickEntry = page.getByRole("region", {
@@ -3981,7 +4158,7 @@ test("preserves Calendar focus and Quick Entry draft during an Overview refresh"
   await expect.poll(() => overviewReads).toBe(2);
   await expect(
     overview.getByRole("status", { name: "" }).filter({
-      hasText: "Refreshing Finance Overview",
+      hasText: "正在刷新 Overview",
     }),
   ).toBeVisible();
   await expect(calendar).toBeVisible();
@@ -3990,9 +4167,7 @@ test("preserves Calendar focus and Quick Entry draft during an Overview refresh"
   await expect(page).toHaveURL(initialUrl);
   await expectNoAccessibilityViolations(page, overview, testInfo);
   releaseRefresh();
-  await expect(
-    overview.getByText("Refreshing Finance Overview…"),
-  ).not.toBeVisible();
+  await expect(overview.getByText("正在刷新 Overview…")).not.toBeVisible();
   await expect(nextDay).toBeFocused();
   await nextDay.press("Enter");
   await expect(page).toHaveURL(/date=2026-08-17$/);

@@ -56,11 +56,11 @@ export function formatOverviewDate(date: string, locale?: string) {
   }).format(value);
 }
 
-export function formatOverviewMonth(month: string) {
+export function formatOverviewMonth(month: string, locale?: string) {
   const [year, monthNumber] = month.split("-").map(Number);
   const value = new Date(0);
   value.setUTCFullYear(year!, monthNumber! - 1, 1);
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(locale, {
     month: "long",
     timeZone: "UTC",
     year: "numeric",

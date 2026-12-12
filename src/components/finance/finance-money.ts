@@ -10,15 +10,19 @@ function groupIntegerDigits(value: string) {
   return groups.join(",");
 }
 
-export function formatFinanceMoney(money: MoneyResponse) {
+export function formatFinanceAmount(money: MoneyResponse) {
   const match = decimalPattern.exec(money.amount);
 
   if (!match) {
-    return `${money.amount} ${money.currency}`;
+    return money.amount;
   }
 
   const [, sign, integer, fraction = ""] = match;
   const formattedFraction = fraction ? `.${fraction}` : "";
 
-  return `${sign}${groupIntegerDigits(integer!)}${formattedFraction} ${money.currency}`;
+  return `${sign}${groupIntegerDigits(integer!)}${formattedFraction}`;
+}
+
+export function formatFinanceMoney(money: MoneyResponse) {
+  return `${formatFinanceAmount(money)} ${money.currency}`;
 }

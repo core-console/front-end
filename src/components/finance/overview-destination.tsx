@@ -20,8 +20,12 @@ import {
   type FinanceOverviewDayResponse,
   type FinanceOverviewResponse as Overview,
   type FinanceTransactionResponseOutput,
+  type MoneyResponse,
 } from "@/api/generated/schemas";
-import { formatFinanceMoney } from "@/components/finance/finance-money";
+import {
+  formatFinanceAmount,
+  formatFinanceMoney,
+} from "@/components/finance/finance-money";
 import { OverviewEntry } from "@/components/finance/overview-entry";
 import { OverviewSelectedDay } from "@/components/finance/overview-selected-day";
 import { buildFinanceSearch } from "@/components/finance/finance-route-state";
@@ -72,58 +76,143 @@ function byCurrency<T extends { currency: string }>(items: T[]) {
   );
 }
 
-function Position({ data }: { data: Overview }) {
+type SummaryStatus = "loading" | "unavailable" | "ready";
+
+type SummaryRow = {
+  currency: string;
+  values: readonly MoneyResponse[];
+};
+
+function SummaryTable({
+  caption,
+  columns,
+  rows,
+}: {
+  caption: string;
+  columns: readonly string[];
+  rows: readonly SummaryRow[];
+}) {
+  return (
+    <table
+      aria-label={caption}
+      className="mt-3 w-full table-fixed border-collapse text-sm"
+    >
+      <thead>
+        <tr>
+          <th
+            className="w-12 border-b border-border pb-2 text-left text-xs font-normal text-muted-foreground"
+            scope="col"
+          >
+            {messages.finance.overview.columns.currency}
+          </th>
+          {columns.map((column, index) => (
+            <th
+              className={cn(
+                "border-b border-border pb-2 pl-2 text-right text-xs font-normal text-muted-foreground",
+                index === columns.length - 1 && "font-medium text-foreground",
+              )}
+              key={column}
+              scope="col"
+            >
+              {column}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row.currency}>
+            <th
+              className="border-t border-border py-2 pr-2 text-left align-top text-xs font-medium"
+              scope="row"
+            >
+              {row.currency}
+            </th>
+            {row.values.map((money, index) => (
+              <td
+                className={cn(
+                  "min-w-0 border-t border-border py-2 pl-2 text-right align-top [overflow-wrap:anywhere] tabular-nums",
+                  index === row.values.length - 1 && "font-semibold",
+                )}
+                key={`${row.currency}:${index}`}
+              >
+                {formatFinanceAmount(money)}{" "}
+                <span className="sr-only">{money.currency}</span>
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function SummaryTableSkeleton() {
+  return (
+    <div aria-hidden="true" className="mt-3 flex flex-col gap-2">
+      <Skeleton className="h-4 w-full" />
+      {Array.from({ length: 3 }, (_, index) => (
+        <Skeleton className="h-8 w-full" key={index} />
+      ))}
+    </div>
+  );
+}
+
+function Position({
+  data,
+  status,
+}: {
+  data: Overview | undefined;
+  status: SummaryStatus;
+}) {
   return (
     <section
       aria-labelledby="current-position-title"
-      className="rounded-lg border border-border bg-card p-4 sm:p-5"
+      className="flex min-w-0 flex-col rounded-lg border border-border bg-card p-4"
+      lang={locale}
     >
       <h2 className="text-base font-semibold" id="current-position-title">
-        Current financial position
+        {messages.finance.overview.currentPosition.title}
       </h2>
       <p className="mt-1 text-sm text-muted-foreground">
-        Present balances, including recorded future-dated transactions.
+        {messages.finance.overview.currentPosition.description}
       </p>
-      {data.financialPositionByCurrency.length === 0 ? (
+      {status === "loading" ? (
+        <SummaryTableSkeleton />
+      ) : status === "unavailable" || !data ? (
+        <p className="mt-4 text-sm text-muted-foreground">
+          {messages.finance.overview.currentPosition.unavailable}
+        </p>
+      ) : data.financialPositionByCurrency.length === 0 ? (
         <Empty className="mt-4 border border-dashed">
           <EmptyHeader>
-            <EmptyTitle>No Account balances yet</EmptyTitle>
+            <EmptyTitle>
+              {messages.finance.overview.currentPosition.emptyTitle}
+            </EmptyTitle>
             <EmptyDescription>
-              Create an Account to see your financial position.
+              {messages.finance.overview.currentPosition.emptyDescription}
             </EmptyDescription>
           </EmptyHeader>
           <Link
             className="text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             to={`/finance/accounts${buildFinanceSearch(data.ledger.id)}`}
           >
-            Go to Accounts
+            {messages.finance.overview.currentPosition.goToAccounts}
           </Link>
         </Empty>
       ) : (
-        <div className="mt-4 grid gap-3 lg:grid-cols-2 xl:grid-cols-3">
-          {byCurrency(data.financialPositionByCurrency).map((group) => (
-            <div
-              className="min-w-0 rounded-md border border-border p-4"
-              key={group.currency}
-            >
-              <h3 className="font-medium">{group.currency}</h3>
-              <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
-                <dt className="text-muted-foreground">Assets</dt>
-                <dd className="min-w-0 text-right [overflow-wrap:anywhere] tabular-nums">
-                  {formatFinanceMoney(group.assetTotal)}
-                </dd>
-                <dt className="text-muted-foreground">Liabilities</dt>
-                <dd className="min-w-0 text-right [overflow-wrap:anywhere] tabular-nums">
-                  {formatFinanceMoney(group.liabilityTotal)}
-                </dd>
-                <dt className="font-medium">Net position</dt>
-                <dd className="min-w-0 text-right font-medium [overflow-wrap:anywhere] tabular-nums">
-                  {formatFinanceMoney(group.netPosition)}
-                </dd>
-              </dl>
-            </div>
-          ))}
-        </div>
+        <SummaryTable
+          caption={messages.finance.overview.currentPosition.caption}
+          columns={[
+            messages.finance.overview.columns.assets,
+            messages.finance.overview.columns.liabilities,
+            messages.finance.overview.columns.netPosition,
+          ]}
+          rows={byCurrency(data.financialPositionByCurrency).map((group) => ({
+            currency: group.currency,
+            values: [group.assetTotal, group.liabilityTotal, group.netPosition],
+          }))}
+        />
       )}
     </section>
   );
@@ -132,76 +221,85 @@ function Position({ data }: { data: Overview }) {
 function MonthSummary({
   data,
   month,
-  navigation,
+  onMoveMonth,
+  status,
 }: {
-  data: Overview;
+  data: Overview | undefined;
   month: string;
-  navigation: ReactNode;
+  onMoveMonth: (offset: -1 | 1) => void;
+  status: SummaryStatus;
 }) {
   return (
     <section
       aria-labelledby="month-activity-title"
-      className="flex flex-col gap-3"
+      className="flex min-w-0 flex-col rounded-lg border border-border bg-card p-4"
+      lang={locale}
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-base font-semibold" id="month-activity-title">
-          Selected-month activity
+          {messages.finance.overview.monthActivity.title}
         </h2>
-        <div className="flex flex-wrap items-center gap-3">
+        <div
+          aria-label={messages.finance.overview.navigation.label}
+          className="flex shrink-0 items-center gap-2"
+          role="group"
+        >
           <Button
-            lang={locale}
-            nativeButton={false}
-            role="link"
-            render={
-              <Link
-                to={`/finance/transactions${buildFinanceSearch(data.ledger.id, {
-                  from: dateInMonth(month, 1),
-                  to: dateInMonth(month, daysInMonth(month)),
-                })}`}
-              />
-            }
-            size="sm"
+            aria-label={messages.finance.overview.navigation.previousMonth}
+            disabled={adjacentMonth(month, -1) === null}
+            onClick={() => onMoveMonth(-1)}
+            size="icon-sm"
             variant="outline"
           >
-            {messages.finance.viewMonthTransactions}
+            <ChevronLeftIcon />
           </Button>
-          {navigation}
+          <time
+            aria-label={messages.finance.overview.navigation.selectedMonth(
+              month,
+            )}
+            aria-live="polite"
+            className="min-w-28 text-center text-sm font-medium"
+            dateTime={month}
+          >
+            {formatOverviewMonth(month, locale)}
+          </time>
+          <Button
+            aria-label={messages.finance.overview.navigation.nextMonth}
+            disabled={adjacentMonth(month, 1) === null}
+            onClick={() => onMoveMonth(1)}
+            size="icon-sm"
+            variant="outline"
+          >
+            <ChevronRightIcon />
+          </Button>
         </div>
       </div>
-      <div>
-        <p className="text-sm text-muted-foreground">
-          Income, Expense, and net for {formatOverviewMonth(month)}.
+      <p className="mt-1 text-sm text-muted-foreground">
+        {messages.finance.overview.monthActivity.description}
+      </p>
+      {status === "loading" ? (
+        <SummaryTableSkeleton />
+      ) : status === "unavailable" || !data ? (
+        <p className="mt-4 text-sm text-muted-foreground">
+          {messages.finance.overview.monthActivity.unavailable}
         </p>
-      </div>
-      {data.monthSummaryByCurrency.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          No Account currencies are represented in this Ledger yet.
+      ) : data.monthSummaryByCurrency.length === 0 ? (
+        <p className="mt-4 text-sm text-muted-foreground">
+          {messages.finance.overview.monthActivity.empty}
         </p>
       ) : (
-        <div className="grid gap-3 lg:grid-cols-2 xl:grid-cols-3">
-          {byCurrency(data.monthSummaryByCurrency).map((group) => (
-            <div
-              className="min-w-0 rounded-md border border-border p-3"
-              key={group.currency}
-            >
-              <h3 className="font-medium">{group.currency}</h3>
-              <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
-                <dt className="text-muted-foreground">Income</dt>
-                <dd className="min-w-0 text-right [overflow-wrap:anywhere] tabular-nums">
-                  {formatFinanceMoney(group.income)}
-                </dd>
-                <dt className="text-muted-foreground">Expense</dt>
-                <dd className="min-w-0 text-right [overflow-wrap:anywhere] tabular-nums">
-                  {formatFinanceMoney(group.expense)}
-                </dd>
-                <dt className="font-medium">Net</dt>
-                <dd className="min-w-0 text-right font-medium [overflow-wrap:anywhere] tabular-nums">
-                  {formatFinanceMoney(group.net)}
-                </dd>
-              </dl>
-            </div>
-          ))}
-        </div>
+        <SummaryTable
+          caption={messages.finance.overview.monthActivity.caption(month)}
+          columns={[
+            messages.finance.overview.columns.income,
+            messages.finance.overview.columns.expense,
+            messages.finance.overview.columns.net,
+          ]}
+          rows={byCurrency(data.monthSummaryByCurrency).map((group) => ({
+            currency: group.currency,
+            values: [group.income, group.expense, group.net],
+          }))}
+        />
       )}
     </section>
   );
@@ -273,6 +371,7 @@ function Calendar({
   data,
   date,
   focusAfterMonthChange,
+  ledgerId,
   month,
   onMonthFocusRestored,
   onSelect,
@@ -281,6 +380,7 @@ function Calendar({
   data: Overview | undefined;
   date: string;
   focusAfterMonthChange: boolean;
+  ledgerId: string;
   month: string;
   onMonthFocusRestored: () => void;
   onSelect: (date: string) => void;
@@ -326,20 +426,39 @@ function Calendar({
       aria-labelledby="calendar-title"
       className="rounded-lg border border-border bg-card"
     >
-      <div className="border-b border-border px-4 py-3">
-        <h2 className="text-base font-semibold" id="calendar-title">
-          Calendar
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          {formatOverviewMonth(month)} · Selected {formatOverviewDate(date)}
-        </p>
-        {countStatus !== "ready" ? (
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-4 py-3">
+        <div className="min-w-0">
+          <h2 className="text-base font-semibold" id="calendar-title">
+            Calendar
+          </h2>
           <p className="text-sm text-muted-foreground">
-            {countStatus === "updating"
-              ? "Updating Calendar activity."
-              : "Calendar activity counts unavailable. Retry Overview."}
+            {formatOverviewMonth(month)} · Selected {formatOverviewDate(date)}
           </p>
-        ) : null}
+          {countStatus !== "ready" ? (
+            <p className="text-sm text-muted-foreground">
+              {countStatus === "updating"
+                ? "Updating Calendar activity."
+                : "Calendar activity counts unavailable. Retry Overview."}
+            </p>
+          ) : null}
+        </div>
+        <Button
+          lang={locale}
+          nativeButton={false}
+          render={
+            <Link
+              to={`/finance/transactions${buildFinanceSearch(ledgerId, {
+                from: dateInMonth(month, 1),
+                to: dateInMonth(month, daysInMonth(month)),
+              })}`}
+            />
+          }
+          role="link"
+          size="sm"
+          variant="outline"
+        >
+          {messages.finance.viewMonthTransactions}
+        </Button>
       </div>
       <div aria-label={`${month} Finance calendar`} ref={gridRef} role="grid">
         <div
@@ -484,22 +603,6 @@ function Calendar({
   );
 }
 
-function OverviewLoading({ navigation }: { navigation: ReactNode }) {
-  return (
-    <div
-      aria-label="Loading Finance Overview"
-      className="flex flex-col gap-4"
-      role="status"
-    >
-      <Skeleton className="h-40 w-full" />
-      {navigation}
-      <Skeleton className="h-32 w-full" />
-      <Skeleton className="h-32 w-full" />
-      <span className="sr-only">Loading Finance Overview…</span>
-    </div>
-  );
-}
-
 export function OverviewDestination({
   date,
   ledgerId,
@@ -598,56 +701,40 @@ export function OverviewDestination({
     navigateTo(nextMonth, dateInMonth(nextMonth, Number(date.slice(8, 10))));
   };
 
-  const navigation = (
-    <div
-      aria-label="Overview month navigation"
-      className="flex items-center gap-2"
-      role="group"
-    >
-      <Button
-        aria-label="Previous month"
-        disabled={adjacentMonth(month, -1) === null}
-        onClick={() => moveMonth(-1)}
-        size="icon-sm"
-        variant="outline"
-      >
-        <ChevronLeftIcon />
-      </Button>
-      <time
-        aria-label={`Selected month ${month}`}
-        aria-live="polite"
-        className="min-w-32 text-center text-sm font-medium"
-        dateTime={month}
-      >
-        {formatOverviewMonth(month)}
-      </time>
-      <Button
-        aria-label="Next month"
-        disabled={adjacentMonth(month, 1) === null}
-        onClick={() => moveMonth(1)}
-        size="icon-sm"
-        variant="outline"
-      >
-        <ChevronRightIcon />
-      </Button>
-    </div>
-  );
+  const summaryStatus: SummaryStatus = query.data
+    ? "ready"
+    : query.isError
+      ? "unavailable"
+      : "loading";
 
   return (
     <div className="@container/overview flex min-w-0 flex-col gap-5">
       <p aria-live="polite" className="sr-only">
         {announcement}
       </p>
-      {!query.data && query.isError ? navigation : null}
+      {summaryStatus === "loading" ? (
+        <p
+          aria-label={messages.finance.overview.loading.label}
+          className="sr-only"
+          role="status"
+        >
+          {messages.finance.overview.loading.initial}
+        </p>
+      ) : null}
       {query.isError ? (
         <div
-          aria-label="Finance Overview error"
+          aria-label={messages.finance.overview.loading.errorLabel}
           className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-5"
           role="alert"
         >
           <p>
-            Finance Overview could not load for {formatOverviewMonth(month)}.
-            {query.data ? " Showing the last loaded Overview." : ""} Try again.
+            {query.data
+              ? messages.finance.overview.loading.errorWithCachedData(
+                  formatOverviewMonth(month, locale),
+                )
+              : messages.finance.overview.loading.error(
+                  formatOverviewMonth(month, locale),
+                )}
           </p>
           <Button
             disabled={query.isFetching}
@@ -655,29 +742,24 @@ export function OverviewDestination({
             size="sm"
             variant="outline"
           >
-            Retry Overview
+            {messages.finance.overview.loading.retry}
           </Button>
         </div>
       ) : null}
-      {query.isPending && !query.data ? (
-        <OverviewLoading navigation={navigation} />
-      ) : query.data ? (
-        <>
-          {query.isFetching ? (
-            <p className="text-sm text-muted-foreground" role="status">
-              Refreshing Finance Overview…
-            </p>
-          ) : null}
-          <Position data={query.data} />
-          <div className="rounded-lg border border-border bg-card p-4 sm:p-5">
-            <MonthSummary
-              data={query.data}
-              month={month}
-              navigation={navigation}
-            />
-          </div>
-        </>
+      {query.isFetching && query.data ? (
+        <p className="text-sm text-muted-foreground" role="status">
+          {messages.finance.overview.loading.refreshing}
+        </p>
       ) : null}
+      <div className="grid min-w-0 gap-4 @4xl/overview:grid-cols-2">
+        <Position data={query.data} status={summaryStatus} />
+        <MonthSummary
+          data={query.data}
+          month={month}
+          onMoveMonth={moveMonth}
+          status={summaryStatus}
+        />
+      </div>
       <div
         className={cn(
           "grid min-w-0 gap-5",
@@ -690,6 +772,7 @@ export function OverviewDestination({
           data={query.data}
           date={date}
           focusAfterMonthChange={focusMonth === month}
+          ledgerId={ledgerId}
           month={month}
           onMonthFocusRestored={() => setFocusMonth(null)}
           onSelect={(selectedDate) => navigateTo(month, selectedDate)}
