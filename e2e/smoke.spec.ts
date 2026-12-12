@@ -1011,9 +1011,7 @@ test("keeps the Finance Calendar and Quick Entry shortcut usable in the expanded
   expect(calendarBox!.width).toBeGreaterThanOrEqual(overviewBox!.width - 2);
   await expect(quickEntry).toBeVisible();
   await expect(
-    overview
-      .getByRole("region", { name: "Selected-day activity" })
-      .getByRole("listitem"),
+    overview.getByRole("region", { name: "当日明细" }).getByRole("listitem"),
   ).toHaveCount(2);
   await expect(calendar.getByRole("button")).toHaveCount(31);
   await expect(
@@ -1068,6 +1066,336 @@ test("keeps the Finance Calendar and Quick Entry shortcut usable in the expanded
   expect(createRequests).toBe(0);
   await expectNoAccessibilityViolations(page, overview, testInfo);
   expectNoBrowserErrors(errors);
+});
+
+test("keeps selected-day detail and every Account balance full width after the Calendar workspace", async ({
+  page,
+}, testInfo) => {
+  const errors = collectBrowserErrors(page);
+  await mockOverviewDetails(page);
+  await page.route("**/api/finance/ledgers", (route) =>
+    route.fulfill({ json: financeLedgers }),
+  );
+  await page.route("**/api/finance/ledgers/*/overview?month=*", (route) => {
+    const month = new URL(route.request().url()).searchParams.get("month")!;
+    route.fulfill({ json: financeOverviewForMonth(month) });
+  });
+
+  const url = `/finance/overview?ledger=${financeLedgers[0]!.id}&month=2026-08&date=2026-08-16`;
+  await page.setViewportSize({ height: 900, width: 1024 });
+  await page.goto(url);
+  const overview = page.getByRole("region", { exact: true, name: "Overview" });
+  const calendar = overview.getByRole("region", { name: "记账日历" });
+  const quickEntry = overview.getByRole("form", { name: "快速记账" });
+  const selectedDay = overview.getByRole("region", { name: "当日明细" });
+  const accountSummary = overview.getByRole("region", { name: "Account 余额" });
+  await expect(selectedDay).toBeVisible();
+  await expect(accountSummary).toBeVisible();
+  await expect(selectedDay.getByRole("listitem")).toHaveCount(2);
+  await expect(selectedDay.getByText(/2026年8月16日星期日/)).toBeVisible();
+  await expect(selectedDay).toContainText("2 笔 Transaction");
+  await expect(accountSummary).toContainText("Travel card");
+  await expect(accountSummary).toContainText("已归档");
+  await expect(accountSummary).toContainText("-842.10 USD");
+  await expect(
+    accountSummary.getByRole("link", { name: "管理 Accounts" }),
+  ).toBeVisible();
+  await expectLanguage(selectedDay, "zh-CN");
+  await expectLanguage(
+    selectedDay.getByText("Internal Transfer", { exact: true }).first(),
+    "en",
+  );
+  await expectLanguage(accountSummary, "zh-CN");
+
+  const expectKeyboardOrder = async () => {
+    const record = quickEntry.getByRole("button", { name: "记录支出" });
+    await expect(record).toBeEnabled();
+    await record.focus();
+    await page.keyboard.press("Tab");
+    await expect(
+      selectedDay.getByRole("button", { name: /查看明细/ }).first(),
+    ).toBeFocused();
+  };
+  await expectKeyboardOrder();
+
+  const assertFullWidthAndOrder = async () => {
+    const [overviewBox, selectedBox, accountBox, calendarBox, quickEntryBox] =
+      await Promise.all([
+        overview.boundingBox(),
+        selectedDay.boundingBox(),
+        accountSummary.boundingBox(),
+        calendar.boundingBox(),
+        quickEntry.boundingBox(),
+      ]);
+    expect(overviewBox).not.toBeNull();
+    expect(selectedBox).not.toBeNull();
+    expect(accountBox).not.toBeNull();
+    expect(calendarBox).not.toBeNull();
+    expect(quickEntryBox).not.toBeNull();
+    expect(selectedBox!.x).toBeCloseTo(overviewBox!.x, 0);
+    expect(selectedBox!.width).toBeCloseTo(overviewBox!.width, 0);
+    expect(accountBox!.x).toBeCloseTo(overviewBox!.x, 0);
+    expect(accountBox!.width).toBeCloseTo(overviewBox!.width, 0);
+    const workspaceBottom = Math.max(
+      calendarBox!.y + calendarBox!.height,
+      quickEntryBox!.y + quickEntryBox!.height,
+    );
+    expect(selectedBox!.y).toBeGreaterThanOrEqual(workspaceBottom - 1);
+    expect(accountBox!.y).toBeGreaterThanOrEqual(
+      selectedBox!.y + selectedBox!.height - 1,
+    );
+    expect(
+      await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth <=
+          document.documentElement.clientWidth,
+      ),
+    ).toBe(true);
+  };
+
+  await assertFullWidthAndOrder();
+  await page.screenshot({
+    path: testInfo.outputPath("issue-63", "overview-selected-day-1024.png"),
+    fullPage: true,
+  });
+
+  for (const [width, height] of [
+    [1280, 800],
+    [1440, 900],
+    [1920, 1080],
+  ] as const) {
+    await page.setViewportSize({ height, width });
+    await assertFullWidthAndOrder();
+    await expect(selectedDay).toBeVisible();
+    await expect(accountSummary).toBeVisible();
+    await page.screenshot({
+      path: testInfo.outputPath(
+        "issue-63",
+        `overview-selected-day-${width}.png`,
+      ),
+      fullPage: true,
+    });
+  }
+
+  await page.setViewportSize({ height: 900, width: 1440 });
+  await expectKeyboardOrder();
+
+  await page.setViewportSize({ height: 800, width: 1280 });
+  await page.getByRole("button", { name: "收起侧边栏" }).click();
+  await expect(page.getByRole("complementary")).toHaveCSS("width", "56px");
+  await expect
+    .poll(async () => (await overview.boundingBox())?.width ?? 0)
+    .toBeGreaterThan(1100);
+  await assertFullWidthAndOrder();
+  await page.screenshot({
+    path: testInfo.outputPath(
+      "issue-63",
+      "overview-selected-day-1280-collapsed.png",
+    ),
+    fullPage: true,
+  });
+  await page.getByRole("button", { name: "展开侧边栏" }).click();
+
+  await page.setViewportSize({ height: 900, width: 1024 });
+  await page
+    .getByRole("grid", { name: "2026年8月记账日历" })
+    .getByRole("button", { name: /2026-08-17/ })
+    .click();
+  await expect(page).toHaveURL(/date=2026-08-17/);
+  await expect(selectedDay).toContainText("2026年8月17日星期一");
+  await expect(selectedDay).toContainText("此日期没有 Transaction");
+  await selectedDay.getByRole("button", { name: "为此日期记账" }).click();
+  await expect(page.getByRole("textbox", { name: "金额" })).toBeFocused();
+  await expect(page).toHaveURL(/date=2026-08-17/);
+  await expect(selectedDay).toBeVisible();
+  await expect(accountSummary).toBeVisible();
+
+  await expectNoAccessibilityViolations(page, overview, testInfo);
+  expectNoBrowserErrors(errors);
+});
+
+test("keeps Quick Entry above a long selected-day list", async ({
+  page,
+}, testInfo) => {
+  const errors = collectBrowserErrors(page);
+  const longItems = Array.from({ length: 25 }, (_, index) =>
+    FinanceTransactionResponse.parse({
+      ...financeTransactionPages[0]!.items[0]!,
+      id: `99999999-9999-4999-8999-${String(index + 1).padStart(12, "0")}`,
+      note: `Long selected day ${index + 1}`,
+      transactionDate: "2026-08-16",
+    }),
+  );
+  const shortOverview = financeOverviewForMonth("2026-08");
+  const longOverview = FinanceOverviewResponse.parse({
+    ...shortOverview,
+    days: [{ ...shortOverview.days[0]!, transactionCount: longItems.length }],
+  });
+  await page.setViewportSize({ height: 900, width: 1024 });
+  await page.route("**/api/finance/currencies", (route) =>
+    route.fulfill({ json: financeCurrencies }),
+  );
+  await page.route("**/api/finance/ledgers", (route) =>
+    route.fulfill({ json: financeLedgers }),
+  );
+  await page.route("**/api/finance/ledgers/*/accounts", (route) =>
+    route.fulfill({ json: financeAccounts }),
+  );
+  await page.route("**/api/finance/ledgers/*/categories", (route) =>
+    route.fulfill({ json: financeCategories }),
+  );
+  await page.route("**/api/finance/ledgers/*/overview?month=*", (route) =>
+    route.fulfill({ json: longOverview }),
+  );
+  await page.route("**/api/finance/ledgers/*/transactions?*", (route) =>
+    route.fulfill({ json: { items: longItems, nextCursor: null } }),
+  );
+
+  await page.goto(
+    `/finance/overview?ledger=${financeLedgers[0]!.id}&month=2026-08&date=2026-08-16`,
+  );
+  const overview = page.getByRole("region", { exact: true, name: "Overview" });
+  const quickEntry = page.getByRole("form", { name: "快速记账" });
+  const selectedDay = page.getByRole("region", { name: "当日明细" });
+  await expect(quickEntry).toBeVisible();
+  await expect(selectedDay.getByRole("listitem")).toHaveCount(longItems.length);
+  const [quickEntryBox, selectedDayBox] = await Promise.all([
+    quickEntry.boundingBox(),
+    selectedDay.boundingBox(),
+  ]);
+  expect(quickEntryBox).not.toBeNull();
+  expect(selectedDayBox).not.toBeNull();
+  expect(quickEntryBox!.y + quickEntryBox!.height).toBeLessThanOrEqual(
+    selectedDayBox!.y,
+  );
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth <=
+        document.documentElement.clientWidth,
+    ),
+  ).toBe(true);
+  await page.screenshot({
+    path: testInfo.outputPath(
+      "issue-63",
+      "overview-long-selected-day-1024.png",
+    ),
+    fullPage: true,
+  });
+  await expectNoAccessibilityViolations(page, overview, testInfo);
+  expectNoBrowserErrors(errors);
+});
+
+test("isolates selected-day retry and restores edit and delete focus", async ({
+  page,
+}, testInfo) => {
+  const errors = collectBrowserErrors(page);
+  const transaction = FinanceTransactionResponse.parse(
+    financeTransactionPages[0]!.items[0]!,
+  );
+  let selectedDayFails = true;
+  let overviewReads = 0;
+  await page.setViewportSize({ height: 900, width: 1024 });
+  await page.route("**/api/finance/currencies", (route) =>
+    route.fulfill({ json: financeCurrencies }),
+  );
+  await page.route("**/api/finance/ledgers", (route) =>
+    route.fulfill({ json: financeLedgers }),
+  );
+  await page.route("**/api/finance/ledgers/*/accounts", (route) =>
+    route.fulfill({ json: financeAccounts }),
+  );
+  await page.route("**/api/finance/ledgers/*/categories", (route) =>
+    route.fulfill({ json: financeCategories }),
+  );
+  await page.route("**/api/finance/ledgers/*/overview?month=*", (route) => {
+    overviewReads += 1;
+    const month = new URL(route.request().url()).searchParams.get("month")!;
+    route.fulfill({ json: financeOverviewForMonth(month) });
+  });
+  await page.route("**/api/finance/ledgers/*/transactions?*", (route) => {
+    if (selectedDayFails) {
+      route.fulfill({
+        json: { title: "Unavailable", status: 503, type: "about:blank" },
+        status: 503,
+      });
+      return;
+    }
+    route.fulfill({ json: { items: [transaction], nextCursor: null } });
+  });
+  await page.route(
+    `**/api/finance/ledgers/*/transactions/${transaction.id}`,
+    (route) => route.fulfill({ json: transaction }),
+  );
+
+  const url = `/finance/overview?ledger=${financeLedgers[0]!.id}&month=2026-08&date=2026-08-16`;
+  await page.goto(url);
+  const calendar = page.getByRole("region", { name: "记账日历" });
+  const form = page.getByRole("form", { name: "快速记账" });
+  const amount = form.getByRole("textbox", { name: "金额" });
+  await amount.fill("12.34");
+  await expect(calendar).toBeVisible();
+  const selectedDay = page.getByRole("region", { name: "当日明细" });
+  const alert = selectedDay.getByRole("alert", { name: "当日明细错误" });
+  await expect(alert).toBeVisible({ timeout: 15_000 });
+  await expect(
+    alert.getByRole("button", { name: "重试当日明细" }),
+  ).toBeEnabled();
+  await expect(amount).toHaveValue("12.34");
+  await expect(calendar).toBeVisible();
+  expect(overviewReads).toBe(1);
+
+  selectedDayFails = false;
+  await alert.getByRole("button", { name: "重试当日明细" }).click();
+  await expect(
+    selectedDay.getByText(/8,500.00 CNY 计入 Operating cash/),
+  ).toBeVisible();
+  await expect(amount).toHaveValue("12.34");
+  expect(overviewReads).toBe(1);
+
+  const edit = selectedDay.getByRole("button", {
+    name: new RegExp(`编辑：收入，Transaction ID ${transaction.id}`),
+  });
+  await edit.focus();
+  await page.keyboard.press("Enter");
+  const editDialog = page.getByRole("dialog", { name: "Edit Income" });
+  await expect(editDialog).toBeVisible();
+  await editDialog.press("Escape");
+  await expect(editDialog).not.toBeVisible();
+  await expect(edit).toBeFocused();
+
+  const remove = selectedDay.getByRole("button", {
+    name: new RegExp(`删除：收入，Transaction ID ${transaction.id}`),
+  });
+  await remove.focus();
+  await page.keyboard.press("Enter");
+  const confirmation = page.getByRole("alertdialog", {
+    name: "Delete transaction?",
+  });
+  await expect(
+    confirmation.getByRole("button", { name: "Cancel" }),
+  ).toBeFocused();
+  await confirmation.press("Escape");
+  await expect(confirmation).not.toBeVisible();
+  await expect(remove).toBeFocused();
+
+  const view = selectedDay.getByRole("button", {
+    name: new RegExp(`查看明细：收入，Transaction ID ${transaction.id}`),
+  });
+  await view.focus();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("article", { name: "Transaction detail" }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Back to Overview" }).click();
+  await expect(page).toHaveURL(url);
+  await expect(selectedDay).toBeVisible();
+  await expectNoAccessibilityViolations(page, selectedDay, testInfo);
+  expect(errors.pageErrors).toEqual([]);
+  expect(errors.consoleErrors.length).toBeGreaterThan(0);
+  expect(errors.consoleErrors.every((message) => message.includes("503"))).toBe(
+    true,
+  );
 });
 
 test("keeps current position and monthly activity distinct, ordered, and responsive", async ({
@@ -1406,8 +1734,8 @@ test("records Quick Entry with keyboard order and refreshes the selected day", a
   ).toBeVisible();
   await expect(
     page
-      .getByRole("region", { name: "Selected-day activity" })
-      .getByText(/12.34 CNY from Operating cash/),
+      .getByRole("region", { name: "当日明细" })
+      .getByText(/12.34 CNY 自 Operating cash/),
   ).toBeVisible();
   expectNoBrowserErrors(errors);
 });
@@ -1858,7 +2186,7 @@ for (const destination of ["overview", "transactions"] as const) {
     const similar = FinanceTransactionResponse.parse({
       ...first,
       id: "55555555-5555-4555-8555-555555555556",
-      note: "Another salary",
+      note: "N".repeat(500),
     });
     const transfer = FinanceTransactionResponse.parse({
       ...financeTransactionPages[1]!.items[0]!,
@@ -1921,7 +2249,7 @@ for (const destination of ["overview", "transactions"] as const) {
     );
     const list =
       destination === "overview"
-        ? page.getByRole("region", { name: "Selected-day activity" })
+        ? page.getByRole("region", { name: "当日明细" })
         : page.getByRole("region", { name: "Transactions", exact: true });
     const rows = list.getByRole(
       destination === "overview" ? "listitem" : "article",
@@ -1935,7 +2263,12 @@ for (const destination of ["overview", "transactions"] as const) {
     ).toHaveCount(0);
     await expectNoAccessibilityViolations(page, list, testInfo);
     await list.screenshot({ path: testInfo.outputPath("ordinary-list.png") });
-    await list.getByRole("button", { name: "Load more", exact: true }).click();
+    await list
+      .getByRole("button", {
+        name: destination === "overview" ? "加载更多" : "Load more",
+        exact: true,
+      })
+      .click();
     await expect(rows).toHaveCount(4);
     await expect(
       rows.nth(0).getByText(`Transaction ID ${first.id}`, { exact: true }),
@@ -1997,7 +2330,10 @@ for (const destination of ["overview", "transactions"] as const) {
     const view = rows
       .nth(1)
       .getByRole(destination === "overview" ? "button" : "link", {
-        name: new RegExp(`View details.*Transaction ID ${similar.id}$`),
+        name:
+          destination === "overview"
+            ? new RegExp(`查看明细.*Transaction ID ${similar.id}$`)
+            : new RegExp(`View details.*Transaction ID ${similar.id}$`),
       });
     await view.focus();
     await view.press("Enter");
@@ -2015,7 +2351,10 @@ for (const destination of ["overview", "transactions"] as const) {
     await rows
       .nth(1)
       .getByRole("button", {
-        name: new RegExp(`Delete.*Transaction ID ${similar.id}$`),
+        name:
+          destination === "overview"
+            ? new RegExp(`删除：.*Transaction ID ${similar.id}$`)
+            : new RegExp(`Delete.*Transaction ID ${similar.id}$`),
       })
       .click();
     const confirmation = page.getByRole("alertdialog", {
@@ -3147,9 +3486,9 @@ test("carries a new Ledger through setup, four entries, history, detail, and nav
   await page.goto(
     `/finance/overview?ledger=${financeLedgers[0]!.id}&month=2026-08&date=2026-08-15`,
   );
-  await expect(
-    page.getByRole("region", { name: "Selected-day activity" }),
-  ).toContainText("40.00 CNY");
+  await expect(page.getByRole("region", { name: "当日明细" })).toContainText(
+    "40.00 CNY",
+  );
   await page.getByRole("button", { name: "Personal" }).click();
   await page.getByRole("menuitem", { name: "Create Ledger" }).click();
   const ledgerDialog = page.getByRole("dialog", { name: "Create Ledger" });
@@ -3162,8 +3501,8 @@ test("carries a new Ledger through setup, four entries, history, detail, and nav
     .click();
   await expect(page).toHaveURL(new RegExp(`ledger=${secondLedger.id}`));
   await expect(
-    page.getByRole("region", { name: "Account summary" }),
-  ).toContainText("No Accounts in this Ledger yet");
+    page.getByRole("region", { name: "Account 余额" }),
+  ).toContainText("此 Ledger 尚无 Account");
   await page.goBack();
   await expect(page).toHaveURL(new RegExp(`ledger=${financeLedgers[0]!.id}`));
   await page.goForward();
@@ -4022,9 +4361,9 @@ test("restores Overview dialog invokers and announces detail deletion on return"
     await expect(invoker).toBeFocused();
   }
   await page
-    .getByRole("region", { name: "Selected-day activity" })
+    .getByRole("region", { name: "当日明细" })
     .getByRole("button", {
-      name: `View details for Income, Transaction ID ${transaction.id}`,
+      name: `查看明细：收入，Transaction ID ${transaction.id}`,
       exact: true,
     })
     .click();
@@ -4046,9 +4385,9 @@ test("restores Overview dialog invokers and announces detail deletion on return"
   const heading = page.getByRole("heading", { name: "Overview", level: 1 });
   await expect(heading).toBeFocused();
   await expect(heading).toHaveAccessibleDescription("Transaction deleted.");
-  await expect(
-    page.getByRole("region", { name: "Selected-day activity" }),
-  ).toContainText("No transactions for this date");
+  await expect(page.getByRole("region", { name: "当日明细" })).toContainText(
+    "此日期没有 Transaction",
+  );
   expect(detailReads).toBe(1);
   await expectNoAccessibilityViolations(page, heading, testInfo);
   expectNoBrowserErrors(errors);
@@ -4097,7 +4436,7 @@ test("contains a maximum-length Ledger name across Finance destinations and supp
       });
       if (destination === "Overview")
         await expect(
-          page.getByRole("region", { name: "Account summary" }),
+          page.getByRole("region", { name: "Account 余额" }),
         ).toBeVisible();
       else if (destination === "Transactions")
         await expect(

@@ -3,13 +3,23 @@ import { formatFinanceMoney } from "@/components/finance/finance-money";
 
 type Transaction = TransactionHistoryPageResponseOutput["items"][number];
 type Reference = { id: string; name: string; status: string };
+type TransactionListIdentityOptions = {
+  /** Localized suffixes; the English defaults serve the history list. */
+  archivedSuffix?: string;
+  identitySuffix?: (resource: "Account" | "Category", id: string) => string;
+};
 
 function referenceLabels(
   references: readonly Reference[],
   resource: "Account" | "Category",
+  options?: TransactionListIdentityOptions,
 ) {
+  const archivedSuffix = options?.archivedSuffix ?? " (archived)";
+  const identitySuffix =
+    options?.identitySuffix ??
+    ((kind: "Account" | "Category", id: string) => ` (${kind} ID ${id})`);
   const nameWithStatus = (reference: Reference) =>
-    `${reference.name.trim() || resource}${reference.status === "archived" ? " (archived)" : ""}`;
+    `${reference.name.trim() || resource}${reference.status === "archived" ? archivedSuffix : ""}`;
   const identitiesByName = new Map<string, Set<string>>();
   for (const reference of references) {
     for (const name of [reference.name.trim(), nameWithStatus(reference)]) {
@@ -27,7 +37,7 @@ function referenceLabels(
       (identitiesByName.get(name.toLowerCase())?.size ?? 0) > 1 ||
       (identitiesByName.get(nameWithStatus(reference).toLowerCase())?.size ??
         0) > 1;
-    return `${nameWithStatus(reference)}${ambiguous ? ` (${resource} ID ${reference.id})` : ""}`;
+    return `${nameWithStatus(reference)}${ambiguous ? identitySuffix(resource, reference.id) : ""}`;
   };
 }
 
@@ -65,6 +75,7 @@ export function buildTransactionListIdentity(
   transactions: readonly Transaction[],
   accounts: readonly Reference[] = [],
   categories: readonly Reference[] = [],
+  options?: TransactionListIdentityOptions,
 ) {
   const accountReferences = [...accounts];
   const categoryReferences = [...categories];
@@ -89,8 +100,8 @@ export function buildTransactionListIdentity(
     contexts.set(context, ids);
   }
   return {
-    account: referenceLabels(accountReferences, "Account"),
-    category: referenceLabels(categoryReferences, "Category"),
+    account: referenceLabels(accountReferences, "Account", options),
+    category: referenceLabels(categoryReferences, "Category", options),
     ambiguousTransactions: new Set(
       [...contexts.values()].filter((ids) => ids.length > 1).flat(),
     ),

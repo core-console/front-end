@@ -1,5 +1,5 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 
 import {
@@ -13,9 +13,16 @@ import {
   type TransactionHistoryPageResponseOutput,
 } from "@/api/generated/schemas";
 import { BalanceAdjustmentEditDialog } from "@/components/finance/balance-adjustment-edit-dialog";
-import { formatFinanceMoney } from "@/components/finance/finance-money";
+import {
+  formatFinanceMoney,
+  formatSignedFinanceMoney,
+} from "@/components/finance/finance-money";
 import { buildFinanceSearch } from "@/components/finance/finance-route-state";
 import { formatOverviewDate } from "@/components/finance/overview-date";
+import {
+  overviewKindLabels,
+  type OverviewTransactionKind,
+} from "@/components/finance/overview-transaction-kind";
 import { TransactionDeleteDialog } from "@/components/finance/transaction-detail";
 import { TransactionEditDialog } from "@/components/finance/transaction-edit-dialog";
 import {
@@ -30,24 +37,79 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
+import { glossary, locale, messages } from "@/lib/i18n";
+
+const copy = messages.finance.overview.selectedDay;
+const announcement = {
+  deleted: (
+    <span lang={locale}>
+      已删除 <span lang="en">{glossary.transaction}</span>。
+    </span>
+  ),
+  updated: (
+    <span lang={locale}>
+      已更新 <span lang="en">{glossary.transaction}</span>。
+    </span>
+  ),
+  adjustmentUpdated: (
+    <span lang={locale}>
+      已更新 <span lang="en">{glossary.balanceAdjustment}</span>。
+    </span>
+  ),
+  adjustmentRemoved: (
+    <span lang={locale}>
+      已移除 <span lang="en">{glossary.balanceAdjustment}</span>。
+    </span>
+  ),
+  unavailable: (
+    <span lang={locale}>
+      此 <span lang="en">{glossary.transaction}</span> 不可用，可能已被移除。
+    </span>
+  ),
+};
 
 type Transaction = TransactionHistoryPageResponseOutput["items"][number];
-const kindLabel = {
-  balanceAdjustment: "Balance Adjustment",
-  expense: "Expense",
-  income: "Income",
-  internalTransfer: "Internal Transfer",
-} as const;
 
-function meaning(transaction: Transaction, identity: TransactionListIdentity) {
+function KindName({ kind }: { kind: OverviewTransactionKind }) {
+  const label = overviewKindLabels[kind];
+  return <span lang={label.lang}>{label.label}</span>;
+}
+
+function restoreOverviewFocus(target: HTMLElement | null) {
+  const focusTarget = target?.isConnected
+    ? target
+    : document.getElementById("finance-title");
+  focusTarget?.focus();
+}
+
+function describeTransaction(
+  transaction: Transaction,
+  identity: TransactionListIdentity,
+) {
   if (transaction.kind === "internalTransfer") {
-    return `${formatFinanceMoney(transaction.sourceAmount)} from ${identity.account(transaction.sourceAccount)} to ${identity.account(transaction.destinationAccount)} (${formatFinanceMoney(transaction.destinationAmount)})`;
+    return copy.transferMeaning(
+      formatFinanceMoney(transaction.sourceAmount),
+      identity.account(transaction.sourceAccount),
+      identity.account(transaction.destinationAccount),
+      formatFinanceMoney(transaction.destinationAmount),
+    );
   }
   if (transaction.kind === "balanceAdjustment") {
-    const delta = formatFinanceMoney(transaction.correctionDelta);
-    return `Signed correction ${transaction.correctionDelta.amount.startsWith("-") ? delta : `+${delta}`} for ${identity.account(transaction.account)}`;
+    return copy.adjustmentMeaning(
+      formatSignedFinanceMoney(transaction.correctionDelta),
+      identity.account(transaction.account),
+    );
   }
-  return `${formatFinanceMoney(transaction.economicAmount)} ${transaction.kind === "income" ? "into" : "from"} ${identity.account(transaction.account)}`;
+  if (transaction.kind === "income") {
+    return copy.incomeMeaning(
+      formatFinanceMoney(transaction.economicAmount),
+      identity.account(transaction.account),
+    );
+  }
+  return copy.expenseMeaning(
+    formatFinanceMoney(transaction.economicAmount),
+    identity.account(transaction.account),
+  );
 }
 
 export function OverviewSelectedDay({
@@ -62,17 +124,24 @@ export function OverviewSelectedDay({
   count: number | undefined;
   date: string;
   ledgerId: string;
-  onAnnounce: (message: string) => void;
+  onAnnounce: (message: ReactNode) => void;
   onRecord: () => void;
 }) {
   const [editTarget, setEditTarget] = useState<Transaction | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Transaction | null>(null);
+  const editInvoker = useRef<HTMLButtonElement | null>(null);
+  const restoreEditFocus = useRef(false);
   const restoreDeleteFocus = useRef(false);
   useEffect(() => {
     if (deleteTarget || !restoreDeleteFocus.current) return;
-    document.getElementById("finance-title")?.focus();
+    restoreOverviewFocus(null);
     restoreDeleteFocus.current = false;
   }, [deleteTarget]);
+  useEffect(() => {
+    if (editTarget || !restoreEditFocus.current) return;
+    restoreOverviewFocus(editInvoker.current);
+    restoreEditFocus.current = false;
+  }, [editTarget]);
   const accountsQuery = useListFinanceAccounts(ledgerId, {
     query: {
       select: (response) => AccountResponse.array().parse(response.data),
@@ -121,33 +190,46 @@ export function OverviewSelectedDay({
     );
   }, [query.data]);
   const listIdentity = useMemo(
-    () => buildTransactionListIdentity(items, accountsQuery.data),
+    () =>
+      buildTransactionListIdentity(items, accountsQuery.data, undefined, {
+        archivedSuffix: copy.archivedSuffix,
+        identitySuffix: copy.identitySuffix,
+      }),
     [items, accountsQuery.data],
   );
+
+  const countLabel =
+    countStatus === "updating" ? (
+      copy.updating
+    ) : countStatus === "unavailable" ? (
+      copy.unavailable
+    ) : (
+      <>
+        {/* Overview omits inactive days; an absent day is an authoritative zero. */}
+        {copy.countPrefix(count ?? 0)}{" "}
+        <span lang="en">{glossary.transaction}</span>
+      </>
+    );
 
   return (
     <section
       aria-labelledby="selected-day-title"
       className="min-w-0 rounded-lg border border-border bg-card"
+      lang={locale}
     >
       <div className="border-b border-border p-4">
         <h2 className="text-base font-semibold" id="selected-day-title">
-          Selected-day activity
+          {copy.title}
         </h2>
         <p className="text-sm text-muted-foreground">
-          <time dateTime={date}>{formatOverviewDate(date)}</time> ·{" "}
-          {countStatus !== "ready"
-            ? countStatus === "updating"
-              ? "Updating activity count…"
-              : "Activity count unavailable"
-            : count === undefined
-              ? "Activity count unavailable"
-              : `${count} ${count === 1 ? "transaction" : "transactions"}`}
+          <time dateTime={date}>{formatOverviewDate(date, locale)}</time>
+          {" · "}
+          <span aria-live="polite">{countLabel}</span>
         </p>
       </div>
       {query.isPending ? (
         <div
-          aria-label="Loading selected-day activity"
+          aria-label={copy.loadingLabel}
           className="flex flex-col gap-2 p-4"
           role="status"
         >
@@ -156,27 +238,28 @@ export function OverviewSelectedDay({
         </div>
       ) : query.isError && !query.data ? (
         <div
-          aria-label="Selected-day error"
+          aria-label={copy.errorLabel}
           className="flex flex-col items-start gap-2 p-4"
           role="alert"
         >
-          <p>Selected-day activity could not load. Try again.</p>
+          <p>{copy.error}</p>
           <Button
             disabled={query.isFetching}
             onClick={() => void query.refetch()}
             size="sm"
             variant="outline"
           >
-            Retry selected day
+            {copy.retry}
           </Button>
         </div>
       ) : items.length === 0 ? (
         <Empty>
           <EmptyHeader>
-            <EmptyTitle>No transactions for this date</EmptyTitle>
-            <EmptyDescription>
-              Choose another day or record an Expense or Income for this date.
-            </EmptyDescription>
+            <EmptyTitle>
+              {copy.emptyTitlePrefix}{" "}
+              <span lang="en">{glossary.transaction}</span>
+            </EmptyTitle>
+            <EmptyDescription>{copy.emptyDescription}</EmptyDescription>
           </EmptyHeader>
           <Button
             disabled={!canRecord}
@@ -185,69 +268,94 @@ export function OverviewSelectedDay({
             type="button"
             variant="outline"
           >
-            Record for this date
+            {copy.record}
           </Button>
         </Empty>
       ) : (
         <ul className="divide-y divide-border">
           {items.map((item) => (
-            <li className="flex min-w-0 flex-col gap-2 p-4" key={item.id}>
-              <p className="font-medium">{kindLabel[item.kind]}</p>
-              <p className="min-w-0 text-sm [overflow-wrap:anywhere]">
-                {meaning(item, listIdentity)}
-              </p>
-              {item.kind === "income" || item.kind === "expense" ? (
-                <p className="min-w-0 text-sm [overflow-wrap:anywhere] text-muted-foreground">
-                  {item.categoryAllocations
-                    .map((allocation) =>
-                      allocation.category
-                        ? `${listIdentity.category(allocation.category)}: ${formatFinanceMoney(allocation.amount)}`
-                        : `Uncategorized: ${formatFinanceMoney(allocation.amount)}`,
-                    )
-                    .join(" · ")}
+            <li
+              className="grid min-w-0 gap-3 p-4 @2xl/overview:grid-cols-[minmax(0,1fr)_auto] @2xl/overview:items-start @2xl/overview:gap-4"
+              key={item.id}
+            >
+              <div className="flex min-w-0 flex-col gap-1">
+                <p className="text-sm font-semibold">
+                  <KindName kind={item.kind} />
                 </p>
-              ) : null}
-              {item.note ? (
-                <p className="min-w-0 text-sm [overflow-wrap:anywhere] text-muted-foreground">
-                  {item.note}
+                <p className="min-w-0 text-sm [overflow-wrap:anywhere] tabular-nums">
+                  {describeTransaction(item, listIdentity)}
                 </p>
-              ) : null}
-              {listIdentity.ambiguousTransactions.has(item.id) ? (
-                <p className="text-xs [overflow-wrap:anywhere] text-muted-foreground">
-                  Transaction ID {item.id}
-                </p>
-              ) : null}
-              <div className="flex flex-wrap gap-2">
+                {item.kind === "income" || item.kind === "expense" ? (
+                  <p className="min-w-0 text-sm [overflow-wrap:anywhere] text-muted-foreground">
+                    {item.categoryAllocations.map((allocation, index) => (
+                      <span key={index}>
+                        {index > 0 ? " · " : null}
+                        {allocation.category
+                          ? copy.categoryAllocation(
+                              listIdentity.category(allocation.category),
+                              formatFinanceMoney(allocation.amount),
+                            )
+                          : copy.uncategorizedAllocation(
+                              formatFinanceMoney(allocation.amount),
+                            )}
+                      </span>
+                    ))}
+                  </p>
+                ) : null}
+                {item.note ? (
+                  <p className="min-w-0 text-sm [overflow-wrap:anywhere] text-muted-foreground">
+                    {item.note}
+                  </p>
+                ) : null}
+                {listIdentity.ambiguousTransactions.has(item.id) ? (
+                  <p className="text-xs [overflow-wrap:anywhere] text-muted-foreground">
+                    {copy.transactionId(item.id)}
+                  </p>
+                ) : null}
+              </div>
+              <div className="flex flex-wrap gap-2 @2xl/overview:justify-end">
                 <Button
                   nativeButton={false}
                   render={
                     <Link
-                      aria-label={`View details for ${kindLabel[item.kind]}, Transaction ID ${item.id}`}
+                      aria-label={copy.viewLabel(
+                        overviewKindLabels[item.kind].label,
+                        item.id,
+                      )}
                       to={`/finance/transactions/${item.id}${buildFinanceSearch(ledgerId, { date, month: date.slice(0, 7) })}&return=overview`}
                     />
                   }
                   size="xs"
                   variant="outline"
                 >
-                  View
+                  {copy.view}
                 </Button>
                 <Button
-                  aria-label={`Edit ${kindLabel[item.kind]}, Transaction ID ${item.id}`}
-                  onClick={() => setEditTarget(item)}
+                  aria-label={copy.editLabel(
+                    overviewKindLabels[item.kind].label,
+                    item.id,
+                  )}
+                  onClick={(event) => {
+                    editInvoker.current = event.currentTarget;
+                    setEditTarget(item);
+                  }}
                   size="xs"
                   type="button"
                   variant="outline"
                 >
-                  Edit
+                  {copy.edit}
                 </Button>
                 <Button
-                  aria-label={`Delete ${kindLabel[item.kind]}, Transaction ID ${item.id}`}
+                  aria-label={copy.deleteLabel(
+                    overviewKindLabels[item.kind].label,
+                    item.id,
+                  )}
                   onClick={() => setDeleteTarget(item)}
                   size="xs"
                   type="button"
                   variant="outline"
                 >
-                  Delete
+                  {copy.delete}
                 </Button>
               </div>
             </li>
@@ -256,30 +364,27 @@ export function OverviewSelectedDay({
       )}
       {query.isRefetchError && query.data ? (
         <div className="flex flex-wrap items-center gap-2 p-4" role="alert">
-          <p>
-            Selected-day activity could not refresh. Showing the last loaded
-            results.
-          </p>
+          <p>{copy.refreshError}</p>
           <Button
             disabled={query.isFetching}
             onClick={() => void query.refetch()}
             size="sm"
             variant="outline"
           >
-            Retry selected day
+            {copy.retry}
           </Button>
         </div>
       ) : null}
       {query.isFetchNextPageError ? (
-        <div className="flex items-center gap-2 p-4" role="alert">
-          <p>More transactions could not load.</p>
+        <div className="flex flex-wrap items-center gap-2 p-4" role="alert">
+          <p>{copy.nextPageError}</p>
           <Button
             disabled={query.isFetchingNextPage}
             onClick={() => void query.fetchNextPage({ cancelRefetch: false })}
             size="sm"
             variant="outline"
           >
-            Retry loading more
+            {copy.retryMore}
           </Button>
         </div>
       ) : query.hasNextPage ? (
@@ -290,7 +395,7 @@ export function OverviewSelectedDay({
           size="sm"
           variant="outline"
         >
-          {query.isFetchingNextPage ? "Loading more…" : "Load more"}
+          {query.isFetchingNextPage ? copy.loadingMore : copy.loadMore}
         </Button>
       ) : null}
       {deleteTarget ? (
@@ -298,12 +403,12 @@ export function OverviewSelectedDay({
           onClose={() => setDeleteTarget(null)}
           onDeleted={() => {
             restoreDeleteFocus.current = true;
-            onAnnounce("Transaction deleted.");
+            onAnnounce(announcement.deleted);
             setDeleteTarget(null);
           }}
           onUnavailable={() => {
             restoreDeleteFocus.current = true;
-            onAnnounce("Transaction unavailable. It was already removed.");
+            onAnnounce(announcement.unavailable);
             setDeleteTarget(null);
           }}
           open
@@ -314,17 +419,23 @@ export function OverviewSelectedDay({
         <BalanceAdjustmentEditDialog
           ledgerId={ledgerId}
           transactionId={editTarget.id}
-          onClose={() => setEditTarget(null)}
+          onClose={() => {
+            restoreEditFocus.current = true;
+            setEditTarget(null);
+          }}
           onSaved={() => {
-            onAnnounce("Balance Adjustment updated.");
+            restoreEditFocus.current = true;
+            onAnnounce(announcement.adjustmentUpdated);
             setEditTarget(null);
           }}
           onRemoved={() => {
-            onAnnounce("Balance Adjustment removed.");
+            restoreEditFocus.current = true;
+            onAnnounce(announcement.adjustmentRemoved);
             setEditTarget(null);
           }}
           onUnavailable={() => {
-            onAnnounce("Transaction unavailable. It was already removed.");
+            restoreEditFocus.current = true;
+            onAnnounce(announcement.unavailable);
             setEditTarget(null);
           }}
         />
@@ -332,13 +443,18 @@ export function OverviewSelectedDay({
         <TransactionEditDialog
           ledgerId={ledgerId}
           transactionId={editTarget.id}
-          onClose={() => setEditTarget(null)}
+          onClose={() => {
+            restoreEditFocus.current = true;
+            setEditTarget(null);
+          }}
           onSaved={() => {
-            onAnnounce("Transaction updated.");
+            restoreEditFocus.current = true;
+            onAnnounce(announcement.updated);
             setEditTarget(null);
           }}
           onUnavailable={() => {
-            onAnnounce("Transaction unavailable. It was already removed.");
+            restoreEditFocus.current = true;
+            onAnnounce(announcement.unavailable);
             setEditTarget(null);
           }}
         />

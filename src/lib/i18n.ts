@@ -93,6 +93,72 @@ export const messages = {
         shortcut: "记一笔",
         shortcutDescription: "聚焦快速记账金额，不改变所选日期和草稿。",
       },
+      selectedDay: {
+        title: "当日明细",
+        countPrefix: (count: number) => `${count} 笔`,
+        updating: "正在更新当日 Transaction 计数…",
+        unavailable: "当日 Transaction 计数不可用。",
+        loadingLabel: "正在加载当日 Transaction",
+        errorLabel: "当日明细错误",
+        error: "无法加载当日明细。请重试。",
+        retry: "重试当日明细",
+        emptyTitlePrefix: "此日期没有",
+        emptyDescription: "可选择其他日期，或为此日期记录一笔支出或收入。",
+        record: "为此日期记账",
+        refreshError: "无法刷新当日明细，仍显示上次加载的结果。",
+        nextPageError: "无法加载更多 Transaction。",
+        loadingMore: "正在加载更多…",
+        loadMore: "加载更多",
+        retryMore: "重试加载更多",
+        view: "查看",
+        edit: "编辑",
+        delete: "删除",
+        viewLabel: (kind: string, id: string) =>
+          `查看明细：${kind}，Transaction ID ${id}`,
+        transactionId: (id: string) => `Transaction ID ${id}`,
+        editLabel: (kind: string, id: string) =>
+          `编辑：${kind}，Transaction ID ${id}`,
+        deleteLabel: (kind: string, id: string) =>
+          `删除：${kind}，Transaction ID ${id}`,
+        incomeMeaning: (amount: string, account: string) =>
+          `${amount} 计入 ${account}`,
+        expenseMeaning: (amount: string, account: string) =>
+          `${amount} 自 ${account} 支出`,
+        transferMeaning: (
+          sourceAmount: string,
+          sourceAccount: string,
+          destinationAccount: string,
+          destinationAmount: string,
+        ) =>
+          `${sourceAmount} 从 ${sourceAccount} 转入 ${destinationAccount}（到账 ${destinationAmount}）`,
+        adjustmentMeaning: (delta: string, account: string) =>
+          `调整金额 ${delta}，${account}`,
+        categoryAllocation: (category: string, amount: string) =>
+          `Category ${category}：${amount}`,
+        uncategorizedAllocation: (amount: string) => `未分类：${amount}`,
+        archivedSuffix: "（已归档）",
+        identitySuffix: (resource: "Account" | "Category", id: string) =>
+          `（${resource} ID ${id}）`,
+      },
+      accountSummary: {
+        titleSuffix: "余额",
+        currentBalance: "当前余额",
+        managePrefix: "管理",
+        emptyTitle: "此 Ledger 尚无 Account",
+        emptyDescription: "创建 Account 后可查看各 Account 的当前余额。",
+        goToAccounts: "前往 Accounts",
+        archivedOnly:
+          "此 Ledger 只有已归档的 Account。余额仍会显示；新建 Account 或取消归档后可记录新 Transaction。",
+        nature: {
+          asset: "资产",
+          liability: "负债",
+        },
+        status: {
+          active: "启用",
+          archived: "已归档",
+        },
+        duplicateId: (id: string) => `Account ID ${id}`,
+      },
       loading: {
         label: "正在加载 Finance Overview",
         initial: "正在加载 Overview…",

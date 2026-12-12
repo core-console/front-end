@@ -29,6 +29,10 @@ import {
 } from "@/components/finance/finance-money";
 import { OverviewEntry } from "@/components/finance/overview-entry";
 import { OverviewSelectedDay } from "@/components/finance/overview-selected-day";
+import {
+  overviewKindLabels,
+  overviewKindOrder,
+} from "@/components/finance/overview-transaction-kind";
 import { buildFinanceSearch } from "@/components/finance/finance-route-state";
 import {
   adjacentMonth,
@@ -65,19 +69,9 @@ type OverviewDestinationProps = {
 };
 
 const calendarCopy = messages.finance.overview.calendar;
-type CalendarKindLabel = {
-  label: string;
-  lang: "en" | typeof locale;
-};
-const kindLabels: [
-  keyof FinanceOverviewDayResponse["transactionCountByKind"],
-  CalendarKindLabel,
-][] = [
-  ["income", { label: messages.finance.quickEntry.income, lang: locale }],
-  ["expense", { label: messages.finance.quickEntry.expense, lang: locale }],
-  ["internalTransfer", { label: glossary.internalTransfer, lang: "en" }],
-  ["balanceAdjustment", { label: glossary.balanceAdjustment, lang: "en" }],
-];
+const kindLabels = overviewKindOrder.map(
+  (kind) => [kind, overviewKindLabels[kind]] as const,
+);
 function byCurrency<T extends { currency: string }>(items: T[]) {
   return [...items].sort((left, right) =>
     left.currency < right.currency
@@ -390,61 +384,83 @@ function MonthSummary({
 }
 
 function AccountSummary({ data }: { data: Overview }) {
+  const copy = messages.finance.overview.accountSummary;
   const nameCounts = new Map<string, number>();
   for (const account of data.accounts) {
     nameCounts.set(account.name, (nameCounts.get(account.name) ?? 0) + 1);
   }
+  const onlyArchived =
+    data.accounts.length > 0 &&
+    data.accounts.every((account) => account.status === "archived");
 
   return (
     <section
       aria-labelledby="account-summary-title"
-      className="rounded-lg border border-border bg-card"
+      className="min-w-0 rounded-lg border border-border bg-card"
+      lang={locale}
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border p-4">
         <h2 className="text-base font-semibold" id="account-summary-title">
-          Account summary
+          <span lang="en">{glossary.account}</span> {copy.titleSuffix}
         </h2>
         <Link
           className="text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           to={`/finance/accounts${buildFinanceSearch(data.ledger.id)}`}
         >
-          Manage Accounts
+          {copy.managePrefix} <span lang="en">{glossary.accounts}</span>
         </Link>
       </div>
       {data.accounts.length === 0 ? (
-        <p className="p-4 text-sm text-muted-foreground">
-          No Accounts in this Ledger yet.
-        </p>
+        <Empty className="m-4 border border-dashed">
+          <EmptyHeader>
+            <EmptyTitle>{copy.emptyTitle}</EmptyTitle>
+            <EmptyDescription>{copy.emptyDescription}</EmptyDescription>
+          </EmptyHeader>
+          <Link
+            className="text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            to={`/finance/accounts${buildFinanceSearch(data.ledger.id)}`}
+          >
+            {copy.goToAccounts}
+          </Link>
+        </Empty>
       ) : (
-        <ul className="divide-y divide-border">
-          {data.accounts.map((account) => (
-            <li
-              className="grid min-w-0 gap-1 px-4 py-3 text-sm @3xl/overview:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_auto] @3xl/overview:items-center @3xl/overview:gap-4"
-              key={account.id}
-            >
-              <div className="min-w-0">
-                <p className="font-medium [overflow-wrap:anywhere]">
-                  {account.name}
-                </p>
-                {nameCounts.get(account.name)! > 1 ? (
-                  <p className="text-xs [overflow-wrap:anywhere] text-muted-foreground">
-                    Account ID {account.id}
+        <>
+          {onlyArchived ? (
+            <p className="border-b border-border px-4 py-3 text-sm text-muted-foreground">
+              {copy.archivedOnly}
+            </p>
+          ) : null}
+          <div className="flex items-center justify-between gap-4 border-b border-border px-4 py-2 text-xs text-muted-foreground">
+            <span lang="en">{glossary.account}</span>
+            <span>{copy.currentBalance}</span>
+          </div>
+          <ul className="divide-y divide-border">
+            {data.accounts.map((account) => (
+              <li
+                className="grid min-w-0 gap-1 px-4 py-3 text-sm @2xl/overview:grid-cols-[minmax(0,1fr)_auto] @2xl/overview:items-center @2xl/overview:gap-4"
+                key={account.id}
+              >
+                <div className="min-w-0">
+                  <p className="font-medium [overflow-wrap:anywhere]">
+                    {account.name}
                   </p>
-                ) : null}
-              </div>
-              <p className="text-muted-foreground">
-                {account.nature === "asset" ? "Asset" : "Liability"} ·{" "}
-                {account.currency}
-              </p>
-              <p className="[overflow-wrap:anywhere] tabular-nums">
-                {formatFinanceMoney(account.currentBalance)}
-              </p>
-              <p className="text-muted-foreground">
-                {account.status === "active" ? "Active" : "Archived"}
-              </p>
-            </li>
-          ))}
-        </ul>
+                  <p className="text-xs text-muted-foreground">
+                    {copy.nature[account.nature]} ·{" "}
+                    {copy.status[account.status]} · {account.currency}
+                  </p>
+                  {nameCounts.get(account.name)! > 1 ? (
+                    <p className="text-xs [overflow-wrap:anywhere] text-muted-foreground">
+                      {copy.duplicateId(account.id)}
+                    </p>
+                  ) : null}
+                </div>
+                <p className="min-w-0 font-medium [overflow-wrap:anywhere] tabular-nums @2xl/overview:text-right">
+                  {formatFinanceMoney(account.currentBalance)}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
     </section>
   );
@@ -952,27 +968,24 @@ export function OverviewDestination({
           onQuickEntry={focusQuickEntry}
           onSelect={(selectedDate) => navigateTo(month, selectedDate)}
         />
-        <div className="flex min-w-0 flex-col gap-5">
-          <OverviewEntry
-            date={date}
-            ledgerId={ledgerId}
-            onAdjusted={recordAdjustment}
-            onRecorded={recordTransaction}
-          />
-          <OverviewSelectedDay
-            countStatus={countStatus}
-            count={
-              query.data?.days.find((day) => day.date === date)
-                ?.transactionCount
-            }
-            date={date}
-            key={`${ledgerId}:${date}`}
-            ledgerId={ledgerId}
-            onAnnounce={setAnnouncement}
-            onRecord={focusQuickEntry}
-          />
-        </div>
+        <OverviewEntry
+          date={date}
+          ledgerId={ledgerId}
+          onAdjusted={recordAdjustment}
+          onRecorded={recordTransaction}
+        />
       </div>
+      <OverviewSelectedDay
+        countStatus={countStatus}
+        count={
+          query.data?.days.find((day) => day.date === date)?.transactionCount
+        }
+        date={date}
+        key={`${ledgerId}:${date}`}
+        ledgerId={ledgerId}
+        onAnnounce={setAnnouncement}
+        onRecord={focusQuickEntry}
+      />
       {query.data ? <AccountSummary data={query.data} /> : null}
     </div>
   );
