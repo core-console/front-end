@@ -154,12 +154,15 @@ function CalendarDayNet({ currency, net }: { currency: string; net: string }) {
       <span aria-hidden="true" className="whitespace-nowrap">
         {showNet ? net : currency}
       </span>
+      {/* The hidden measurement can be wider than the cell. Clip it locally so
+          it still measures accurately without expanding horizontal scrolling. */}
       <span
         aria-hidden="true"
-        className="pointer-events-none invisible absolute start-0 top-0 whitespace-nowrap"
-        ref={measureRef}
+        className="pointer-events-none invisible absolute inset-0 overflow-clip"
       >
-        {net}
+        <span className="whitespace-nowrap" ref={measureRef}>
+          {net}
+        </span>
       </span>
     </span>
   );

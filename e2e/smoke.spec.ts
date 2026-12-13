@@ -185,6 +185,34 @@ const financeOverviewForMonth = (month: string) =>
     ],
   });
 
+const singleCurrencyEconomicDay = (
+  baseDay: ReturnType<typeof financeOverviewForMonth>["days"][number],
+  date: string,
+  amount: string,
+) => ({
+  ...baseDay,
+  activityByCurrency: [
+    {
+      currency: "CNY",
+      expense: { amount: "0.00", currency: "CNY" },
+      income: { amount, currency: "CNY" },
+      net: { amount, currency: "CNY" },
+      transactionCount: 1,
+    },
+  ],
+  date,
+  transactionCount: 1,
+  transactionCountByKind: {
+    balanceAdjustment: 0,
+    expense: 0,
+    income: 1,
+    internalTransfer: 0,
+  },
+});
+
+const visibleText = (day: Locator, text: string) =>
+  day.getByText(text, { exact: true }).filter({ visible: true });
+
 const financeCategories = CategoryResponse.array().parse([
   {
     id: "33333333-3333-4333-8333-333333333333",
@@ -1120,32 +1148,13 @@ test("falls back to the day currency when a single-currency net cannot fit and r
   const viewport = { height: 800, width: 1280 };
   await mockOverviewDetails(page);
   const base = financeOverviewForMonth("2026-08");
-  const economicDay = (date: string, amount: string) => ({
-    ...base.days[0]!,
-    activityByCurrency: [
-      {
-        currency: "CNY",
-        expense: { amount: "0.00", currency: "CNY" },
-        income: { amount, currency: "CNY" },
-        net: { amount, currency: "CNY" },
-        transactionCount: 1,
-      },
-    ],
-    date,
-    transactionCount: 1,
-    transactionCountByKind: {
-      balanceAdjustment: 0,
-      expense: 0,
-      income: 1,
-      internalTransfer: 0,
-    },
-  });
+  const baseDay = base.days[0]!;
   const overview = FinanceOverviewResponse.parse({
     ...base,
     days: [
-      economicDay("2026-08-14", "85.00"),
-      economicDay("2026-08-15", "123456789012345.67"),
-      economicDay("2026-08-16", "1234567.89"),
+      singleCurrencyEconomicDay(baseDay, "2026-08-14", "85.00"),
+      singleCurrencyEconomicDay(baseDay, "2026-08-15", "123456789012345.67"),
+      singleCurrencyEconomicDay(baseDay, "2026-08-16", "1234567.89"),
     ],
   });
   const exampleTransaction = FinanceTransactionResponse.parse({
@@ -1188,8 +1197,6 @@ test("falls back to the day currency when a single-currency net cannot fit and r
   const shortDay = calendar.getByRole("button", { name: /2026-08-14/ });
   const longDay = calendar.getByRole("button", { name: /2026-08-15/ });
   const exampleDay = calendar.getByRole("button", { name: /2026-08-16/ });
-  const visibleText = (day: Locator, text: string) =>
-    day.getByText(text, { exact: true }).filter({ visible: true });
   await expect(calendar).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
 
@@ -1290,6 +1297,171 @@ test("falls back to the day currency when a single-currency net cannot fit and r
   await expect(visibleText(exampleDay, "CNY")).toHaveCount(1);
   await expect(visibleText(exampleDay, "+1,234,567.89 CNY")).toHaveCount(0);
   await expect(exampleDay).toBeFocused();
+  expectNoBrowserErrors(errors);
+});
+
+test("keeps long single-currency nets in the rightmost Calendar column from widening the page", async ({
+  page,
+}, testInfo) => {
+  const errors = collectBrowserErrors(page);
+  await mockOverviewDetails(page);
+  const base = financeOverviewForMonth("2026-08");
+  const baseDay = base.days[0]!;
+  const scenarios = [
+    {
+      amount: "2147483647.99",
+      date: "2026-08-01",
+      expectedAt1920: "net-or-fallback",
+      netText: "+2,147,483,647.99 CNY",
+    },
+    {
+      amount: "123456789012345.67",
+      date: "2026-08-08",
+      expectedAt1920: "net-or-fallback",
+      netText: "+123,456,789,012,345.67 CNY",
+    },
+    {
+      amount: "9223372036854775807.00",
+      date: "2026-08-15",
+      expectedAt1920: "net-or-fallback",
+      netText: "+9,223,372,036,854,775,807.00 CNY",
+    },
+    {
+      amount: "1234567.89",
+      date: "2026-08-22",
+      expectedAt1920: "net",
+      netText: "+1,234,567.89 CNY",
+    },
+  ] as const;
+  const overview = FinanceOverviewResponse.parse({
+    ...base,
+    days: scenarios.map(({ amount, date }) =>
+      singleCurrencyEconomicDay(baseDay, date, amount),
+    ),
+  });
+  const escapeRegExp = (value: string) =>
+    value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const calendar = page.getByRole("grid", { name: "2026年8月记账日历" });
+  const sidebar = page.getByRole("complementary", {
+    name: "Core Console 侧边栏",
+  });
+  const dayLocator = (date: string) =>
+    calendar.getByRole("button", { name: new RegExp(date) });
+  const expectRightmostColumn = async (day: Locator) => {
+    expect(
+      await day.evaluate((button) => {
+        const cell = button.closest("[role='gridcell']");
+        return cell !== null && cell === cell.parentElement?.lastElementChild;
+      }),
+    ).toBe(true);
+  };
+  const expectNoPageOverflow = () =>
+    expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            document.documentElement.scrollWidth <=
+            document.documentElement.clientWidth,
+        ),
+      )
+      .toBe(true);
+  const expectCurrencyFallback = async (day: Locator, netText: string) => {
+    await expect(visibleText(day, "CNY")).toHaveCount(1);
+    await expect(visibleText(day, netText)).toHaveCount(0);
+  };
+  const expectVisibleNetContained = async (day: Locator, netText: string) => {
+    const visibleNet = visibleText(day, netText);
+    await expect(visibleNet).toHaveCount(1);
+    const [netBox, dayBox] = await Promise.all([
+      visibleNet.boundingBox(),
+      day.boundingBox(),
+    ]);
+    expect(netBox).not.toBeNull();
+    expect(dayBox).not.toBeNull();
+    expect(netBox!.x).toBeGreaterThanOrEqual(dayBox!.x);
+    expect(netBox!.x + netBox!.width).toBeLessThanOrEqual(
+      dayBox!.x + dayBox!.width,
+    );
+  };
+  const expectNetOrFallback = async (day: Locator, netText: string) => {
+    await expect
+      .poll(async () => {
+        const exactNet = await visibleText(day, netText).count();
+        const currency = await visibleText(day, "CNY").count();
+        return exactNet + currency;
+      })
+      .toBe(1);
+    if ((await visibleText(day, netText).count()) > 0) {
+      await expectVisibleNetContained(day, netText);
+      return;
+    }
+    await expectCurrencyFallback(day, netText);
+  };
+
+  await page.route("**/api/finance/ledgers", (route) =>
+    route.fulfill({ json: financeLedgers }),
+  );
+  await page.route("**/api/finance/ledgers/*/overview?month=*", (route) =>
+    route.fulfill({ json: overview }),
+  );
+  await page.setViewportSize({ height: 900, width: 1024 });
+  await page.goto(
+    `/finance/overview?ledger=${financeLedgers[0]!.id}&month=2026-08&date=2026-08-01`,
+  );
+  await expect(calendar).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+
+  for (const { date, netText } of scenarios) {
+    const day = dayLocator(date);
+    await expect(day).toBeVisible();
+    await expectRightmostColumn(day);
+    await expect(day).toHaveAccessibleName(
+      new RegExp(`净额 ${escapeRegExp(netText)}`),
+    );
+  }
+
+  for (const width of [1024, 1280]) {
+    await page.setViewportSize({ height: 900, width });
+    await expect(sidebar).toHaveCSS("width", "240px");
+    await expectNoPageOverflow();
+    for (const scenario of scenarios) {
+      const day = dayLocator(scenario.date);
+      await expect(day).toHaveAccessibleName(
+        new RegExp(`净额 ${escapeRegExp(scenario.netText)}`),
+      );
+      await expectCurrencyFallback(day, scenario.netText);
+    }
+  }
+
+  await page.setViewportSize({ height: 900, width: 1920 });
+  await expect(sidebar).toHaveCSS("width", "240px");
+  await expectNoPageOverflow();
+  for (const scenario of scenarios) {
+    const day = dayLocator(scenario.date);
+    await expect(day).toHaveAccessibleName(
+      new RegExp(`净额 ${escapeRegExp(scenario.netText)}`),
+    );
+    if (scenario.expectedAt1920 === "net") {
+      await expectVisibleNetContained(day, scenario.netText);
+      await expect(visibleText(day, "CNY")).toHaveCount(0);
+    } else {
+      await expectNetOrFallback(day, scenario.netText);
+    }
+  }
+
+  await page.setViewportSize({ height: 900, width: 1024 });
+  await expectNoPageOverflow();
+  await page.getByRole("button", { name: "收起侧边栏" }).click();
+  await expect(sidebar).toHaveCSS("width", "56px");
+  await expectNoPageOverflow();
+  await page.getByRole("button", { name: "展开侧边栏" }).click();
+  await expect(sidebar).toHaveCSS("width", "240px");
+  await expectNoPageOverflow();
+  for (const scenario of scenarios) {
+    await expectNetOrFallback(dayLocator(scenario.date), scenario.netText);
+  }
+
+  await expectNoAccessibilityViolations(page, calendar, testInfo);
   expectNoBrowserErrors(errors);
 });
 
