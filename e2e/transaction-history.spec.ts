@@ -790,6 +790,9 @@ test("applies unambiguous filters and preserves portable Ledger context", async 
   await account.selectOption(secondCash.id);
   await apply.click();
   await expect(page).toHaveURL(new RegExp(`account_id=${secondCash.id}`));
+  await expect(applied).toContainText(
+    `Account 现金（Account ID ${secondCash.id}）`,
+  );
   const secondAccountUrl = page.url();
 
   await fromDate.fill("2026-12-20");
