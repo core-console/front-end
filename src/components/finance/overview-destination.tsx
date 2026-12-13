@@ -3,6 +3,7 @@ import { notifyManager, useQueryClient } from "@tanstack/react-query";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -59,7 +60,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { glossary, locale, messages } from "@/lib/i18n";
+import { glossary, locale, localizeTerms, messages } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 type OverviewDestinationProps = {
@@ -69,6 +70,7 @@ type OverviewDestinationProps = {
 };
 
 const calendarCopy = messages.finance.overview.calendar;
+const announcementCopy = messages.finance.overview.announcements;
 const kindLabels = overviewKindOrder.map(
   (kind) => [kind, overviewKindLabels[kind]] as const,
 );
@@ -86,7 +88,11 @@ function isZeroAmount(amount: string) {
   return !/[1-9]/.test(amount);
 }
 
-function dayMoney(day: FinanceOverviewDayResponse) {
+type DayMoney =
+  | { accessible: string; visible: string }
+  | { accessible: string; currency: string; net: string };
+
+function dayMoney(day: FinanceOverviewDayResponse): DayMoney | null {
   const groups = byCurrency(day.activityByCurrency);
   if (groups.length === 0) return null;
 
@@ -111,8 +117,52 @@ function dayMoney(day: FinanceOverviewDayResponse) {
   const net = formatSignedFinanceMoney(group.net, { signZero: false });
   return {
     accessible: calendarCopy.net(net),
-    visible: net,
+    currency: group.currency,
+    net,
   };
+}
+
+function CalendarDayNet({ currency, net }: { currency: string; net: string }) {
+  const rowRef = useRef<HTMLSpanElement>(null);
+  const measureRef = useRef<HTMLSpanElement>(null);
+  const [showNet, setShowNet] = useState(true);
+
+  useLayoutEffect(() => {
+    const row = rowRef.current;
+    const measure = measureRef.current;
+    if (!row || !measure) return;
+
+    const update = () => {
+      const available = row.getBoundingClientRect().width;
+      const required = measure.getBoundingClientRect().width;
+      // Layout-free environments (jsdom) report zero; keep the exact net then.
+      setShowNet(available <= 0 || required <= available);
+    };
+
+    update();
+    if (typeof ResizeObserver === "undefined") return;
+    // Each active single-currency day owns one observer for its net row; a
+    // month has at most 31, and each observer disconnects with its cell.
+    const observer = new ResizeObserver(update);
+    observer.observe(row);
+    observer.observe(measure);
+    return () => observer.disconnect();
+  }, [net]);
+
+  return (
+    <span className="relative flex w-full min-w-0" ref={rowRef}>
+      <span aria-hidden="true" className="whitespace-nowrap">
+        {showNet ? net : currency}
+      </span>
+      <span
+        aria-hidden="true"
+        className="pointer-events-none invisible absolute start-0 top-0 whitespace-nowrap"
+        ref={measureRef}
+      >
+        {net}
+      </span>
+    </span>
+  );
 }
 
 type SummaryStatus = "loading" | "unavailable" | "ready";
@@ -739,7 +789,7 @@ function Calendar({
                       {day && hasActivity ? (
                         <span
                           aria-hidden="true"
-                          className="flex min-w-0 flex-col gap-0.5 text-xs leading-4 [overflow-wrap:anywhere] text-muted-foreground"
+                          className="flex w-full min-w-0 flex-col gap-0.5 text-xs leading-4 [overflow-wrap:anywhere] text-muted-foreground"
                         >
                           <span>
                             {calendarCopy.count(transactionCount)}{" "}
@@ -756,9 +806,18 @@ function Calendar({
                             </span>
                           ) : null}
                           {money ? (
-                            <span className="font-medium text-foreground tabular-nums">
-                              {money.visible}
-                            </span>
+                            "net" in money ? (
+                              <span className="flex w-full min-w-0 font-medium text-foreground tabular-nums">
+                                <CalendarDayNet
+                                  currency={money.currency}
+                                  net={money.net}
+                                />
+                              </span>
+                            ) : (
+                              <span className="font-medium text-foreground tabular-nums">
+                                {money.visible}
+                              </span>
+                            )
                           ) : null}
                         </span>
                       ) : null}
@@ -787,7 +846,13 @@ export function OverviewDestination({
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [focusMonth, setFocusMonth] = useState<string | null>(null);
-  const [announcement, setAnnouncement] = useState<ReactNode>("");
+  const [announcement, setAnnouncement] = useState<{
+    content: ReactNode;
+    id: number;
+  }>({ content: "", id: 0 });
+  const announce = (content: ReactNode) => {
+    setAnnouncement((current) => ({ content, id: current.id + 1 }));
+  };
   const overviewKey = getGetFinanceOverviewQueryKey(ledgerId, { month });
   const overviewLifecycle = useSyncExternalStore(
     useCallback(
@@ -840,24 +905,20 @@ export function OverviewDestination({
   const recordTransaction = async (
     transaction: FinanceTransactionResponseOutput,
   ) => {
-    setAnnouncement(
-      transaction.kind === "internalTransfer" ? (
-        "Internal Transfer recorded."
-      ) : (
-        <span lang={locale}>
-          {messages.finance.quickEntry.recorded(
+    announce(
+      transaction.kind === "internalTransfer"
+        ? localizeTerms(announcementCopy.internalTransferRecorded)
+        : messages.finance.quickEntry.recorded(
             transaction.kind === "income" ? "income" : "expense",
-          )}
-        </span>
-      ),
+          ),
     );
   };
 
   const recordAdjustment = async (outcome: "created" | "noChange") => {
-    setAnnouncement(
+    announce(
       outcome === "created"
-        ? "Balance Adjustment recorded."
-        : "Balance already matched the target. No Balance Adjustment was created.",
+        ? localizeTerms(announcementCopy.balanceAdjustmentRecorded)
+        : localizeTerms(announcementCopy.balanceAdjustmentNoChange),
     );
   };
 
@@ -902,8 +963,16 @@ export function OverviewDestination({
 
   return (
     <div className="@container/overview flex min-w-0 flex-col gap-4">
-      <p aria-live="polite" className="sr-only">
-        {announcement}
+      <p
+        aria-atomic="true"
+        aria-label={announcementCopy.label}
+        aria-live="polite"
+        className="sr-only"
+        lang={locale}
+        role="status"
+      >
+        {/* Re-keying replaces the node so a repeated confirmation still updates the live region. */}
+        <span key={announcement.id}>{announcement.content}</span>
       </p>
       {summaryStatus === "loading" ? (
         <p
@@ -992,7 +1061,7 @@ export function OverviewDestination({
         date={date}
         key={`${ledgerId}:${date}`}
         ledgerId={ledgerId}
-        onAnnounce={setAnnouncement}
+        onAnnounce={announce}
         onRecord={focusQuickEntry}
       />
       {query.data ? <AccountSummary data={query.data} /> : null}

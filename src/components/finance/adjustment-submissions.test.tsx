@@ -247,10 +247,8 @@ it("retains terminal noChange for the original owner without completing a new ow
   expect((await readSubmissions(namespace))[0]?.state).toBe("resolved");
   expect(form).toBeVisible();
   expect(
-    screen.queryByText(
-      "Balance already matched the target. No Balance Adjustment was created.",
-    ),
-  ).not.toBeInTheDocument();
+    screen.getByRole("status", { name: "Finance Overview 状态通知" }),
+  ).not.toHaveTextContent("余额已与目标一致");
   expect(await readSubmissions({ ...namespace, ownerId: nextUser.id })).toEqual(
     [],
   );
@@ -327,11 +325,19 @@ it.each(["transactions", "overview"] as const)(
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
-    expect(
-      await screen.findByText(
-        "Balance already matched the target. No Balance Adjustment was created.",
-      ),
-    ).toBeVisible();
+    if (origin === "overview") {
+      expect(
+        await screen.findByRole("status", {
+          name: "Finance Overview 状态通知",
+        }),
+      ).toHaveTextContent("余额已与目标一致，未创建 Balance Adjustment。");
+    } else {
+      expect(
+        await screen.findByText(
+          "Balance already matched the target. No Balance Adjustment was created.",
+        ),
+      ).toBeVisible();
+    }
     expect(reads).toBe(0);
     expect(
       screen.getByRole("status", {

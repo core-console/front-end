@@ -1220,9 +1220,16 @@ describe("Finance Overview", () => {
       expect(heading).not.toHaveFocus();
       releaseDelete();
       const announcement = await screen.findByText(/已删除/);
-      const liveRegion = announcement.closest("[aria-live='polite']");
+      const liveRegion = announcement.closest<HTMLElement>(
+        "[aria-live='polite']",
+      );
       expect(liveRegion).toHaveTextContent("已删除 Transaction。");
       expect(liveRegion).toHaveAttribute("aria-live", "polite");
+      expect(liveRegion).toHaveAttribute("lang", "zh-CN");
+      expect(within(liveRegion!).getByText("Transaction")).toHaveAttribute(
+        "lang",
+        "en",
+      );
       expect(await screen.findByText(/此日期没有/)).toBeVisible();
       expect(action).not.toBeInTheDocument();
       expect(
@@ -1679,6 +1686,78 @@ describe("Finance Overview", () => {
     await waitFor(() =>
       expect(calendarDay).toHaveAccessibleName(/2 笔 Transaction.*支出/),
     );
+  });
+
+  it("announces each consecutive confirmed Expense with a distinct status update", async () => {
+    const user = userEvent.setup();
+    const account = { ...overview.accounts[0]!, status: "active" as const };
+    const recorded: TransactionHistoryPageResponse["items"] = [];
+    server.use(
+      getListFinanceAccountsMockHandler([account]),
+      getListFinanceCategoriesMockHandler([]),
+      getListFinanceCurrenciesMockHandler([{ code: "CNY", minorUnit: 2 }]),
+      getListFinanceTransactionsMockHandler(() => ({
+        items: [...recorded].reverse(),
+        nextCursor: null,
+      })),
+      transactionCreateHandler(async ({ request }) => {
+        const body = (await request.json()) as {
+          economicAmount: { amount: string; currency: "CNY" };
+        };
+        const transaction = {
+          ...dayTransactions[1],
+          id: `99999999-9999-4999-8999-99999999999${recorded.length + 1}`,
+          account: {
+            id: account.id,
+            name: account.name,
+            status: "active" as const,
+          },
+          categoryAllocations: [
+            { amount: body.economicAmount, category: null },
+          ],
+          economicAmount: body.economicAmount,
+          transactionDate: "2026-08-17",
+        } satisfies TransactionHistoryPageResponse["items"][number];
+        recorded.push(transaction);
+        return HttpResponse.json(transaction, { status: 201 });
+      }),
+    );
+    renderRoute(
+      `/finance/overview?ledger=${ledger.id}&month=2026-08&date=2026-08-17`,
+    );
+    const form = await screen.findByRole("form", { name: "快速记账" });
+    const amount = within(form).getByRole("textbox", { name: "金额" });
+    const announcement = await screen.findByRole("status", {
+      name: "Finance Overview 状态通知",
+    });
+    // DOM-level evidence only: each confirmation must mutate the polite status
+    // region. Actual screen-reader announcement still needs manual verification.
+    const updates: string[] = [];
+    const observer = new MutationObserver(() => {
+      updates.push(announcement.textContent ?? "");
+    });
+    observer.observe(announcement, {
+      characterData: true,
+      childList: true,
+      subtree: true,
+    });
+    await screen.findByText(/此日期没有/);
+
+    await user.type(amount, "10.00{Enter}");
+    await waitFor(() => expect(recorded).toHaveLength(1));
+    await waitFor(() => expect(announcement).toHaveTextContent("已记录支出。"));
+    await waitFor(() => expect(updates).toEqual(["已记录支出。"]));
+    await waitFor(() => expect(amount).toHaveValue(""));
+    await waitFor(() => expect(amount).toHaveFocus());
+
+    await user.type(amount, "20.00{Enter}");
+    await waitFor(() => expect(recorded).toHaveLength(2));
+    await waitFor(() =>
+      expect(updates).toEqual(["已记录支出。", "已记录支出。"]),
+    );
+    expect(announcement).toHaveTextContent("已记录支出。");
+    await waitFor(() => expect(amount).toHaveFocus());
+    observer.disconnect();
   });
 
   it("retargets one draft across date history and abandons it at a Ledger boundary", async () => {
@@ -2181,11 +2260,20 @@ describe("Finance Overview", () => {
     await user.click(
       within(dialog).getByRole("button", { name: "Record adjustment" }),
     );
-    expect(
-      await screen.findByText(
-        "Balance already matched the target. No Balance Adjustment was created.",
+    const announcement = await screen.findByRole("status", {
+      name: "Finance Overview 状态通知",
+    });
+    await waitFor(() =>
+      expect(announcement).toHaveTextContent(
+        "余额已与目标一致，未创建 Balance Adjustment。",
       ),
-    ).toBeInTheDocument();
+    );
+    expect(announcement).not.toHaveTextContent("已记录");
+    expect(announcement).not.toHaveTextContent("Transaction");
+    expect(announcement).toHaveAttribute("lang", "zh-CN");
+    expect(
+      within(announcement).getByText("Balance Adjustment"),
+    ).toHaveAttribute("lang", "en");
     expect(requests).toBe(1);
     expect(
       screen.getByRole("button", { name: /2026-08-17.*无 Transaction/ }),
@@ -2198,6 +2286,9 @@ describe("Finance Overview", () => {
     );
     await user.click(
       within(dialog).getByRole("button", { name: "Record adjustment" }),
+    );
+    await waitFor(() =>
+      expect(announcement).toHaveTextContent("已记录 Balance Adjustment。"),
     );
     await waitFor(() => expect(requests).toBe(2));
     expect(
@@ -2259,6 +2350,89 @@ describe("Finance Overview", () => {
     ).toHaveAttribute(
       "href",
       `/finance/accounts?ledger=${ledger.id}&month=2026-08&date=2026-08-17`,
+    );
+  });
+
+  it("announces a recorded Internal Transfer with a localized catalog message", async () => {
+    const user = userEvent.setup();
+    const source = {
+      ...overview.accounts[0]!,
+      status: "active" as const,
+      currentBalance: { amount: "20.00", currency: "CNY" as const },
+    };
+    const destination = {
+      ...source,
+      id: "22222222-2222-4222-8222-222222222222",
+      name: "Cash",
+      currentBalance: { amount: "5.00", currency: "CNY" as const },
+    };
+    const transfer = {
+      destinationAccount: {
+        id: destination.id,
+        name: destination.name,
+        status: "active" as const,
+      },
+      destinationAmount: { amount: "25.00", currency: "CNY" as const },
+      id: "99999999-9999-4999-8999-999999999998",
+      kind: "internalTransfer",
+      ledgerId: ledger.id,
+      note: null,
+      sourceAccount: {
+        id: source.id,
+        name: source.name,
+        status: "active" as const,
+      },
+      sourceAmount: { amount: "25.00", currency: "CNY" as const },
+      transactionDate: "2026-08-17",
+    } satisfies TransactionHistoryPageResponse["items"][number];
+    server.use(
+      getGetFinanceOverviewMockHandler({
+        ...overview,
+        accounts: [source, destination],
+      }),
+      getListFinanceAccountsMockHandler([source, destination]),
+      getListFinanceCategoriesMockHandler([]),
+      getListFinanceCurrenciesMockHandler([{ code: "CNY", minorUnit: 2 }]),
+      getListFinanceTransactionsMockHandler({ items: [], nextCursor: null }),
+      transactionCreateHandler(() =>
+        HttpResponse.json(transfer, { status: 201 }),
+      ),
+    );
+    renderRoute(
+      `/finance/overview?ledger=${ledger.id}&month=2026-08&date=2026-08-17`,
+    );
+    const menu = await screen.findByRole("button", {
+      name: "其他 Transaction 操作",
+    });
+    await waitFor(() => expect(menu).toBeEnabled());
+    await user.click(menu);
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Internal Transfer" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Record internal transfer",
+    });
+    await user.selectOptions(
+      within(dialog).getByRole("combobox", { name: "Destination Account" }),
+      destination.id,
+    );
+    await user.type(
+      within(dialog).getByRole("textbox", { name: "Amount" }),
+      "25.00",
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: "Record transfer" }),
+    );
+    const announcement = await screen.findByRole("status", {
+      name: "Finance Overview 状态通知",
+    });
+    await waitFor(() =>
+      expect(announcement).toHaveTextContent("已记录 Internal Transfer。"),
+    );
+    expect(announcement).toHaveAttribute("lang", "zh-CN");
+    expect(within(announcement).getByText("Internal Transfer")).toHaveAttribute(
+      "lang",
+      "en",
     );
   });
 
@@ -2576,7 +2750,7 @@ describe("Finance Overview", () => {
       queryKey: getGetFinanceOverviewQueryKey(ledger.id, { month: "2026-08" }),
     });
     await waitFor(() => expect(requestCount).toBe(2));
-    expect(screen.getByRole("status")).toHaveTextContent("正在刷新 Overview…");
+    expect(screen.getByText("正在刷新 Overview…")).toBeVisible();
     expect(calendar).toBeInTheDocument();
     expect(focusedDay).toHaveFocus();
     expect(focusedDay).toHaveAccessibleName(/正在更新活动/);
@@ -2815,7 +2989,15 @@ describe("Finance Overview", () => {
         name: /编辑：Balance Adjustment.*aaaaaaa4/,
       }),
     );
-    expect(await screen.findByText(/不可用，可能已被移除/)).toBeInTheDocument();
+    const unavailable = await screen.findByText(/不可用，可能已被移除/);
+    const liveRegion = unavailable.closest<HTMLElement>("[aria-live='polite']");
+    expect(liveRegion).toHaveTextContent(
+      "此 Transaction 不可用，可能已被移除。",
+    );
+    expect(within(liveRegion!).getByText("Transaction")).toHaveAttribute(
+      "lang",
+      "en",
+    );
     await waitFor(() => expect(overviewRequests).toBe(2));
     expect(
       screen.getByRole("grid", { name: "2026年8月记账日历" }),
@@ -2952,6 +3134,19 @@ describe("Finance Overview", () => {
         }),
       ).toHaveTextContent("正在更新当日 Transaction 计数…");
       releaseRefresh();
+      const announcement = await screen.findByRole("status", {
+        name: "Finance Overview 状态通知",
+      });
+      await waitFor(() =>
+        expect(announcement).toHaveTextContent(
+          outcome === "updated"
+            ? "已更新 Balance Adjustment。"
+            : "已移除 Balance Adjustment。",
+        ),
+      );
+      expect(
+        within(announcement).getByText("Balance Adjustment"),
+      ).toHaveAttribute("lang", "en");
       const expected =
         outcome === "updated"
           ? /2026-08-16.*1 笔 Transaction.*Balance Adjustment/
@@ -3061,7 +3256,15 @@ describe("Finance Overview", () => {
     expect(amount).toHaveValue("5.00");
     expect(screen.getByText("正在更新日历活动。")).toBeInTheDocument();
     releaseRefresh();
-    expect(await screen.findByText(/已更新/)).toBeInTheDocument();
+    const updateAnnouncement = await screen.findByText(/已更新/);
+    const liveRegion = updateAnnouncement.closest<HTMLElement>(
+      "[aria-live='polite']",
+    );
+    expect(liveRegion).toHaveTextContent("已更新 Transaction。");
+    expect(within(liveRegion!).getByText("Transaction")).toHaveAttribute(
+      "lang",
+      "en",
+    );
     expect(
       await screen.findByRole("alert", { name: "Finance Overview 错误" }),
     ).toBeVisible();
