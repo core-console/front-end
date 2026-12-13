@@ -2,6 +2,7 @@ import { useMutationState } from "@tanstack/react-query";
 import {
   Fragment,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -197,7 +198,7 @@ function FilterForm({
   const [dateError, setDateError] = useState("");
   const fromDateRef = useRef<HTMLInputElement | null>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (appliedKeyRef.current === appliedKey) return;
     appliedKeyRef.current = appliedKey;
     setDraft(filtersToDraft(appliedFilters));

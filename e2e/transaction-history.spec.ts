@@ -794,6 +794,8 @@ test("applies unambiguous filters and preserves portable Ledger context", async 
 
   await fromDate.fill("2026-12-20");
   await toDate.fill("2026-12-10");
+  await expect(fromDate).toHaveValue("2026-12-20");
+  await expect(toDate).toHaveValue("2026-12-10");
   await apply.click();
   await expect(filters.getByRole("alert")).toHaveText(
     "起始日期不能晚于结束日期。",
