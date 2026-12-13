@@ -375,7 +375,7 @@ test("compact history keeps its table, filters, and both sidebars usable at ever
   await expect(table).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   await expect(
-    page.getByRole("form", { name: "Transaction filters" }),
+    page.getByRole("form", { name: "筛选 Transaction" }),
   ).toBeVisible();
   const jpyRow = page
     .getByRole("row", { name: /^支出，2026-12-13，Transaction ID / })
@@ -437,6 +437,450 @@ test("compact history keeps its table, filters, and both sidebars usable at ever
   });
   await page.evaluate(() => window.scrollTo(0, 0));
   expectNoBrowserErrors(errors);
+});
+
+test("applies unambiguous filters and preserves portable Ledger context", async ({
+  page,
+}, testInfo) => {
+  const errors = collectBrowserErrors(page);
+  const teamLedger = LedgerResponse.parse({
+    id: "55555555-5555-4555-8555-555555555555",
+    name: "Team fund",
+  });
+  const firstCash = AccountResponse.parse({
+    ...accounts[0]!,
+    id: "22222222-2222-4222-8222-222222222231",
+    name: "现金",
+  });
+  const secondCash = AccountResponse.parse({
+    ...accounts[0]!,
+    id: "22222222-2222-4222-8222-222222222232",
+    name: "现金",
+  });
+  const archivedCash = AccountResponse.parse({
+    ...accounts[0]!,
+    id: "22222222-2222-4222-8222-222222222233",
+    name: "备用现金",
+    status: "archived",
+  });
+  const collidingCash = AccountResponse.parse({
+    ...archivedCash,
+    id: "22222222-2222-4222-8222-222222222234",
+    name: "备用现金（已归档）",
+    status: "active",
+  });
+  const namedUnclassified = CategoryResponse.parse({
+    id: "33333333-3333-4333-8333-333333333341",
+    name: "未分类",
+    status: "active",
+  });
+  const archivedSubscription = CategoryResponse.parse({
+    id: "33333333-3333-4333-8333-333333333342",
+    name: "订阅",
+    status: "archived",
+  });
+  const collidingSubscription = CategoryResponse.parse({
+    ...archivedSubscription,
+    id: "33333333-3333-4333-8333-333333333343",
+    name: "订阅（已归档）",
+    status: "active",
+  });
+  const allAccounts = AccountResponse.array().parse([
+    firstCash,
+    secondCash,
+    archivedCash,
+    collidingCash,
+    ...accounts.filter(
+      (account) =>
+        !new Set<string>([usdCard.id, cnyCash.id, jpyCash.id]).has(account.id),
+    ),
+  ]);
+  const allCategories = CategoryResponse.array().parse([
+    namedUnclassified,
+    archivedSubscription,
+    collidingSubscription,
+  ]);
+  const cashReference = (account: typeof firstCash) => ({
+    id: account.id,
+    name: account.name,
+    status: account.status,
+  });
+  const incomeForFirst = FinanceTransactionResponse.parse({
+    account: cashReference(firstCash),
+    categoryAllocations: [{ amount: money("120.00", "CNY"), category: null }],
+    economicAmount: money("120.00", "CNY"),
+    id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaa931",
+    kind: "income",
+    ledgerId: ledger.id,
+    note: "同名 Account 收入",
+    transactionDate: "2026-12-10",
+  });
+  const transferIntoSecond = FinanceTransactionResponse.parse({
+    destinationAccount: cashReference(secondCash),
+    destinationAmount: money("50.00", "CNY"),
+    id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaa932",
+    kind: "internalTransfer",
+    ledgerId: ledger.id,
+    note: "同名 Account 转入",
+    sourceAccount: cnySavings,
+    sourceAmount: money("50.00", "CNY"),
+    transactionDate: "2026-12-10",
+  });
+  const namedUnclassifiedExpense = FinanceTransactionResponse.parse({
+    account: cashReference(firstCash),
+    categoryAllocations: [
+      { amount: money("30.00", "CNY"), category: namedUnclassified },
+    ],
+    economicAmount: money("30.00", "CNY"),
+    id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaa933",
+    kind: "expense",
+    ledgerId: ledger.id,
+    note: "名称恰好为未分类",
+    transactionDate: "2026-12-09",
+  });
+  const uncategorizedExpense = FinanceTransactionResponse.parse({
+    account: cashReference(firstCash),
+    categoryAllocations: [{ amount: money("20.00", "CNY"), category: null }],
+    economicAmount: money("20.00", "CNY"),
+    id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaa934",
+    kind: "expense",
+    ledgerId: ledger.id,
+    note: "未分类午餐",
+    transactionDate: "2026-12-09",
+  });
+  const olderSecondAccountIncome = FinanceTransactionResponse.parse({
+    ...incomeForFirst,
+    account: cashReference(secondCash),
+    id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaa935",
+    note: "较早的同名 Account 收入",
+    transactionDate: "2026-12-01",
+  });
+  const allTransactions = [
+    incomeForFirst,
+    transferIntoSecond,
+    namedUnclassifiedExpense,
+    uncategorizedExpense,
+    olderSecondAccountIncome,
+  ];
+  const requests: URL[] = [];
+
+  const matches = (transaction: FinanceTransactionResponse, url: URL) => {
+    const accountId = url.searchParams.get("accountId");
+    const categoryId = url.searchParams.get("categoryId");
+    const kind = url.searchParams.get("kind");
+    const from = url.searchParams.get("fromDate");
+    const to = url.searchParams.get("toDate");
+    const uncategorized = url.searchParams.get("uncategorized") === "true";
+    if (from && transaction.transactionDate < from) return false;
+    if (to && transaction.transactionDate > to) return false;
+    if (kind && transaction.kind !== kind) return false;
+    if (accountId) {
+      const accountIds =
+        transaction.kind === "internalTransfer"
+          ? [transaction.sourceAccount.id, transaction.destinationAccount.id]
+          : [transaction.account.id];
+      if (!accountIds.includes(accountId)) return false;
+    }
+    if (categoryId || uncategorized) {
+      if (
+        transaction.kind === "internalTransfer" ||
+        transaction.kind === "balanceAdjustment"
+      ) {
+        return false;
+      }
+      if (
+        categoryId &&
+        !transaction.categoryAllocations.some(
+          (allocation) => allocation.category?.id === categoryId,
+        )
+      ) {
+        return false;
+      }
+      if (
+        uncategorized &&
+        transaction.categoryAllocations.some(
+          (allocation) => allocation.category !== null,
+        )
+      ) {
+        return false;
+      }
+    }
+    return true;
+  };
+
+  await page.route("**/api/**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.pathname === "/api/me") return route.fulfill({ json: user });
+    if (url.pathname === "/api/finance/ledgers")
+      return route.fulfill({ json: [ledger, teamLedger] });
+    if (url.pathname === "/api/finance/currencies")
+      return route.fulfill({ json: currencies });
+    if (url.pathname.endsWith("/accounts"))
+      return route.fulfill({ json: allAccounts });
+    if (url.pathname.endsWith("/categories"))
+      return route.fulfill({ json: allCategories });
+    if (url.pathname.endsWith("/transactions") && request.method() === "GET") {
+      requests.push(url);
+      if (url.pathname.includes(teamLedger.id))
+        return route.fulfill({ json: { items: [], nextCursor: null } });
+      const filtered =
+        url.searchParams.has("accountId") ||
+        url.searchParams.has("fromDate") ||
+        url.searchParams.has("toDate") ||
+        url.searchParams.has("kind") ||
+        url.searchParams.has("categoryId") ||
+        url.searchParams.has("uncategorized");
+      if (!filtered && url.searchParams.get("cursor") === null) {
+        return route.fulfill({
+          json: { items: allTransactions.slice(0, 4), nextCursor: "more" },
+        });
+      }
+      if (!filtered && url.searchParams.get("cursor") === "more") {
+        return route.fulfill({
+          json: { items: [olderSecondAccountIncome], nextCursor: null },
+        });
+      }
+      return route.fulfill({
+        json: {
+          items: allTransactions.filter((transaction) =>
+            matches(transaction, url),
+          ),
+          nextCursor: null,
+        },
+      });
+    }
+    throw new Error(
+      `Unexpected API request: ${request.method()} ${url.pathname}`,
+    );
+  });
+
+  await page.setViewportSize({ height: 900, width: 1280 });
+  await page.goto(`/finance/transactions?ledger=${ledger.id}`);
+  const transactions = page.getByRole("region", {
+    exact: true,
+    name: "Transactions",
+  });
+  const filters = transactions.getByRole("form", {
+    name: "筛选 Transaction",
+  });
+  const applied = transactions.getByRole("group", { name: "已应用筛选" });
+  const account = filters.getByRole("combobox", { name: "Account" });
+  const fromDate = filters.getByLabel("起始日期");
+  const toDate = filters.getByLabel("结束日期");
+  const kind = filters.getByRole("combobox", { name: "类型" });
+  const category = filters.getByRole("combobox", { name: "Category" });
+  const apply = filters.getByRole("button", { name: "应用", exact: true });
+  const clear = filters.getByRole("button", { name: "清除", exact: true });
+
+  await expect(transactions.getByRole("table")).toBeVisible();
+  await expect(filters).toBeVisible();
+  await expect(
+    transactions.getByRole("button", { name: "Record transaction" }),
+  ).toBeEnabled();
+  await expect(applied).toContainText("全部 Transaction，按后端顺序显示。");
+  for (const label of ["起始日期", "结束日期", "Account", "类型", "Category"]) {
+    await expect(filters.getByText(label, { exact: true })).toBeVisible();
+  }
+
+  await expect(
+    account.getByRole("option", {
+      name: `现金（Account ID ${firstCash.id}）`,
+      exact: true,
+    }),
+  ).toHaveCount(1);
+  await expect(
+    account.getByRole("option", {
+      name: `现金（Account ID ${secondCash.id}）`,
+      exact: true,
+    }),
+  ).toHaveCount(1);
+  await expect(
+    account.getByRole("option", {
+      name: `备用现金（已归档）（Account ID ${archivedCash.id}）`,
+      exact: true,
+    }),
+  ).toHaveCount(1);
+  await expect(
+    account.getByRole("option", {
+      name: `备用现金（已归档）（启用）（Account ID ${collidingCash.id}）`,
+      exact: true,
+    }),
+  ).toHaveCount(1);
+  await expect(
+    category.getByRole("option", {
+      name: `未分类（Category ID ${namedUnclassified.id}）`,
+      exact: true,
+    }),
+  ).toHaveCount(1);
+  await expect(
+    category.getByRole("option", {
+      name: `订阅（已归档）（Category ID ${archivedSubscription.id}）`,
+      exact: true,
+    }),
+  ).toHaveCount(1);
+  await expect(
+    category.getByRole("option", {
+      name: `订阅（已归档）（启用）（Category ID ${collidingSubscription.id}）`,
+      exact: true,
+    }),
+  ).toHaveCount(1);
+
+  await transactions.getByRole("button", { name: "加载更多" }).click();
+  await expect(
+    transactions.getByRole("row", {
+      name: new RegExp(`Transaction ID ${olderSecondAccountIncome.id}$`),
+    }),
+  ).toBeVisible();
+
+  await account.selectOption(firstCash.id);
+  await expect(
+    filters.getByText("筛选修改尚未应用，结果仍对应已应用的筛选。"),
+  ).toBeVisible();
+  await expect(page).not.toHaveURL(/account_id=/);
+  await expect(
+    transactions.getByRole("row", { name: /Transaction ID/ }),
+  ).toHaveCount(5);
+  await apply.click();
+  await expect(page).toHaveURL(new RegExp(`account_id=${firstCash.id}`));
+  await expect(applied).toContainText(
+    `Account 现金（Account ID ${firstCash.id}）`,
+  );
+  await expect(
+    transactions.getByRole("row", { name: /Transaction ID/ }),
+  ).toHaveCount(3);
+  await expect(
+    transactions.getByRole("row", {
+      name: new RegExp(`Transaction ID ${olderSecondAccountIncome.id}$`),
+    }),
+  ).toHaveCount(0);
+  expect(requests.at(-1)!.searchParams.has("cursor")).toBe(false);
+  await transactions.screenshot({
+    path: testInfo.outputPath("filters-applied-first-account.png"),
+  });
+
+  await account.selectOption(secondCash.id);
+  await apply.click();
+  await expect(page).toHaveURL(new RegExp(`account_id=${secondCash.id}`));
+  await expect(applied).toContainText(
+    `Account 现金（Account ID ${secondCash.id}）`,
+  );
+  await expect(
+    transactions.getByRole("row", {
+      name: new RegExp(`Transaction ID ${transferIntoSecond.id}$`),
+    }),
+  ).toContainText("转入 现金");
+  await expect(
+    transactions.getByRole("row", { name: /Transaction ID/ }),
+  ).toHaveCount(2);
+  await transactions.screenshot({
+    path: testInfo.outputPath("filters-applied-second-account.png"),
+  });
+
+  await account.selectOption(cnySavings.id);
+  await apply.click();
+  await expect(page).toHaveURL(new RegExp(`account_id=${cnySavings.id}`));
+  await expect(applied).toContainText("Account 储蓄卡");
+  await expect(
+    transactions.getByRole("row", {
+      name: new RegExp(`Transaction ID ${transferIntoSecond.id}$`),
+    }),
+  ).toContainText("转出 储蓄卡");
+
+  await account.selectOption(secondCash.id);
+  await apply.click();
+  await expect(page).toHaveURL(new RegExp(`account_id=${secondCash.id}`));
+  await expect(applied).toContainText(
+    `Account 现金（Account ID ${secondCash.id}）`,
+  );
+  const secondAccountUrl = page.url();
+
+  await fromDate.fill("2026-12-20");
+  await toDate.fill("2026-12-10");
+  await expect(fromDate).toHaveValue("2026-12-20");
+  await expect(toDate).toHaveValue("2026-12-10");
+  await apply.click();
+  await expect(filters.getByRole("alert")).toHaveText(
+    "起始日期不能晚于结束日期。",
+  );
+  await expect(fromDate).toBeFocused();
+  await expect(page).toHaveURL(secondAccountUrl);
+  await expect(applied).toContainText(
+    `Account 现金（Account ID ${secondCash.id}）`,
+  );
+
+  await fromDate.fill("2026-12-10");
+  await toDate.fill("2026-12-10");
+  await apply.click();
+  await expect(page).toHaveURL(/from=2026-12-10/);
+  await expect(page).toHaveURL(/to=2026-12-10/);
+  await expect(applied).toContainText("从 2026-12-10 · 至 2026-12-10");
+  expect(requests.at(-1)!.searchParams.get("fromDate")).toBe("2026-12-10");
+  expect(requests.at(-1)!.searchParams.get("toDate")).toBe("2026-12-10");
+
+  await page.goBack();
+  await expect(fromDate).toHaveValue("");
+  await expect(account).toHaveValue(secondCash.id);
+  await expect(applied).toContainText(
+    `Account 现金（Account ID ${secondCash.id}）`,
+  );
+  await page.goForward();
+  await expect(fromDate).toHaveValue("2026-12-10");
+  await expect(toDate).toHaveValue("2026-12-10");
+  await expect(applied).toContainText("从 2026-12-10 · 至 2026-12-10");
+
+  await clear.click();
+  await expect(page).toHaveURL(`/finance/transactions?ledger=${ledger.id}`);
+  await expect(applied).toContainText("全部 Transaction，按后端顺序显示。");
+  await expect(account).toHaveValue("");
+  await expect(clear).toBeFocused();
+
+  await fromDate.fill("2026-12-09");
+  await category.selectOption(`category:${namedUnclassified.id}`);
+  await kind.selectOption("expense");
+  await apply.click();
+  await expect(applied).toContainText(
+    `Category 未分类（Category ID ${namedUnclassified.id}）`,
+  );
+  await expect(
+    transactions.getByRole("row", {
+      name: new RegExp(`Transaction ID ${namedUnclassifiedExpense.id}$`),
+    }),
+  ).toBeVisible();
+
+  await category.selectOption("uncategorized");
+  await expect(category).toHaveValue("uncategorized");
+  await apply.click();
+  await expect(page).toHaveURL(/uncategorized=true/);
+  await expect(page).not.toHaveURL(/category_id=/);
+  await expect(applied).toContainText("Category 未分类");
+  await expect(applied).not.toContainText("Category ID");
+  await expect(
+    transactions.getByRole("row", {
+      name: new RegExp(`Transaction ID ${uncategorizedExpense.id}$`),
+    }),
+  ).toBeVisible();
+  await transactions.screenshot({
+    path: testInfo.outputPath("filters-unclassified.png"),
+  });
+
+  await page.getByRole("button", { name: ledger.name, exact: true }).click();
+  await page.getByRole("menuitem", { name: teamLedger.name }).click();
+  await expect(page).toHaveURL(new RegExp(`ledger=${teamLedger.id}`));
+  await expect(page).toHaveURL(/from=2026-12-09/);
+  await expect(page).toHaveURL(/kind=expense/);
+  await expect(page).toHaveURL(/uncategorized=true/);
+  await expect(page).not.toHaveURL(/account_id=/);
+  await expect(page).not.toHaveURL(/category_id=/);
+  await expect(fromDate).toHaveValue("2026-12-09");
+  await expect(kind).toHaveValue("expense");
+  await expect(category).toHaveValue("uncategorized");
+  await expect(account).toHaveValue("");
+  await expect(applied).toContainText(
+    "已应用筛选：从 2026-12-09 · 支出 · Category 未分类",
+  );
+  await expectNoAxeViolations(page, transactions);
+  await expectNoBrowserErrors(errors);
 });
 
 test("long Money, references, collisions, and archived roles never overflow the history", async ({
@@ -753,7 +1197,7 @@ test("contains initial failure and empty states without losing the filter region
   });
   await expect(error).not.toContainText("private database address");
   await expect(
-    page.getByRole("form", { name: "Transaction filters" }),
+    page.getByRole("form", { name: "筛选 Transaction" }),
   ).toBeVisible();
   api.allowInitial();
   await error.getByRole("button", { name: "重试" }).click();

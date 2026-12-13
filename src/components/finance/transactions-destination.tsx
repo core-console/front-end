@@ -1,5 +1,13 @@
 import { useMutationState } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  Fragment,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Link, useNavigate } from "react-router";
 
 import {
@@ -21,10 +29,22 @@ import {
   type PortableFinanceState,
 } from "@/components/finance/finance-route-state";
 import { InternalTransferFormDialog } from "@/components/finance/internal-transfer-form-dialog";
+import { ReferenceName } from "@/components/finance/reference-name";
 import { TransactionFormDialog } from "@/components/finance/transaction-form-dialog";
 import { TransactionDependencyStatus } from "@/components/finance/transaction-dependency-status";
 import { TransactionHistory } from "@/components/finance/transaction-history";
-import { glossary, messages } from "@/lib/i18n";
+import { buildResourceReferenceLabels } from "@/components/finance/transaction-list-identity";
+import {
+  overviewKindLabels,
+  overviewKindOrder,
+} from "@/components/finance/overview-transaction-kind";
+import {
+  glossary,
+  locale,
+  localizeTerms,
+  localizeTermsText,
+  messages,
+} from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -56,18 +76,13 @@ type FilterDraft = {
   to: string;
 };
 
-const transactionKindLabels = {
-  balanceAdjustment: "Balance Adjustment",
-  expense: "Expense",
-  income: "Income",
-  internalTransfer: "Internal Transfer",
+const filterCopy = messages.finance.transactions.filters;
+const historyCopy = messages.finance.transactions.history;
+const filterIdentityOptions = {
+  activeSuffix: historyCopy.activeSuffix,
+  archivedSuffix: historyCopy.archivedSuffix,
+  identitySuffix: historyCopy.identitySuffix,
 } as const;
-
-function referenceLabel(reference: { name: string; status: string }) {
-  return `${reference.name}${
-    reference.status === "archived" ? " (archived)" : ""
-  }`;
-}
 
 function filtersToDraft(filters: AppliedFilters): FilterDraft {
   return {
@@ -154,28 +169,50 @@ function RecordTransactionMenu({
 }
 
 function FilterForm({
+  accountLabels,
   accounts,
+  accountsPending,
   accountsUnavailable,
   appliedFilters,
+  categoryLabels,
   categories,
+  categoriesPending,
   ledgerId,
 }: {
+  accountLabels: ReturnType<typeof buildResourceReferenceLabels>;
   accounts: AccountResponse[];
+  accountsPending: boolean;
   accountsUnavailable: boolean;
   appliedFilters: AppliedFilters;
+  categoryLabels: ReturnType<typeof buildResourceReferenceLabels>;
   categories: CategoryResponse[];
+  categoriesPending: boolean;
   ledgerId: string;
 }) {
   const navigate = useNavigate();
+  const appliedKey = appliedFilterKey(appliedFilters);
+  const appliedKeyRef = useRef(appliedKey);
   const [draft, setDraft] = useState<FilterDraft>(() =>
     filtersToDraft(appliedFilters),
   );
   const [dateError, setDateError] = useState("");
   const fromDateRef = useRef<HTMLInputElement | null>(null);
 
+  useLayoutEffect(() => {
+    if (appliedKeyRef.current === appliedKey) return;
+    appliedKeyRef.current = appliedKey;
+    setDraft(filtersToDraft(appliedFilters));
+    setDateError("");
+  }, [appliedFilters, appliedKey]);
+
+  const appliedAsDraft = filtersToDraft(appliedFilters);
+  const dirty = (Object.keys(draft) as Array<keyof FilterDraft>).some(
+    (field) => draft[field] !== appliedAsDraft[field],
+  );
+
   const apply = () => {
     if (draft.from && draft.to && draft.from > draft.to) {
-      setDateError("From date must be on or before To date.");
+      setDateError(filterCopy.invalidRange);
       fromDateRef.current?.focus();
       return;
     }
@@ -208,6 +245,7 @@ function FilterForm({
   const clear = () => {
     setDraft({ accountId: "", category: "", from: "", kind: "", to: "" });
     setDateError("");
+    if (!Object.values(appliedAsDraft).some(Boolean)) return;
     navigate(
       `/finance/transactions${buildFinanceSearch(ledgerId, {
         date: appliedFilters.portable.date,
@@ -218,48 +256,58 @@ function FilterForm({
 
   return (
     <form
-      aria-label="Transaction filters"
-      className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-card p-4"
+      aria-label={localizeTermsText(filterCopy.formLabel)}
+      className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-card p-3"
+      lang={locale}
       onSubmit={(event) => {
         event.preventDefault();
         apply();
       }}
     >
-      <FieldGroup className="grid min-w-0 gap-3 md:grid-cols-2 xl:grid-cols-5">
+      <FieldGroup className="grid min-w-0 items-end gap-x-3 gap-y-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[repeat(5,minmax(0,1fr))_auto]">
         <Field data-invalid={dateError ? true : undefined}>
-          <FieldLabel htmlFor="transaction-filter-from">From date</FieldLabel>
+          <FieldLabel htmlFor="transaction-filter-from">
+            {filterCopy.from}
+          </FieldLabel>
           <Input
             aria-describedby={dateError ? "transaction-date-error" : undefined}
             aria-invalid={dateError ? true : undefined}
             id="transaction-filter-from"
-            onChange={(event) =>
+            onChange={(event) => {
+              setDateError("");
               setDraft((current) => ({
                 ...current,
                 from: event.target.value,
-              }))
-            }
+              }));
+            }}
             ref={fromDateRef}
             type="date"
             value={draft.from}
           />
         </Field>
         <Field data-invalid={dateError ? true : undefined}>
-          <FieldLabel htmlFor="transaction-filter-to">To date</FieldLabel>
+          <FieldLabel htmlFor="transaction-filter-to">
+            {filterCopy.to}
+          </FieldLabel>
           <Input
+            aria-describedby={dateError ? "transaction-date-error" : undefined}
             aria-invalid={dateError ? true : undefined}
             id="transaction-filter-to"
-            onChange={(event) =>
+            onChange={(event) => {
+              setDateError("");
               setDraft((current) => ({
                 ...current,
                 to: event.target.value,
-              }))
-            }
+              }));
+            }}
             type="date"
             value={draft.to}
           />
         </Field>
         <Field>
-          <FieldLabel htmlFor="transaction-filter-account">Account</FieldLabel>
+          <FieldLabel htmlFor="transaction-filter-account">
+            {localizeTerms(historyCopy.columns.account)}
+          </FieldLabel>
           <NativeSelect
             disabled={accountsUnavailable}
             id="transaction-filter-account"
@@ -271,23 +319,31 @@ function FilterForm({
             }
             value={draft.accountId}
           >
-            <NativeSelectOption value="">All Accounts</NativeSelectOption>
+            <NativeSelectOption value="">
+              {localizeTermsText(filterCopy.allAccounts)}
+            </NativeSelectOption>
             {draft.accountId &&
             !accounts.some((account) => account.id === draft.accountId) ? (
               <NativeSelectOption value={draft.accountId}>
-                Selected Account unavailable
+                {accountsPending
+                  ? localizeTermsText(
+                      filterCopy.loadingAccount(draft.accountId),
+                    )
+                  : localizeTermsText(
+                      filterCopy.unavailableAccount(draft.accountId),
+                    )}
               </NativeSelectOption>
             ) : null}
             {accounts.map((account) => (
               <NativeSelectOption key={account.id} value={account.id}>
-                {referenceLabel(account)}
+                {accountLabels.text(account)}
               </NativeSelectOption>
             ))}
           </NativeSelect>
         </Field>
         <Field>
           <FieldLabel htmlFor="transaction-filter-kind">
-            Transaction kind
+            {filterCopy.kind}
           </FieldLabel>
           <NativeSelect
             id="transaction-filter-kind"
@@ -299,20 +355,23 @@ function FilterForm({
             }
             value={draft.kind}
           >
-            <NativeSelectOption value="">All kinds</NativeSelectOption>
-            <NativeSelectOption value="income">Income</NativeSelectOption>
-            <NativeSelectOption value="expense">Expense</NativeSelectOption>
-            <NativeSelectOption value="internalTransfer">
-              Internal Transfer
+            <NativeSelectOption value="">
+              {filterCopy.allKinds}
             </NativeSelectOption>
-            <NativeSelectOption value="balanceAdjustment">
-              Balance Adjustment
-            </NativeSelectOption>
+            {overviewKindOrder.map((kind) => (
+              <NativeSelectOption
+                key={kind}
+                lang={overviewKindLabels[kind].lang}
+                value={kind}
+              >
+                {overviewKindLabels[kind].label}
+              </NativeSelectOption>
+            ))}
           </NativeSelect>
         </Field>
         <Field>
           <FieldLabel htmlFor="transaction-filter-category">
-            Category
+            {localizeTerms(historyCopy.columns.category)}
           </FieldLabel>
           <NativeSelect
             id="transaction-filter-category"
@@ -324,16 +383,28 @@ function FilterForm({
             }
             value={draft.category}
           >
-            <NativeSelectOption value="">All Categories</NativeSelectOption>
+            <NativeSelectOption value="">
+              {localizeTermsText(filterCopy.allCategories)}
+            </NativeSelectOption>
             <NativeSelectOption value="uncategorized">
-              Uncategorized
+              {filterCopy.uncategorized}
             </NativeSelectOption>
             {draft.category.startsWith("category:") &&
             !categories.some(
               (category) => `category:${category.id}` === draft.category,
             ) ? (
               <NativeSelectOption value={draft.category}>
-                Selected Category unavailable
+                {categoriesPending
+                  ? localizeTermsText(
+                      filterCopy.loadingCategory(
+                        draft.category.slice("category:".length),
+                      ),
+                    )
+                  : localizeTermsText(
+                      filterCopy.unavailableCategory(
+                        draft.category.slice("category:".length),
+                      ),
+                    )}
               </NativeSelectOption>
             ) : null}
             {categories.map((category) => (
@@ -341,11 +412,17 @@ function FilterForm({
                 key={category.id}
                 value={`category:${category.id}`}
               >
-                {referenceLabel(category)}
+                {categoryLabels.text(category)}
               </NativeSelectOption>
             ))}
           </NativeSelect>
         </Field>
+        <div className="flex items-end gap-2 md:col-span-2 lg:col-span-1">
+          <Button type="submit">{filterCopy.apply}</Button>
+          <Button onClick={clear} type="button" variant="ghost">
+            {filterCopy.clear}
+          </Button>
+        </div>
       </FieldGroup>
       {dateError ? (
         <p
@@ -356,23 +433,11 @@ function FilterForm({
           {dateError}
         </p>
       ) : null}
-      <div className="flex flex-wrap items-center gap-2">
-        <Button aria-label="Apply filters" size="sm" type="submit">
-          Apply
-        </Button>
-        <Button
-          aria-label="Clear filters"
-          onClick={clear}
-          size="sm"
-          type="button"
-          variant="ghost"
-        >
-          Clear
-        </Button>
-        <p className="text-sm text-muted-foreground">
-          Editing filters does not change results until Apply.
+      {dirty ? (
+        <p className="text-xs text-muted-foreground" role="status">
+          {filterCopy.draftHint}
         </p>
-      </div>
+      ) : null}
     </form>
   );
 }
@@ -447,6 +512,24 @@ export function TransactionsDestination({
       select: (response) => CategoryResponse.array().parse(response.data),
     },
   });
+  const accountLabels = useMemo(
+    () =>
+      buildResourceReferenceLabels(
+        accountsQuery.data ?? [],
+        "Account",
+        filterIdentityOptions,
+      ),
+    [accountsQuery.data],
+  );
+  const categoryLabels = useMemo(
+    () =>
+      buildResourceReferenceLabels(
+        categoriesQuery.data ?? [],
+        "Category",
+        filterIdentityOptions,
+      ),
+    [categoriesQuery.data],
+  );
   const currenciesQuery = useListFinanceCurrencies({
     query: {
       select: (response) => CurrencyResponse.array().parse(response.data),
@@ -512,35 +595,75 @@ export function TransactionsDestination({
     focusRestorePending.current = false;
   }, [dialogKind, recordAvailable, workflowPending]);
   const [announcement, setAnnouncement] = useState<ReactNode>("");
-  const hasAppliedFilters = Boolean(
-    portable.from ||
-    portable.to ||
-    portable.kind ||
-    portable.uncategorized ||
-    resource.accountId ||
-    resource.categoryId,
-  );
   const appliedAccount = accountsQuery.data?.find(
     (account) => account.id === resource.accountId,
   );
   const appliedCategory = categoriesQuery.data?.find(
     (category) => category.id === resource.categoryId,
   );
-  const appliedFilterDescriptions = [
-    portable.from ? `From ${portable.from}` : null,
-    portable.to ? `To ${portable.to}` : null,
-    resource.accountId
-      ? `Account ${appliedAccount ? referenceLabel(appliedAccount) : "unavailable"}`
-      : null,
-    portable.kind
-      ? transactionKindLabels[portable.kind as TransactionKind]
-      : null,
-    portable.uncategorized === "true"
-      ? "Uncategorized"
-      : resource.categoryId
-        ? `Category ${appliedCategory ? referenceLabel(appliedCategory) : "unavailable"}`
-        : null,
-  ].filter((description): description is string => description !== null);
+  const appliedFilterDescriptions: Array<{
+    content: ReactNode;
+    key: string;
+  }> = [];
+  if (portable.from) {
+    appliedFilterDescriptions.push({
+      content: filterCopy.rangeFrom(portable.from),
+      key: "from",
+    });
+  }
+  if (portable.to) {
+    appliedFilterDescriptions.push({
+      content: filterCopy.rangeTo(portable.to),
+      key: "to",
+    });
+  }
+  if (resource.accountId) {
+    appliedFilterDescriptions.push({
+      content: appliedAccount ? (
+        <>
+          <span lang="en">{glossary.account}</span>{" "}
+          <ReferenceName parts={accountLabels.parts(appliedAccount)} />
+        </>
+      ) : accountsQuery.isPending ? (
+        localizeTerms(filterCopy.loadingAccount(resource.accountId))
+      ) : (
+        localizeTerms(filterCopy.unavailableAccount(resource.accountId))
+      ),
+      key: "account",
+    });
+  }
+  if (portable.kind) {
+    const kind = overviewKindLabels[portable.kind as TransactionKind];
+    appliedFilterDescriptions.push({
+      content: <span lang={kind.lang}>{kind.label}</span>,
+      key: "kind",
+    });
+  }
+  if (portable.uncategorized === "true") {
+    appliedFilterDescriptions.push({
+      content: (
+        <>
+          <span lang="en">{glossary.category}</span> {filterCopy.uncategorized}
+        </>
+      ),
+      key: "uncategorized",
+    });
+  } else if (resource.categoryId) {
+    appliedFilterDescriptions.push({
+      content: appliedCategory ? (
+        <>
+          <span lang="en">{glossary.category}</span>{" "}
+          <ReferenceName parts={categoryLabels.parts(appliedCategory)} />
+        </>
+      ) : categoriesQuery.isPending ? (
+        localizeTerms(filterCopy.loadingCategory(resource.categoryId))
+      ) : (
+        localizeTerms(filterCopy.unavailableCategory(resource.categoryId))
+      ),
+      key: "category",
+    });
+  }
+  const hasAppliedFilters = appliedFilterDescriptions.length > 0;
   const openTransactionDialog = (
     kind: RecordTransactionKind,
     invoker: HTMLButtonElement,
@@ -599,11 +722,30 @@ export function TransactionsDestination({
         className="flex flex-wrap items-center justify-between gap-3"
         role="group"
       >
-        <p className="min-w-0 flex-1 text-sm [overflow-wrap:anywhere] text-muted-foreground">
-          {hasAppliedFilters
-            ? `Applied filters: ${appliedFilterDescriptions.join(" · ")}`
-            : "No filters applied. Showing all transactions in backend order."}
-        </p>
+        <div
+          aria-label={filterCopy.appliedLabel}
+          className="min-w-0 flex-1"
+          lang={locale}
+          role="group"
+        >
+          <p className="text-sm [overflow-wrap:anywhere] text-muted-foreground">
+            {hasAppliedFilters ? (
+              <>
+                <span className="font-medium text-foreground">
+                  {filterCopy.appliedLabel}：
+                </span>
+                {appliedFilterDescriptions.map((description, index) => (
+                  <Fragment key={description.key}>
+                    {index > 0 ? <span> · </span> : null}
+                    {description.content}
+                  </Fragment>
+                ))}
+              </>
+            ) : (
+              localizeTerms(filterCopy.noApplied)
+            )}
+          </p>
+        </div>
         <RecordTransactionMenu
           disabled={!recordAvailable}
           id="record-transaction-trigger"
@@ -651,11 +793,14 @@ export function TransactionsDestination({
       ) : null}
       {dialogKind ? null : dependencyRecovery}
       <FilterForm
-        key={appliedFilterKey(appliedFilters)}
+        accountLabels={accountLabels}
         accounts={accountsQuery.data ?? []}
+        accountsPending={accountsQuery.isPending}
         accountsUnavailable={accountsQuery.isError}
         appliedFilters={appliedFilters}
+        categoryLabels={categoryLabels}
         categories={categoriesQuery.data ?? []}
+        categoriesPending={categoriesQuery.isPending}
         ledgerId={ledgerId}
       />
       <TransactionHistory

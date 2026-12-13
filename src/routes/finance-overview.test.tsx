@@ -374,10 +374,10 @@ describe("Finance Overview", () => {
         `/finance/transactions?ledger=${selectedLedger.id}&from=${month}-01&to=${lastDate}`,
       );
       await user.click(drilldown);
-      expect(await screen.findByLabelText("From date")).toHaveValue(
+      expect(await screen.findByLabelText("起始日期")).toHaveValue(
         `${month}-01`,
       );
-      expect(screen.getByLabelText("To date")).toHaveValue(lastDate);
+      expect(screen.getByLabelText("结束日期")).toHaveValue(lastDate);
       await waitFor(() => {
         const request = historyRequests.find(
           (url) => url.searchParams.get("toDate") === lastDate,

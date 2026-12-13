@@ -38,6 +38,16 @@ export function localizeTerms(message: string): ReactNode {
   });
 }
 
+/**
+ * Render a catalog message as plain text for native option elements, where
+ * markup cannot carry per-term language boundaries.
+ */
+export function localizeTermsText(message: string): string {
+  return message.replace(/\{([a-zA-Z]+)\}/g, (part, term: string) =>
+    term in glossary ? glossary[term as keyof typeof glossary] : part,
+  );
+}
+
 // The first locale is a typed catalog; no provider or locale state is needed.
 export const messages = {
   app: {
@@ -204,6 +214,32 @@ export const messages = {
       },
     },
     transactions: {
+      filters: {
+        formLabel: "筛选 {transaction}",
+        from: "起始日期",
+        to: "结束日期",
+        kind: "类型",
+        allAccounts: "全部 {account}",
+        allKinds: "全部类型",
+        allCategories: "全部 {category}",
+        uncategorized: "未分类",
+        apply: "应用",
+        clear: "清除",
+        draftHint: "筛选修改尚未应用，结果仍对应已应用的筛选。",
+        invalidRange: "起始日期不能晚于结束日期。",
+        appliedLabel: "已应用筛选",
+        noApplied: "全部 {transaction}，按后端顺序显示。",
+        rangeFrom: (date: string) => `从 ${date}`,
+        rangeTo: (date: string) => `至 ${date}`,
+        loadingAccount: (id: string) =>
+          `正在加载所选 {account}（{account} ID ${id}）`,
+        unavailableAccount: (id: string) =>
+          `所选 {account} 不可用（{account} ID ${id}）`,
+        loadingCategory: (id: string) =>
+          `正在加载所选 {category}（{category} ID ${id}）`,
+        unavailableCategory: (id: string) =>
+          `所选 {category} 不可用（{category} ID ${id}）`,
+      },
       history: {
         tableLabel: "{transaction} 流水",
         tableCaption: "按后端返回顺序显示。",
@@ -250,6 +286,7 @@ export const messages = {
         rowLabel: (kind: string, date: string, id: string) =>
           `${kind}，${date}，Transaction ID ${id}`,
         archivedSuffix: "（已归档）",
+        activeSuffix: "（启用）",
         identitySuffix: (resource: "Account" | "Category", id: string) =>
           `（${resource} ID ${id}）`,
         updated: (kind: string) => `已更新${kind}。`,
