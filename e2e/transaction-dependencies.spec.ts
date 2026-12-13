@@ -232,7 +232,7 @@ for (const [dependency, label] of [
     await expect(page.getByRole("row", { name: /Transaction ID/ })).toHaveCount(
       2,
     );
-    await page.getByLabel("From date").fill("2026-10-03");
+    await page.getByLabel("起始日期").fill("2026-10-03");
     await accessible(page);
     const before = [...api.requests];
     api.failed.clear();
@@ -247,15 +247,15 @@ for (const [dependency, label] of [
     api.release();
     await expect(page.getByText(`${label}数据已恢复。`)).toBeVisible();
     await expect(retry).toBeFocused();
-    await expect(page.getByLabel("From date")).toHaveValue("2026-10-03");
+    await expect(page.getByLabel("起始日期")).toHaveValue("2026-10-03");
     await expect(
       page
-        .getByRole("form", { name: "Transaction filters" })
+        .getByRole("form", { name: "筛选 Transaction" })
         .getByLabel("Account", { exact: true }),
     ).toHaveValue(accounts[0].id);
     await expect(
       page
-        .getByRole("form", { name: "Transaction filters" })
+        .getByRole("form", { name: "筛选 Transaction" })
         .getByLabel("Category", { exact: true }),
     ).toHaveValue(`category:${categories[0].id}`);
     await expect(page.getByRole("row", { name: /Transaction ID/ })).toHaveCount(
@@ -288,7 +288,7 @@ for (const [dependency, label] of [
     api.release();
     await expect(page.getByText(`${label}数据已恢复。`)).toBeVisible();
     await expect(retry).toBeFocused();
-    await expect(page.getByLabel("From date")).toHaveValue("2026-10-03");
+    await expect(page.getByLabel("起始日期")).toHaveValue("2026-10-03");
     await expect(page.getByRole("row", { name: /Transaction ID/ })).toHaveCount(
       2,
     );

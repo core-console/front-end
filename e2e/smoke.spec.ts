@@ -2976,8 +2976,8 @@ test("drills into the selected Overview month and restores context with Back", a
     name: "Transactions",
     exact: true,
   });
-  await expect(transactions.getByLabel("From date")).toHaveValue("2026-08-01");
-  await expect(transactions.getByLabel("To date")).toHaveValue("2026-08-31");
+  await expect(transactions.getByLabel("起始日期")).toHaveValue("2026-08-01");
+  await expect(transactions.getByLabel("结束日期")).toHaveValue("2026-08-31");
   await expect(
     transactions.getByRole("row", {
       name: /收入，2026-08-31，Transaction ID /,
@@ -3052,20 +3052,18 @@ test("drills into the selected Overview month and restores context with Back", a
   ).toHaveCount(4);
 
   await transactions
-    .getByLabel("Transaction kind", { exact: true })
+    .getByLabel("类型", { exact: true })
     .selectOption("expense");
-  await transactions
-    .getByRole("button", { name: "Apply filters", exact: true })
-    .click();
+  await transactions.getByRole("button", { name: "应用", exact: true }).click();
   await expect(page).toHaveURL(`${historyUrl}&kind=expense`);
   await expect(
     transactions.getByRole("row", { name: /Transaction ID/ }),
   ).toHaveCount(1);
   await page.goBack();
   await expect(page).toHaveURL(historyUrl);
-  await expect(
-    transactions.getByLabel("Transaction kind", { exact: true }),
-  ).toHaveValue("");
+  await expect(transactions.getByLabel("类型", { exact: true })).toHaveValue(
+    "",
+  );
   await page.goBack();
   await expect(page).toHaveURL(augustUrl);
   await expect(
@@ -3515,10 +3513,10 @@ test("renders accessible responsive Finance Transactions with opaque pagination"
   );
 
   await transactions
-    .getByRole("combobox", { name: "Transaction kind" })
+    .getByRole("combobox", { name: "类型" })
     .selectOption("expense");
   await expect(page).not.toHaveURL(/kind=expense/);
-  await transactions.getByRole("button", { name: "Apply filters" }).click();
+  await transactions.getByRole("button", { name: "应用" }).click();
   await expect(page).toHaveURL(/kind=expense/);
   expectNoBrowserErrors(errors);
 });
@@ -3718,9 +3716,11 @@ for (const viewportWidth of [1024, 1280, 1440, 1920]) {
       `/finance/transactions?ledger=${financeLedgers[0]!.id}&account_id=${longTransactionAccount.id}&category_id=${longTransactionCategory.id}`,
     );
 
-    const appliedFilters = transactions.getByText(
-      `Applied filters: Account ${longTransactionAccountName} · Category ${longTransactionCategoryName}`,
-      { exact: true },
+    const appliedFilters = transactions.getByRole("group", {
+      name: "已应用筛选",
+    });
+    await expect(appliedFilters).toContainText(
+      `已应用筛选：Account ${longTransactionAccountName} · Category ${longTransactionCategoryName}`,
     );
     const transaction = transactions.getByRole("row", {
       name: /^收入，2026-08-16，Transaction ID /,

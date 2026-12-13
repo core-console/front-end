@@ -28,10 +28,10 @@ import {
 } from "@/components/finance/overview-transaction-kind";
 import { TransactionDeleteDialog } from "@/components/finance/transaction-detail";
 import { TransactionEditDialog } from "@/components/finance/transaction-edit-dialog";
+import { ReferenceName } from "@/components/finance/reference-name";
 import {
   buildTransactionListIdentity,
   type TransactionListIdentity,
-  type TransactionReferenceParts,
 } from "@/components/finance/transaction-list-identity";
 import { Button } from "@/components/ui/button";
 import {
@@ -60,20 +60,6 @@ const copy = messages.finance.transactions.history;
 function KindName({ kind }: { kind: TransactionKind }) {
   const label = overviewKindLabels[kind];
   return <span lang={label.lang}>{label.label}</span>;
-}
-
-function ReferenceName({ parts }: { parts: TransactionReferenceParts }) {
-  return (
-    <>
-      {parts.fallback ? <span lang="en">{parts.name}</span> : parts.name}
-      {parts.archived ? copy.archivedSuffix : null}
-      {parts.identityId ? (
-        <>
-          （<span lang="en">{parts.resource} ID</span> {parts.identityId}）
-        </>
-      ) : null}
-    </>
-  );
 }
 
 function TransactionActionContext({
@@ -523,6 +509,7 @@ export function TransactionHistory({
   const identity = useMemo(
     () =>
       buildTransactionListIdentity(transactions, accounts, categories, {
+        activeSuffix: copy.activeSuffix,
         archivedSuffix: copy.archivedSuffix,
         identitySuffix: copy.identitySuffix,
       }),

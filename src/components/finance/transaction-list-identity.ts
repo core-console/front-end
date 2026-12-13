@@ -5,12 +5,14 @@ type Transaction = TransactionHistoryPageResponseOutput["items"][number];
 type Reference = { id: string; name: string; status: string };
 type TransactionListIdentityOptions = {
   /** Localized suffixes; English defaults serve non-localized callers. */
+  activeSuffix?: string;
   archivedSuffix?: string;
   identitySuffix?: (resource: "Account" | "Category", id: string) => string;
   /** User Category names that collide with the unclassified filter label. */
   unclassifiedLabels?: readonly string[];
 };
 export type TransactionReferenceParts = {
+  activeStatusCollision: boolean;
   archived: boolean;
   fallback: boolean;
   identityId: string | undefined;
@@ -19,12 +21,13 @@ export type TransactionReferenceParts = {
 };
 const defaultUnclassifiedLabels = ["uncategorized", "未分类"];
 
-function referenceLabels(
+export function buildResourceReferenceLabels(
   references: readonly Reference[],
   resource: "Account" | "Category",
   options?: TransactionListIdentityOptions,
 ) {
   const archivedSuffix = options?.archivedSuffix ?? " (archived)";
+  const activeSuffix = options?.activeSuffix ?? " (active)";
   const identitySuffix =
     options?.identitySuffix ??
     ((kind: "Account" | "Category", id: string) => ` (${kind} ID ${id})`);
@@ -53,6 +56,8 @@ function referenceLabels(
       (identitiesByName.get(nameWithStatus(reference).toLowerCase())?.size ??
         0) > 1;
     return {
+      activeStatusCollision:
+        reference.status === "active" && name.endsWith(archivedSuffix),
       archived: reference.status === "archived",
       fallback: !name,
       identityId: ambiguous ? reference.id : undefined,
@@ -64,7 +69,13 @@ function referenceLabels(
     parts,
     text: (reference: Reference) => {
       const label = parts(reference);
-      return `${label.name}${label.archived ? archivedSuffix : ""}${
+      const statusSuffix =
+        label.archived && !label.name.endsWith(archivedSuffix)
+          ? archivedSuffix
+          : label.activeStatusCollision
+            ? activeSuffix
+            : "";
+      return `${label.name}${statusSuffix}${
         label.identityId ? identitySuffix(resource, label.identityId) : ""
       }`;
     },
@@ -129,8 +140,12 @@ export function buildTransactionListIdentity(
     ids.push(transaction.id);
     contexts.set(context, ids);
   }
-  const accountLabels = referenceLabels(accountReferences, "Account", options);
-  const categoryLabels = referenceLabels(
+  const accountLabels = buildResourceReferenceLabels(
+    accountReferences,
+    "Account",
+    options,
+  );
+  const categoryLabels = buildResourceReferenceLabels(
     categoryReferences,
     "Category",
     options,
