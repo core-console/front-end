@@ -4,10 +4,20 @@ import { formatFinanceMoney } from "@/components/finance/finance-money";
 type Transaction = TransactionHistoryPageResponseOutput["items"][number];
 type Reference = { id: string; name: string; status: string };
 type TransactionListIdentityOptions = {
-  /** Localized suffixes; the English defaults serve the history list. */
+  /** Localized suffixes; English defaults serve non-localized callers. */
   archivedSuffix?: string;
   identitySuffix?: (resource: "Account" | "Category", id: string) => string;
+  /** User Category names that collide with the unclassified filter label. */
+  unclassifiedLabels?: readonly string[];
 };
+export type TransactionReferenceParts = {
+  archived: boolean;
+  fallback: boolean;
+  identityId: string | undefined;
+  name: string;
+  resource: "Account" | "Category";
+};
+const defaultUnclassifiedLabels = ["uncategorized", "未分类"];
 
 function referenceLabels(
   references: readonly Reference[],
@@ -18,6 +28,11 @@ function referenceLabels(
   const identitySuffix =
     options?.identitySuffix ??
     ((kind: "Account" | "Category", id: string) => ` (${kind} ID ${id})`);
+  const unclassifiedLabels = new Set(
+    (options?.unclassifiedLabels ?? defaultUnclassifiedLabels).map((label) =>
+      label.trim().toLowerCase(),
+    ),
+  );
   const nameWithStatus = (reference: Reference) =>
     `${reference.name.trim() || resource}${reference.status === "archived" ? archivedSuffix : ""}`;
   const identitiesByName = new Map<string, Set<string>>();
@@ -29,15 +44,30 @@ function referenceLabels(
       identitiesByName.set(key, identities);
     }
   }
-  return (reference: Reference) => {
+  const parts = (reference: Reference): TransactionReferenceParts => {
     const name = reference.name.trim();
     const ambiguous =
       !name ||
-      (resource === "Category" && name.toLowerCase() === "uncategorized") ||
+      (resource === "Category" && unclassifiedLabels.has(name.toLowerCase())) ||
       (identitiesByName.get(name.toLowerCase())?.size ?? 0) > 1 ||
       (identitiesByName.get(nameWithStatus(reference).toLowerCase())?.size ??
         0) > 1;
-    return `${nameWithStatus(reference)}${ambiguous ? identitySuffix(resource, reference.id) : ""}`;
+    return {
+      archived: reference.status === "archived",
+      fallback: !name,
+      identityId: ambiguous ? reference.id : undefined,
+      name: name || resource,
+      resource,
+    };
+  };
+  return {
+    parts,
+    text: (reference: Reference) => {
+      const label = parts(reference);
+      return `${label.name}${label.archived ? archivedSuffix : ""}${
+        label.identityId ? identitySuffix(resource, label.identityId) : ""
+      }`;
+    },
   };
 }
 
@@ -99,9 +129,17 @@ export function buildTransactionListIdentity(
     ids.push(transaction.id);
     contexts.set(context, ids);
   }
+  const accountLabels = referenceLabels(accountReferences, "Account", options);
+  const categoryLabels = referenceLabels(
+    categoryReferences,
+    "Category",
+    options,
+  );
   return {
-    account: referenceLabels(accountReferences, "Account", options),
-    category: referenceLabels(categoryReferences, "Category", options),
+    account: accountLabels.text,
+    accountParts: accountLabels.parts,
+    category: categoryLabels.text,
+    categoryParts: categoryLabels.parts,
     ambiguousTransactions: new Set(
       [...contexts.values()].filter((ids) => ids.length > 1).flat(),
     ),

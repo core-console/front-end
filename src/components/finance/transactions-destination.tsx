@@ -1,10 +1,8 @@
-import { useInfiniteQuery, useMutationState } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMutationState } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 
 import {
-  getListFinanceTransactionsQueryKey,
-  listFinanceTransactions,
   useListFinanceAccounts,
   useListFinanceCategories,
   useListFinanceCurrencies,
@@ -14,20 +12,9 @@ import {
   CategoryResponse,
   CurrencyResponse,
   ListFinanceTransactionsParams,
-  TransactionHistoryPageResponse,
 } from "@/api/generated/schemas";
-import type {
-  FinanceTransactionResponseOutput,
-  TransactionHistoryPageResponseOutput,
-} from "@/api/generated/schemas";
+import type { FinanceTransactionResponseOutput } from "@/api/generated/schemas";
 import { BalanceAdjustmentFormDialog } from "@/components/finance/balance-adjustment-form-dialog";
-import {
-  formatFinanceMoney,
-  formatSignedFinanceMoney,
-} from "@/components/finance/finance-money";
-import { TransactionDeleteDialog } from "@/components/finance/transaction-detail";
-import { TransactionEditDialog } from "@/components/finance/transaction-edit-dialog";
-import { BalanceAdjustmentEditDialog } from "@/components/finance/balance-adjustment-edit-dialog";
 import {
   buildFinanceSearch,
   type FinanceRouteState,
@@ -36,10 +23,7 @@ import {
 import { InternalTransferFormDialog } from "@/components/finance/internal-transfer-form-dialog";
 import { TransactionFormDialog } from "@/components/finance/transaction-form-dialog";
 import { TransactionDependencyStatus } from "@/components/finance/transaction-dependency-status";
-import {
-  buildTransactionListIdentity,
-  type TransactionListIdentity,
-} from "@/components/finance/transaction-list-identity";
+import { TransactionHistory } from "@/components/finance/transaction-history";
 import { glossary, messages } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import {
@@ -49,22 +33,13 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyTitle,
-} from "@/components/ui/empty";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   NativeSelect,
   NativeSelectOption,
 } from "@/components/ui/native-select";
-import { Skeleton } from "@/components/ui/skeleton";
 
-type Transaction = TransactionHistoryPageResponseOutput["items"][number];
 type OrdinaryTransactionKind = "expense" | "income";
 type RecordTransactionKind =
   OrdinaryTransactionKind | "balanceAdjustment" | "internalTransfer";
@@ -81,23 +56,12 @@ type FilterDraft = {
   to: string;
 };
 
-const transactionDateFormatter = new Intl.DateTimeFormat("en", {
-  day: "numeric",
-  month: "long",
-  timeZone: "UTC",
-  year: "numeric",
-});
-
 const transactionKindLabels = {
   balanceAdjustment: "Balance Adjustment",
   expense: "Expense",
   income: "Income",
   internalTransfer: "Internal Transfer",
 } as const;
-
-function formatTransactionDate(value: string) {
-  return transactionDateFormatter.format(new Date(`${value}T00:00:00Z`));
-}
 
 function referenceLabel(reference: { name: string; status: string }) {
   return `${reference.name}${
@@ -162,11 +126,11 @@ function RecordTransactionMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        render={<Button disabled={disabled} id={id} size="sm" />}
+        render={<Button disabled={disabled} id={id} lang="en" size="sm" />}
       >
         Record transaction
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      <DropdownMenuContent align="end" lang="en">
         <DropdownMenuGroup>
           <DropdownMenuItem onClick={() => selectKind("expense")}>
             Expense
@@ -413,126 +377,6 @@ function FilterForm({
   );
 }
 
-function TransactionSemantics({
-  transaction,
-  identity,
-}: {
-  transaction: Transaction;
-  identity: TransactionListIdentity;
-}) {
-  if (transaction.kind === "income" || transaction.kind === "expense") {
-    return (
-      <>
-        <p className="font-medium tabular-nums">
-          {formatFinanceMoney(transaction.economicAmount)}
-        </p>
-        <p className="text-sm text-muted-foreground">
-          {transaction.kind === "income" ? "Into" : "From"}{" "}
-          {identity.account(transaction.account)}
-        </p>
-      </>
-    );
-  }
-
-  if (transaction.kind === "internalTransfer") {
-    return (
-      <>
-        <p className="font-medium tabular-nums">
-          {formatFinanceMoney(transaction.sourceAmount)} from{" "}
-          {identity.account(transaction.sourceAccount)}
-        </p>
-        <p className="text-sm text-muted-foreground">
-          {formatFinanceMoney(transaction.destinationAmount)} to{" "}
-          {identity.account(transaction.destinationAccount)}
-        </p>
-      </>
-    );
-  }
-
-  return (
-    <>
-      <p className="font-medium tabular-nums">
-        Correction {formatSignedFinanceMoney(transaction.correctionDelta)}
-      </p>
-      <p className="text-sm text-muted-foreground">
-        Adjusts {identity.account(transaction.account)}
-      </p>
-    </>
-  );
-}
-
-function TransactionRow({
-  href,
-  identity,
-  onDelete,
-  onEdit,
-  transaction,
-}: {
-  href: string;
-  identity: TransactionListIdentity;
-  onDelete: () => void;
-  onEdit: (invoker: HTMLButtonElement) => void;
-  transaction: Transaction;
-}) {
-  const date = formatTransactionDate(transaction.transactionDate);
-  const kind = transactionKindLabels[transaction.kind];
-
-  return (
-    <article
-      aria-label={`${kind} on ${date}`}
-      className="grid min-w-0 gap-3 border-b border-border p-4 last:border-b-0 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_9rem] @6xl/history:grid-cols-[8.5rem_10rem_minmax(15rem,1fr)_minmax(9rem,0.65fr)_minmax(10rem,0.8fr)_9rem] @6xl/history:items-center"
-    >
-      <p className="text-sm font-medium">{date}</p>
-      <p className="text-sm">{kind}</p>
-      <div className="flex min-w-0 flex-col gap-1 [overflow-wrap:anywhere]">
-        <TransactionSemantics transaction={transaction} identity={identity} />
-      </div>
-      <p className="min-w-0 text-sm [overflow-wrap:anywhere] text-muted-foreground">
-        {transaction.kind === "income" || transaction.kind === "expense"
-          ? transaction.categoryAllocations[0]!.category
-            ? identity.category(transaction.categoryAllocations[0]!.category!)
-            : "Uncategorized"
-          : "Not applicable"}
-      </p>
-      <div className="min-w-0 text-sm [overflow-wrap:anywhere] text-muted-foreground">
-        <p className="line-clamp-2">{transaction.note ?? "No note"}</p>
-        {identity.ambiguousTransactions.has(transaction.id) ? (
-          <p className="text-xs [overflow-wrap:anywhere]">
-            Transaction ID {transaction.id}
-          </p>
-        ) : null}
-      </div>
-      <div className="flex w-max items-center gap-1 justify-self-end md:col-start-3 md:row-start-1 @6xl/history:col-auto @6xl/history:row-auto">
-        <Link
-          aria-label={`View details for ${kind} on ${date}, Transaction ID ${transaction.id}`}
-          className="inline-flex h-6 items-center justify-center rounded px-2 text-xs font-medium hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-          to={href}
-        >
-          View
-        </Link>
-        <Button
-          aria-label={`Edit ${kind} on ${date}, Transaction ID ${transaction.id}`}
-          onClick={(event) => onEdit(event.currentTarget)}
-          size="xs"
-          type="button"
-          variant="ghost"
-        >
-          Edit
-        </Button>
-        <Button
-          aria-label={`Delete ${kind} on ${date}, Transaction ID ${transaction.id}`}
-          onClick={onDelete}
-          size="xs"
-          type="button"
-          variant="ghost"
-        >
-          Delete
-        </Button>
-      </div>
-    </article>
-  );
-}
-
 export function TransactionsDestination({
   ledgerId,
   portable,
@@ -546,11 +390,6 @@ export function TransactionsDestination({
   const [dialogKind, setDialogKind] = useState<RecordTransactionKind | null>(
     null,
   );
-  const [deleteTarget, setDeleteTarget] = useState<Transaction | null>(null);
-  const restoreDeleteFocus = useRef(false);
-  const [editTarget, setEditTarget] = useState<Transaction | null>(null);
-  const editInvoker = useRef<HTMLButtonElement | null>(null);
-  const restoreEditFocus = useRef(false);
   const dialogInvoker = useRef<HTMLButtonElement | null>(null);
   const focusRestorePending = useRef(false);
   const appliedFilters = useMemo<AppliedFilters>(
@@ -672,104 +511,7 @@ export function TransactionsDestination({
     target.focus();
     focusRestorePending.current = false;
   }, [dialogKind, recordAvailable, workflowPending]);
-  useEffect(() => {
-    if (editTarget || !restoreEditFocus.current) return;
-    const invoker = editInvoker.current;
-    const target =
-      invoker?.isConnected && !invoker.disabled
-        ? invoker
-        : document.getElementById("finance-title");
-    target?.focus();
-    restoreEditFocus.current = false;
-  }, [editTarget]);
-  useEffect(() => {
-    if (deleteTarget || !restoreDeleteFocus.current) return;
-    document.getElementById("finance-title")?.focus();
-    restoreDeleteFocus.current = false;
-  }, [deleteTarget]);
-  const [announcement, setAnnouncement] = useState("");
-  const paginationSnapshot = useRef({ count: 0, key: "", pages: 0 });
-  const transactionsQueryKey = useMemo(
-    () => [...getListFinanceTransactionsQueryKey(ledgerId, params), "infinite"],
-    [ledgerId, params],
-  );
-  const transactionsQuery = useInfiniteQuery({
-    initialPageParam: undefined as string | undefined,
-    queryFn: async ({
-      pageParam,
-      signal,
-    }): Promise<TransactionHistoryPageResponseOutput> => {
-      const response = await listFinanceTransactions(
-        ledgerId,
-        {
-          ...params,
-          ...(pageParam === undefined ? {} : { cursor: pageParam }),
-        },
-        { signal },
-      );
-      return TransactionHistoryPageResponse.parse(response.data);
-    },
-    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
-    queryKey: transactionsQueryKey,
-  });
-  const transactions = useMemo(() => {
-    const seen = new Set<string>();
-    const result: Transaction[] = [];
-
-    for (const page of transactionsQuery.data?.pages ?? []) {
-      for (const transaction of page.items) {
-        if (seen.has(transaction.id)) continue;
-        seen.add(transaction.id);
-        result.push(transaction);
-      }
-    }
-
-    return result;
-  }, [transactionsQuery.data?.pages]);
-  const listIdentity = useMemo(
-    () =>
-      buildTransactionListIdentity(
-        transactions,
-        accountsQuery.data,
-        categoriesQuery.data,
-      ),
-    [transactions, accountsQuery.data, categoriesQuery.data],
-  );
-  const queryIdentity = `${ledgerId}|${appliedFilterKey(appliedFilters)}`;
-
-  useEffect(() => {
-    const pageCount = transactionsQuery.data?.pages.length ?? 0;
-    const previous = paginationSnapshot.current;
-
-    if (previous.key !== queryIdentity) {
-      paginationSnapshot.current = {
-        count: transactions.length,
-        key: queryIdentity,
-        pages: pageCount,
-      };
-      setAnnouncement("");
-      return;
-    }
-
-    if (previous.pages > 0 && pageCount > previous.pages) {
-      const added = transactions.length - previous.count;
-      if (added > 0) {
-        setAnnouncement(
-          `${added} more transaction${added === 1 ? "" : "s"} loaded.`,
-        );
-      }
-    }
-
-    paginationSnapshot.current = {
-      count: transactions.length,
-      key: queryIdentity,
-      pages: pageCount,
-    };
-  }, [
-    queryIdentity,
-    transactions.length,
-    transactionsQuery.data?.pages.length,
-  ]);
+  const [announcement, setAnnouncement] = useState<ReactNode>("");
   const hasAppliedFilters = Boolean(
     portable.from ||
     portable.to ||
@@ -850,114 +592,6 @@ export function TransactionsDestination({
     </>
   );
 
-  let historyContent;
-
-  if (transactionsQuery.isPending) {
-    historyContent = (
-      <div
-        aria-label="Loading Transactions"
-        className="flex flex-col gap-3"
-        role="status"
-      >
-        <Skeleton className="h-16 w-full" />
-        <Skeleton className="h-24 w-full" />
-        <Skeleton className="h-24 w-full" />
-      </div>
-    );
-  } else if (transactionsQuery.isError && !transactionsQuery.data) {
-    historyContent = (
-      <div
-        className="flex flex-col gap-3 rounded-lg border border-border p-6"
-        role="alert"
-      >
-        <p>Transactions could not be loaded. Try again.</p>
-        <Button
-          className="self-start"
-          onClick={() => void transactionsQuery.refetch()}
-          size="sm"
-          variant="outline"
-        >
-          Retry
-        </Button>
-      </div>
-    );
-  } else if (transactions.length === 0) {
-    historyContent = (
-      <Empty className="border border-border bg-card">
-        <EmptyHeader>
-          <EmptyTitle>
-            <h2>
-              {hasAppliedFilters
-                ? "No matching transactions"
-                : "No transactions yet"}
-            </h2>
-          </EmptyTitle>
-          <EmptyDescription>
-            {hasAppliedFilters
-              ? "No history matches every applied filter. Clear filters to see all activity."
-              : "Recorded Finance activity for this Ledger will appear here."}
-          </EmptyDescription>
-        </EmptyHeader>
-        <EmptyContent>
-          {hasAppliedFilters ? (
-            <Button
-              onClick={() =>
-                navigate(
-                  `/finance/transactions${buildFinanceSearch(ledgerId, {
-                    date: portable.date,
-                    month: portable.month,
-                  })}`,
-                )
-              }
-              size="sm"
-              type="button"
-              variant="outline"
-            >
-              Clear filters
-            </Button>
-          ) : (
-            <RecordTransactionMenu
-              disabled={!recordAvailable}
-              id="record-transaction-empty-trigger"
-              onSelect={openTransactionDialog}
-              transferAvailable={transferAvailable}
-            />
-          )}
-        </EmptyContent>
-      </Empty>
-    );
-  } else {
-    historyContent = (
-      <div className="@container/history min-w-0 rounded-lg border border-border bg-card">
-        {/* Six columns need the history's available width, including room for all actions. */}
-        <div
-          aria-hidden="true"
-          className="hidden grid-cols-[8.5rem_10rem_minmax(15rem,1fr)_minmax(9rem,0.65fr)_minmax(10rem,0.8fr)_9rem] gap-3 border-b border-border px-4 py-2 text-sm font-medium @6xl/history:grid"
-        >
-          <span>Date</span>
-          <span>Kind</span>
-          <span>Amount / Account relationship</span>
-          <span>Category</span>
-          <span>Note</span>
-          <span>Actions</span>
-        </div>
-        {transactions.map((transaction) => (
-          <TransactionRow
-            identity={listIdentity}
-            href={`/finance/transactions/${transaction.id}${buildFinanceSearch(ledgerId, appliedFilters.portable, appliedFilters.resource)}`}
-            key={transaction.id}
-            onDelete={() => setDeleteTarget(transaction)}
-            onEdit={(invoker) => {
-              editInvoker.current = invoker;
-              setEditTarget(transaction);
-            }}
-            transaction={transaction}
-          />
-        ))}
-      </div>
-    );
-  }
-
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <div
@@ -1024,111 +658,36 @@ export function TransactionsDestination({
         categories={categoriesQuery.data ?? []}
         ledgerId={ledgerId}
       />
-      {historyContent}
-      {transactionsQuery.isFetchNextPageError ? (
-        <div
-          className="flex flex-wrap items-center justify-center gap-3 rounded-lg border border-border p-3"
-          role="alert"
-        >
-          <p className="text-sm">
-            More transactions could not be loaded. Existing results are still
-            available.
-          </p>
-          <Button
-            disabled={transactionsQuery.isFetchingNextPage}
-            onClick={() =>
-              void transactionsQuery.fetchNextPage({ cancelRefetch: false })
-            }
-            size="sm"
-            type="button"
-            variant="outline"
-          >
-            {transactionsQuery.isFetchingNextPage
-              ? "Loading more…"
-              : "Retry loading more"}
-          </Button>
-        </div>
-      ) : transactionsQuery.hasNextPage ? (
-        <Button
-          className="self-center"
-          disabled={transactionsQuery.isFetchingNextPage}
-          onClick={() =>
-            void transactionsQuery.fetchNextPage({ cancelRefetch: false })
-          }
-          type="button"
-          variant="outline"
-        >
-          {transactionsQuery.isFetchingNextPage ? "Loading more…" : "Load more"}
-        </Button>
-      ) : null}
+      <TransactionHistory
+        accounts={accountsQuery.data}
+        categories={categoriesQuery.data}
+        emptyAction={
+          <RecordTransactionMenu
+            disabled={!recordAvailable}
+            id="record-transaction-empty-trigger"
+            onSelect={openTransactionDialog}
+            transferAvailable={transferAvailable}
+          />
+        }
+        filterKey={appliedFilterKey(appliedFilters)}
+        hasAppliedFilters={hasAppliedFilters}
+        ledgerId={ledgerId}
+        onAnnounce={setAnnouncement}
+        onClearFilters={() =>
+          navigate(
+            `/finance/transactions${buildFinanceSearch(ledgerId, {
+              date: portable.date,
+              month: portable.month,
+            })}`,
+          )
+        }
+        params={params}
+        portable={appliedFilters.portable}
+        resource={appliedFilters.resource}
+      />
       <p aria-live="polite" className="sr-only" role="status">
         {announcement}
       </p>
-      {deleteTarget ? (
-        <TransactionDeleteDialog
-          onClose={() => setDeleteTarget(null)}
-          onDeleted={() => {
-            restoreDeleteFocus.current = true;
-            setAnnouncement(
-              `${transactionKindLabels[deleteTarget.kind]} deleted.`,
-            );
-            setDeleteTarget(null);
-          }}
-          onUnavailable={() => {
-            restoreDeleteFocus.current = true;
-            setAnnouncement("Transaction unavailable. It was already removed.");
-            setDeleteTarget(null);
-          }}
-          open
-          transaction={deleteTarget}
-        />
-      ) : null}
-      {editTarget?.kind === "balanceAdjustment" ? (
-        <BalanceAdjustmentEditDialog
-          ledgerId={ledgerId}
-          transactionId={editTarget.id}
-          onClose={() => {
-            restoreEditFocus.current = true;
-            setEditTarget(null);
-          }}
-          onSaved={() => {
-            restoreEditFocus.current = true;
-            setAnnouncement("Balance Adjustment updated.");
-            setEditTarget(null);
-          }}
-          onRemoved={() => {
-            restoreEditFocus.current = true;
-            setAnnouncement("Balance Adjustment removed.");
-            setEditTarget(null);
-          }}
-          onUnavailable={() => {
-            editInvoker.current = null;
-            restoreEditFocus.current = true;
-            setAnnouncement("Transaction unavailable. It was already removed.");
-            setEditTarget(null);
-          }}
-        />
-      ) : editTarget ? (
-        <TransactionEditDialog
-          ledgerId={ledgerId}
-          transactionId={editTarget.id}
-          onClose={() => {
-            restoreEditFocus.current = true;
-            setEditTarget(null);
-          }}
-          onSaved={(kind) => {
-            restoreEditFocus.current = true;
-            setAnnouncement(`${transactionKindLabels[kind]} updated.`);
-            setEditTarget(null);
-          }}
-          onUnavailable={() => {
-            editInvoker.current = null;
-            restoreEditFocus.current = true;
-            setAnnouncement("Transaction unavailable. It was already removed.");
-            setEditTarget(null);
-          }}
-        />
-      ) : null}
       {dialogKind === "balanceAdjustment" ? (
         <BalanceAdjustmentFormDialog
           dependencyRecovery={dependencyRecovery}

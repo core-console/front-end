@@ -23,6 +23,7 @@ import {
   getListFinanceCurrenciesQueryKey,
 } from "@/api/generated/core-console";
 import {
+  getGetFinanceTransactionMockHandler,
   getListFinanceAccountsMockHandler,
   getListFinanceCategoriesMockHandler,
   getListFinanceCurrenciesMockHandler,
@@ -174,6 +175,46 @@ const history = {
   nextCursor: null,
 } satisfies TransactionHistoryPageResponse;
 
+const kindLabel = {
+  balanceAdjustment: "Balance Adjustment",
+  expense: "支出",
+  income: "收入",
+  internalTransfer: "Internal Transfer",
+} as const;
+
+function historyRows() {
+  return screen
+    .getAllByRole("row")
+    .filter((row) => row.hasAttribute("aria-label"));
+}
+
+async function findHistoryRow(
+  kind: keyof typeof kindLabel,
+  date: string,
+  id?: string,
+) {
+  const label = id
+    ? `${kindLabel[kind]}，${date}，Transaction ID ${id}`
+    : new RegExp(`^${kindLabel[kind]}，${date}，Transaction ID `);
+  return screen.findByRole("row", { name: label }, { timeout: 5_000 });
+}
+
+function getHistoryRow(kind: keyof typeof kindLabel, date: string, id: string) {
+  return screen.getByRole("row", {
+    name: `${kindLabel[kind]}，${date}，Transaction ID ${id}`,
+  });
+}
+
+function getHistoryRows(kind: keyof typeof kindLabel, date: string) {
+  return screen.getAllByRole("row", {
+    name: new RegExp(`^${kindLabel[kind]}，${date}，Transaction ID `),
+  });
+}
+
+function transactionKindCell(row: HTMLElement) {
+  return within(row).getAllByRole("cell")[1]!;
+}
+
 describe("Finance Transactions destination", () => {
   it("disambiguates names that collide with an archived status label", async () => {
     const base = history.items[0]!;
@@ -196,7 +237,7 @@ describe("Finance Transactions destination", () => {
       id: "aaaaaaa1-aaaa-4aaa-8aaa-aaaaaaaaaaa9",
       account: {
         id: duplicateAccountId,
-        name: "Cash (archived)",
+        name: "Cash（已归档）",
         status: "active" as const,
       },
       categoryAllocations: [
@@ -204,7 +245,7 @@ describe("Finance Transactions destination", () => {
           ...base.categoryAllocations![0]!,
           category: {
             id: duplicateCategoryId,
-            name: "Food (archived)",
+            name: "Food（已归档）",
             status: "active" as const,
           },
         },
@@ -222,25 +263,25 @@ describe("Finance Transactions destination", () => {
     );
     renderRoute(`/finance/transactions?ledger=${ledger.id}`);
     const rows = await screen.findAllByRole(
-      "article",
-      { name: "Income on August 16, 2026" },
+      "row",
+      { name: /^收入，2026-08-16，Transaction ID / },
       { timeout: 5_000 },
     );
     expect(rows[0]).toHaveTextContent(
-      `Into Cash (archived) (Account ID ${accountId})`,
+      `计入 Cash（已归档）（Account ID ${accountId}）`,
     );
     expect(rows[1]).toHaveTextContent(
-      `Into Cash (archived) (Account ID ${duplicateAccountId})`,
+      `计入 Cash（已归档）（Account ID ${duplicateAccountId}）`,
     );
     expect(rows[0]).toHaveTextContent(
-      `Food (archived) (Category ID ${categoryId})`,
+      `Food（已归档）（Category ID ${categoryId}）`,
     );
     expect(rows[1]).toHaveTextContent(
-      `Food (archived) (Category ID ${duplicateCategoryId})`,
+      `Food（已归档）（Category ID ${duplicateCategoryId}）`,
     );
   });
 
-  it("distinguishes a Category named Uncategorized from an uncategorized entry", async () => {
+  it("distinguishes a Category named 未分类 from an unclassified entry", async () => {
     const base = history.items[0]!;
     const named = {
       ...base,
@@ -249,7 +290,7 @@ describe("Finance Transactions destination", () => {
           ...base.categoryAllocations![0]!,
           category: {
             id: categoryId,
-            name: "Uncategorized",
+            name: "未分类",
             status: "active" as const,
           },
         },
@@ -269,7 +310,7 @@ describe("Finance Transactions destination", () => {
       getListFinanceLedgersMockHandler([ledger]),
       getListFinanceAccountsMockHandler([...accounts]),
       getListFinanceCategoriesMockHandler([
-        { id: categoryId, name: "Uncategorized", status: "active" },
+        { id: categoryId, name: "未分类", status: "active" },
       ]),
       getListFinanceCurrenciesMockHandler([...currencies]),
       getListFinanceTransactionsMockHandler({
@@ -279,16 +320,13 @@ describe("Finance Transactions destination", () => {
     );
     renderRoute(`/finance/transactions?ledger=${ledger.id}`);
     const rows = await screen.findAllByRole(
-      "article",
-      { name: "Income on August 16, 2026" },
+      "row",
+      { name: /^收入，2026-08-16，Transaction ID / },
       { timeout: 5_000 },
     );
-    expect(
-      within(rows[0]!).getByText(`Uncategorized (Category ID ${categoryId})`),
-    ).toBeVisible();
-    expect(
-      within(rows[1]!).getByText("Uncategorized", { exact: true }),
-    ).toBeVisible();
+    expect(rows[0]).toHaveTextContent(`未分类（Category ID ${categoryId}）`);
+    expect(rows[1]).toHaveTextContent("未分类");
+    expect(rows[1]).not.toHaveTextContent("Category ID");
   });
 
   it("disambiguates references and similar records when another history page arrives", async () => {
@@ -332,49 +370,42 @@ describe("Finance Transactions destination", () => {
       ),
     );
     renderRoute(`/finance/transactions?ledger=${ledger.id}`);
-    const initial = await screen.findByRole(
-      "article",
-      { name: "Income on August 16, 2026" },
-      { timeout: 5_000 },
+    const initial = await findHistoryRow("income", "2026-08-16");
+    expect(
+      within(transactionKindCell(initial)).queryByText(/Transaction ID/),
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "加载更多" }));
+    await waitFor(() =>
+      expect(getHistoryRows("income", "2026-08-16")).toHaveLength(3),
     );
-    expect(
-      within(initial).queryByText(/Transaction ID/),
-    ).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Load more" }));
-    await screen.findByText("Another award");
-    const rows = screen.getAllByRole("article", {
-      name: "Income on August 16, 2026",
-    });
-    expect(
-      within(rows[0]!).getByText(`Transaction ID ${first.id}`),
-    ).toBeVisible();
-    expect(
-      within(rows[1]!).getByText(`Transaction ID ${similar.id}`),
-    ).toBeVisible();
-    expect(
-      within(rows[0]!).getByText(`Into Cash (Account ID ${accountId})`),
-    ).toBeVisible();
-    expect(
-      within(rows[0]!).getByText(
-        `Salary (archived) (Category ID ${categoryId})`,
-      ),
-    ).toBeVisible();
-    expect(
-      within(rows[2]!).getByText(
-        `Salary (archived) (Category ID ${duplicateCategoryId})`,
-      ),
-    ).toBeVisible();
-    expect(
-      within(rows[2]!).queryByText(/Transaction ID/),
-    ).not.toBeInTheDocument();
-    const transferRow = screen.getByRole("article", {
-      name: "Internal Transfer on August 15, 2026",
-    });
-    expect(
-      within(transferRow).getByText(
-        `1,000.00 CNY to Cash (Account ID ${duplicateAccountId})`,
-      ),
-    ).toBeVisible();
+    const rows = getHistoryRows("income", "2026-08-16");
+    expect(transactionKindCell(rows[0]!)).toHaveTextContent(
+      `Transaction ID ${first.id}`,
+    );
+    expect(transactionKindCell(rows[1]!)).toHaveTextContent(
+      `Transaction ID ${similar.id}`,
+    );
+    expect(rows[0]).toHaveTextContent(`计入 Cash（Account ID ${accountId}）`);
+    expect(rows[0]).toHaveTextContent(
+      `Salary（已归档）（Category ID ${categoryId}）`,
+    );
+    expect(rows[2]).toHaveTextContent(
+      `Salary（已归档）（Category ID ${duplicateCategoryId}）`,
+    );
+    expect(transactionKindCell(rows[2]!)).not.toHaveTextContent(
+      `Transaction ID ${otherCategory.id}`,
+    );
+    const transferRow = getHistoryRow(
+      "internalTransfer",
+      "2026-08-15",
+      transfer.id,
+    );
+    expect(transferRow).toHaveTextContent(
+      `转入 Cash（Account ID ${duplicateAccountId}）`,
+    );
+    expect(transactionKindCell(rows[1]!)).toHaveTextContent(
+      `Transaction ID ${similar.id}`,
+    );
     expect(
       within(rows[1]!).getByRole("link", {
         name: new RegExp(`Transaction ID ${similar.id}$`),
@@ -386,6 +417,7 @@ describe("Finance Transactions destination", () => {
   });
 
   it("keeps ordinary history focused on financial facts while actions retain exact identity", async () => {
+    const user = userEvent.setup();
     server.use(
       getListFinanceLedgersMockHandler([ledger]),
       getListFinanceAccountsMockHandler([...accounts]),
@@ -394,37 +426,137 @@ describe("Finance Transactions destination", () => {
       getListFinanceTransactionsMockHandler(history),
     );
     renderRoute(`/finance/transactions?ledger=${ledger.id}`);
-    const row = await screen.findByRole(
-      "article",
-      {
-        name: "Income on August 16, 2026",
-      },
-      { timeout: 5_000 },
+    const row = await findHistoryRow(
+      "income",
+      "2026-08-16",
+      history.items[0]!.id,
     );
-    expect(within(row).getByText("9,007,199,254,740,993.25 USD")).toBeVisible();
-    expect(within(row).getByText("Into Cash")).toBeVisible();
-    expect(within(row).getByText("Salary (archived)")).toBeVisible();
-    expect(within(row).getByText("Annual award")).toBeVisible();
-    expect(within(row).queryByText(/Transaction ID/)).not.toBeInTheDocument();
+    expect(row).toHaveTextContent("9,007,199,254,740,993.25 USD");
+    expect(row).toHaveTextContent("计入 Cash");
+    expect(row).toHaveTextContent("Salary（已归档）");
+    expect(row).toHaveTextContent("Annual award");
+    expect(
+      within(transactionKindCell(row)).queryByText(/Transaction ID/),
+    ).not.toBeInTheDocument();
     const id = history.items[0]!.id;
     expect(
       within(row).getByRole("link", {
-        name: `View details for Income on August 16, 2026, Transaction ID ${id}`,
+        name: `查看明细：收入，2026-08-16，Transaction ID ${id}`,
       }),
     ).toHaveAttribute(
       "href",
       `/finance/transactions/${id}?ledger=${ledger.id}`,
     );
+    const more = within(row).getByRole("button", {
+      name: `更多操作：收入，2026-08-16，Transaction ID ${id}`,
+    });
+    await user.click(more);
     expect(
-      within(row).getByRole("button", {
-        name: `Edit Income on August 16, 2026, Transaction ID ${id}`,
+      await screen.findByRole("menuitem", {
+        name: `编辑：收入，2026-08-16，Transaction ID ${id}`,
       }),
     ).toBeEnabled();
     expect(
-      within(row).getByRole("button", {
-        name: `Delete Income on August 16, 2026, Transaction ID ${id}`,
+      screen.getByRole("menuitem", {
+        name: `删除：收入，2026-08-16，Transaction ID ${id}`,
       }),
     ).toBeEnabled();
+    await user.keyboard("{Escape}");
+    expect(more).toHaveFocus();
+  });
+
+  it("renders a semantic compact history table with complete dates and exact Money", async () => {
+    server.use(
+      getListFinanceLedgersMockHandler([ledger]),
+      getListFinanceAccountsMockHandler([...accounts]),
+      getListFinanceCategoriesMockHandler([...categories]),
+      getListFinanceCurrenciesMockHandler([...currencies]),
+      getListFinanceTransactionsMockHandler(history),
+    );
+    renderRoute(`/finance/transactions?ledger=${ledger.id}`);
+
+    const table = await screen.findByRole(
+      "table",
+      { name: /Transaction 流水/ },
+      { timeout: 5_000 },
+    );
+    expect(
+      within(table)
+        .getAllByRole("columnheader")
+        .map((header) => header.textContent),
+    ).toEqual(["日期", "类型", "Account", "Category", "备注", "金额", "操作"]);
+    expect(within(table).getAllByRole("row")).toHaveLength(5);
+
+    const income = getHistoryRow("income", "2026-08-16", history.items[0]!.id);
+    expect(within(income).getByText("2026-08-16")).toHaveAttribute(
+      "dateTime",
+      "2026-08-16",
+    );
+    expect(income).toHaveTextContent("+9,007,199,254,740,993.25 USD");
+    expect(income).toHaveTextContent("计入 Cash");
+    expect(income).toHaveTextContent("Salary（已归档）");
+    expect(income).toHaveTextContent("Annual award");
+
+    const expense = getHistoryRow(
+      "expense",
+      "2026-08-16",
+      history.items[1]!.id,
+    );
+    expect(expense).toHaveTextContent("−35.00 CNY");
+    expect(expense).toHaveTextContent("自 Old wallet（已归档）");
+    expect(expense).toHaveTextContent("未分类");
+
+    const transfer = getHistoryRow(
+      "internalTransfer",
+      "2026-08-15",
+      history.items[2]!.id,
+    );
+    expect(transfer).toHaveTextContent("转出 Old wallet（已归档）");
+    expect(transfer).toHaveTextContent("转入 Savings");
+    expect(transfer).toHaveTextContent("1,000.00 CNY");
+    expect(transfer).toHaveTextContent("转入 1,000.00 CNY");
+    expect(transfer).toHaveTextContent("不适用");
+
+    const adjustment = getHistoryRow(
+      "balanceAdjustment",
+      "2026-08-14",
+      history.items[3]!.id,
+    );
+    expect(adjustment).toHaveTextContent("-27.00 CNY");
+    expect(adjustment).toHaveTextContent("Cash");
+    expect(adjustment).not.toHaveTextContent(/target balance/i);
+  });
+
+  it("opens Edit from the row menu and restores the invoking control on dismissal", async () => {
+    const user = userEvent.setup();
+    server.use(
+      getListFinanceLedgersMockHandler([ledger]),
+      getListFinanceAccountsMockHandler([...accounts]),
+      getListFinanceCategoriesMockHandler([...categories]),
+      getListFinanceCurrenciesMockHandler([...currencies]),
+      getListFinanceTransactionsMockHandler(history),
+      getGetFinanceTransactionMockHandler(history.items[0]!),
+    );
+    renderRoute(`/finance/transactions?ledger=${ledger.id}`);
+
+    const row = await findHistoryRow(
+      "income",
+      "2026-08-16",
+      history.items[0]!.id,
+    );
+    const trigger = within(row).getByRole("button", {
+      name: `更多操作：收入，2026-08-16，Transaction ID ${history.items[0]!.id}`,
+    });
+    await user.click(trigger);
+    await user.click(
+      await screen.findByRole("menuitem", {
+        name: `编辑：收入，2026-08-16，Transaction ID ${history.items[0]!.id}`,
+      }),
+    );
+    const dialog = await screen.findByRole("dialog", { name: "Edit Income" });
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    expect(trigger).toHaveFocus();
   });
 
   it("keeps other failed dependencies untouched when a manual retry fails again", async () => {
@@ -595,10 +727,8 @@ describe("Finance Transactions destination", () => {
         { timeout: 5_000 },
       );
       expect(screen.getByRole("alert")).toHaveTextContent(`无法加载${label}`);
-      await user.click(screen.getByRole("button", { name: "Load more" }));
-      await screen.findByRole("article", {
-        name: "Balance Adjustment on August 14, 2026",
-      });
+      await user.click(screen.getByRole("button", { name: "加载更多" }));
+      await findHistoryRow("balanceAdjustment", "2026-08-14");
       await user.clear(screen.getByLabelText("From date"));
       await user.type(screen.getByLabelText("From date"), "2026-08-03");
       const before = [...requests];
@@ -613,7 +743,7 @@ describe("Finance Transactions destination", () => {
       expect(await screen.findByText(`${label}数据已恢复。`)).toBeVisible();
       expect(retry).toHaveFocus();
       expect(screen.getByLabelText("From date")).toHaveValue("2026-08-03");
-      expect(screen.getAllByRole("article")).toHaveLength(2);
+      expect(historyRows()).toHaveLength(2);
       expect(
         router.state.location.pathname + router.state.location.search,
       ).toBe(entry);
@@ -642,7 +772,7 @@ describe("Finance Transactions destination", () => {
       expect(await screen.findByText(`${label}数据已恢复。`)).toBeVisible();
       expect(retry).toHaveFocus();
       expect(screen.getByLabelText("From date")).toHaveValue("2026-08-03");
-      expect(screen.getAllByRole("article")).toHaveLength(2);
+      expect(historyRows()).toHaveLength(2);
       expect(
         router.state.location.pathname + router.state.location.search,
       ).toBe(entry);
@@ -762,11 +892,7 @@ describe("Finance Transactions destination", () => {
     );
     renderRoute(`/finance/transactions?ledger=${ledger.id}`);
 
-    await screen.findByRole(
-      "article",
-      { name: "Income on August 16, 2026" },
-      { timeout: 5_000 },
-    );
+    await findHistoryRow("income", "2026-08-16");
     const recordTransaction = screen.getByRole("button", {
       name: "Record transaction",
     });
@@ -837,11 +963,9 @@ describe("Finance Transactions destination", () => {
     expect(screen.getByRole("status", { name: "" })).toHaveTextContent(
       "Expense recorded.",
     );
-    expect(
-      await screen.findByRole("article", {
-        name: "Expense on January 2, 2027",
-      }),
-    ).toHaveTextContent("9,007,199,254,740,993.25 USD");
+    expect(await findHistoryRow("expense", "2027-01-02")).toHaveTextContent(
+      "9,007,199,254,740,993.25 USD",
+    );
   });
 
   it("records Income as explicit Uncategorized and focuses the first invalid field", async () => {
@@ -1071,9 +1195,7 @@ describe("Finance Transactions destination", () => {
       "Internal Transfer recorded.",
     );
     expect(
-      await screen.findByRole("article", {
-        name: "Internal Transfer on April 7, 2027",
-      }),
+      await findHistoryRow("internalTransfer", "2027-04-07"),
     ).toHaveTextContent("9,007,199,254,740,993.25 USD");
   });
 
@@ -1196,9 +1318,7 @@ describe("Finance Transactions destination", () => {
       "Balance Adjustment recorded.",
     );
     expect(
-      await screen.findByRole("article", {
-        name: "Balance Adjustment on April 10, 2027",
-      }),
+      await findHistoryRow("balanceAdjustment", "2027-04-10"),
     ).toHaveTextContent("+5.25 USD");
   });
 
@@ -2224,7 +2344,9 @@ describe("Finance Transactions destination", () => {
     releaseRequest();
     await waitFor(() => expect(remountedTrigger).toBeEnabled());
     await waitFor(() => expect(requests).toBe(1));
-    expect(await screen.findByText("Correction +1.00 USD")).toBeVisible();
+    expect(
+      await findHistoryRow("balanceAdjustment", transactionDate),
+    ).toHaveTextContent("+1.00 USD");
   });
 
   it("preserves duplicate transfer identities when refresh removes the destination", async () => {
@@ -2972,9 +3094,7 @@ describe("Finance Transactions destination", () => {
     await waitFor(() => expect(remountedTrigger).toBeEnabled());
     await waitFor(() => expect(requests).toBe(1));
     expect(
-      await screen.findByRole("article", {
-        name: "Internal Transfer on April 9, 2027",
-      }),
+      await findHistoryRow("internalTransfer", "2027-04-09"),
     ).toBeVisible();
   });
 
@@ -3663,6 +3783,7 @@ describe("Finance Transactions destination", () => {
   });
 
   it("renders all four backend projections without flattening their semantics", async () => {
+    const user = userEvent.setup();
     server.use(
       getListFinanceLedgersMockHandler([ledger]),
       getListFinanceAccountsMockHandler([]),
@@ -3672,47 +3793,46 @@ describe("Finance Transactions destination", () => {
 
     renderRoute(`/finance/transactions?ledger=${ledger.id}`);
 
-    const income = await screen.findByRole(
-      "article",
-      { name: "Income on August 16, 2026" },
-      { timeout: 5_000 },
-    );
-    expect(
-      screen
-        .getAllByRole("article")
-        .map((article) => article.getAttribute("aria-label")),
-    ).toEqual([
-      "Income on August 16, 2026",
-      "Expense on August 16, 2026",
-      "Internal Transfer on August 15, 2026",
-      "Balance Adjustment on August 14, 2026",
+    const income = await findHistoryRow("income", "2026-08-16");
+    expect(historyRows().map((row) => row.getAttribute("aria-label"))).toEqual([
+      `收入，2026-08-16，Transaction ID ${history.items[0]!.id}`,
+      `支出，2026-08-16，Transaction ID ${history.items[1]!.id}`,
+      `Internal Transfer，2026-08-15，Transaction ID ${history.items[2]!.id}`,
+      `Balance Adjustment，2026-08-14，Transaction ID ${history.items[3]!.id}`,
     ]);
     expect(income).toHaveTextContent("9,007,199,254,740,993.25 USD");
-    expect(income).toHaveTextContent("Into Cash");
-    expect(income).toHaveTextContent("Salary (archived)");
+    expect(income).toHaveTextContent("计入 Cash");
+    expect(income).toHaveTextContent("Salary（已归档）");
     expect(income).toHaveTextContent("Annual award");
 
-    const expense = screen.getByRole("article", {
-      name: "Expense on August 16, 2026",
-    });
-    expect(expense).toHaveTextContent("35.00 CNY");
-    expect(expense).toHaveTextContent("From Old wallet (archived)");
-    expect(expense).toHaveTextContent("Uncategorized");
-
-    const transfer = screen.getByRole("article", {
-      name: "Internal Transfer on August 15, 2026",
-    });
-    expect(transfer).toHaveTextContent(
-      "1,000.00 CNY from Old wallet (archived)",
+    const expense = getHistoryRow(
+      "expense",
+      "2026-08-16",
+      history.items[1]!.id,
     );
-    expect(transfer).toHaveTextContent("1,000.00 CNY to Savings");
+    expect(expense).toHaveTextContent("−35.00 CNY");
+    expect(expense).toHaveTextContent("自 Old wallet（已归档）");
+    expect(expense).toHaveTextContent("未分类");
+
+    const transfer = getHistoryRow(
+      "internalTransfer",
+      "2026-08-15",
+      history.items[2]!.id,
+    );
+    expect(transfer).toHaveTextContent("转出 Old wallet（已归档）");
+    expect(transfer).toHaveTextContent("转入 Savings");
+    expect(transfer).toHaveTextContent("1,000.00 CNY");
+    expect(transfer).toHaveTextContent("转入 1,000.00 CNY");
+    expect(transfer).toHaveTextContent("—");
     expect(transfer).toHaveTextContent("Move reserve");
 
-    const adjustment = screen.getByRole("article", {
-      name: "Balance Adjustment on August 14, 2026",
-    });
-    expect(adjustment).toHaveTextContent("Correction -27.00 CNY");
-    expect(adjustment).toHaveTextContent("Adjusts Cash");
+    const adjustment = getHistoryRow(
+      "balanceAdjustment",
+      "2026-08-14",
+      history.items[3]!.id,
+    );
+    expect(adjustment).toHaveTextContent("-27.00 CNY");
+    expect(adjustment).toHaveTextContent("Cash");
     expect(adjustment).not.toHaveTextContent(/target balance/i);
 
     for (const [index, transaction] of [
@@ -3721,18 +3841,29 @@ describe("Finance Transactions destination", () => {
       transfer,
       adjustment,
     ].entries()) {
+      const id = history.items[index]!.id;
       expect(
-        within(transaction).getByRole("link", { name: /view details/i }),
+        within(transaction).getByRole("link", { name: /^查看明细：/ }),
       ).toHaveAttribute(
         "href",
-        `/finance/transactions/${history.items[index]!.id}?ledger=${ledger.id}`,
+        `/finance/transactions/${id}?ledger=${ledger.id}`,
       );
-      const edit = within(transaction).getByRole("button", { name: /^edit/i });
-      expect(edit).toHaveAccessibleName(new RegExp(history.items[index]!.id));
+      const more = within(transaction).getByRole("button", {
+        name: new RegExp(`^更多操作：.*Transaction ID ${id}$`),
+      });
+      expect(more).toBeEnabled();
+      await user.click(more);
+      const edit = await screen.findByRole("menuitem", {
+        name: new RegExp(`^编辑：.*Transaction ID ${id}$`),
+      });
       expect(edit).toBeEnabled();
       expect(
-        within(transaction).getByRole("button", { name: /^delete/i }),
+        screen.getByRole("menuitem", {
+          name: new RegExp(`^删除：.*Transaction ID ${id}$`),
+        }),
       ).toBeEnabled();
+      await user.keyboard("{Escape}");
+      expect(more).toHaveFocus();
     }
   });
 
@@ -3754,7 +3885,7 @@ describe("Finance Transactions destination", () => {
 
     await screen.findByRole(
       "heading",
-      { name: "No matching transactions" },
+      { name: "没有匹配的 Transaction" },
       { timeout: 5_000 },
     );
     expect(requestUrls).toHaveLength(1);
@@ -3826,11 +3957,7 @@ describe("Finance Transactions destination", () => {
       }),
     );
     const { router } = renderRoute(`/finance/transactions?ledger=${ledger.id}`);
-    await screen.findByRole(
-      "article",
-      { name: "Income on August 16, 2026" },
-      { timeout: 5_000 },
-    );
+    await findHistoryRow("income", "2026-08-16");
 
     await user.type(screen.getByLabelText("From date"), "2026-09-01");
     await user.type(screen.getByLabelText("To date"), "2026-08-01");
@@ -3860,7 +3987,7 @@ describe("Finance Transactions destination", () => {
 
     await screen.findByRole(
       "heading",
-      { name: "No matching transactions" },
+      { name: "没有匹配的 Transaction" },
       { timeout: 5_000 },
     );
 
@@ -3900,7 +4027,7 @@ describe("Finance Transactions destination", () => {
 
     await screen.findByRole(
       "heading",
-      { name: "No matching transactions" },
+      { name: "没有匹配的 Transaction" },
       { timeout: 5_000 },
     );
     await user.click(screen.getByRole("button", { name: "Personal" }));
@@ -3940,19 +4067,15 @@ describe("Finance Transactions destination", () => {
     const error = await screen.findByRole("alert", undefined, {
       timeout: 5_000,
     });
-    expect(error).toHaveTextContent("Transactions could not be loaded");
+    expect(error).toHaveTextContent("无法加载 Transaction 流水");
     expect(error).not.toHaveTextContent(/postgres\.internal/i);
     expect(
       screen.getByRole("form", { name: "Transaction filters" }),
     ).toBeVisible();
 
     server.use(getListFinanceTransactionsMockHandler(history));
-    await user.click(within(error).getByRole("button", { name: "Retry" }));
-    expect(
-      await screen.findByRole("article", {
-        name: "Income on August 16, 2026",
-      }),
-    ).toBeVisible();
+    await user.click(within(error).getByRole("button", { name: "重试" }));
+    expect(await findHistoryRow("income", "2026-08-16")).toBeVisible();
   });
 
   it("keeps filters visible during initial loading and distinguishes an empty Ledger", async () => {
@@ -3975,12 +4098,16 @@ describe("Finance Transactions destination", () => {
       await screen.findByRole("form", { name: "Transaction filters" }),
     ).toBeVisible();
     expect(
-      screen.getByRole("status", { name: "Loading Transactions" }),
-    ).toBeVisible();
+      screen
+        .getAllByRole("status")
+        .some((status) =>
+          status.textContent?.includes("正在加载 Transaction 流水"),
+        ),
+    ).toBe(true);
 
     releaseHistory();
     expect(
-      await screen.findByRole("heading", { name: "No transactions yet" }),
+      await screen.findByRole("heading", { name: "尚无 Transaction" }),
     ).toBeVisible();
     expect(
       screen.getAllByRole("button", { name: "Record transaction" }),
@@ -4018,40 +4145,75 @@ describe("Finance Transactions destination", () => {
     );
     renderRoute(`/finance/transactions?ledger=${ledger.id}`);
 
-    const income = await screen.findByRole(
-      "article",
-      { name: "Income on August 16, 2026" },
-      { timeout: 5_000 },
-    );
-    const loadMore = screen.getByRole("button", { name: "Load more" });
+    const income = await findHistoryRow("income", "2026-08-16");
+    const loadMore = screen.getByRole("button", { name: "加载更多" });
     await user.click(loadMore);
 
     expect(requestedCursors).toEqual([null, "opaque.cursor/value"]);
     expect(income).toBeVisible();
     expect(
-      screen.getByRole("button", { name: "Loading more…" }),
+      screen.getByRole("button", { name: "正在加载更多…" }),
     ).toBeDisabled();
-    await user.click(screen.getByRole("button", { name: "Loading more…" }));
+    await user.click(screen.getByRole("button", { name: "正在加载更多…" }));
     expect(requestedCursors).toHaveLength(2);
 
     releaseNextPage();
     expect(
-      await screen.findByRole("article", {
-        name: "Balance Adjustment on August 14, 2026",
-      }),
+      await findHistoryRow("balanceAdjustment", "2026-08-14"),
     ).toBeVisible();
-    expect(
-      screen.getAllByRole("article", {
-        name: "Income on August 16, 2026",
-      }),
-    ).toHaveLength(1);
+    expect(getHistoryRows("income", "2026-08-16")).toHaveLength(1);
     expect(screen.getByRole("status", { name: "" })).toHaveTextContent(
-      "1 more transaction loaded.",
+      "新增 1 笔，已加载 2 笔。",
     );
     expect(
-      screen.queryByRole("button", { name: "Load more" }),
+      screen.queryByRole("button", { name: "加载更多" }),
     ).not.toBeInTheDocument();
     expect(requestedCursors).toEqual([null, "opaque.cursor/value"]);
+  });
+
+  it("announces each equal-sized append and ignores cross-page duplicate IDs", async () => {
+    const user = userEvent.setup();
+    const cursors: Array<string | null> = [];
+    const many = Array.from({ length: 24 }, (_, index) => ({
+      ...history.items[0]!,
+      id: `bbbbbbbb-bbbb-4bbb-8bbb-${String(index + 1).padStart(12, "0")}`,
+      note: `Append note ${index + 1}`,
+    }));
+    server.use(
+      getListFinanceLedgersMockHandler([ledger]),
+      getListFinanceAccountsMockHandler([]),
+      getListFinanceCategoriesMockHandler([]),
+      getListFinanceTransactionsMockHandler(({ request }) => {
+        const cursor = new URL(request.url).searchParams.get("cursor");
+        cursors.push(cursor);
+        if (cursor === null)
+          return { items: many.slice(0, 16), nextCursor: "append.1" };
+        if (cursor === "append.1")
+          return {
+            items: [...many.slice(16, 20), many[0]!],
+            nextCursor: "append.2",
+          };
+        return {
+          items: [...many.slice(20, 24), many[16]!],
+          nextCursor: null,
+        };
+      }),
+    );
+    renderRoute(`/finance/transactions?ledger=${ledger.id}`);
+
+    await waitFor(() => expect(historyRows()).toHaveLength(16));
+    await user.click(screen.getByRole("button", { name: "加载更多" }));
+    await waitFor(() => expect(historyRows()).toHaveLength(20));
+    expect(screen.getByRole("status", { name: "" })).toHaveTextContent(
+      "新增 4 笔，已加载 20 笔。",
+    );
+
+    await user.click(screen.getByRole("button", { name: "加载更多" }));
+    await waitFor(() => expect(historyRows()).toHaveLength(24));
+    expect(screen.getByRole("status", { name: "" })).toHaveTextContent(
+      "新增 4 笔，已加载 24 笔。",
+    );
+    expect(cursors).toEqual([null, "append.1", "append.2"]);
   });
 
   it("contains a failed next page and retries the same opaque cursor", async () => {
@@ -4094,35 +4256,25 @@ describe("Finance Transactions destination", () => {
     );
     renderRoute(`/finance/transactions?ledger=${ledger.id}`);
 
-    await screen.findByRole(
-      "article",
-      { name: "Income on August 16, 2026" },
-      { timeout: 5_000 },
-    );
-    await user.click(screen.getByRole("button", { name: "Load more" }));
+    await findHistoryRow("income", "2026-08-16");
+    await user.click(screen.getByRole("button", { name: "加载更多" }));
 
     const paginationError = await screen.findByRole("alert");
-    expect(paginationError).toHaveTextContent(
-      "More transactions could not be loaded",
-    );
+    expect(paginationError).toHaveTextContent("无法加载更多 Transaction");
     expect(paginationError).not.toHaveTextContent(/private database detail/i);
     expect(
-      screen.getByRole("article", {
-        name: "Income on August 16, 2026",
-      }),
+      getHistoryRow("income", "2026-08-16", history.items[0]!.id),
     ).toBeVisible();
     expect(cursors).toEqual([null, "still.opaque"]);
 
     failNextPage = false;
     await user.click(
       within(paginationError).getByRole("button", {
-        name: "Retry loading more",
+        name: "重试加载更多",
       }),
     );
     expect(
-      await screen.findByRole("article", {
-        name: "Balance Adjustment on August 14, 2026",
-      }),
+      await findHistoryRow("balanceAdjustment", "2026-08-14"),
     ).toBeVisible();
     expect(cursors).toEqual([null, "still.opaque", "still.opaque"]);
   });

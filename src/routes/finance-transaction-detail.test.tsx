@@ -119,6 +119,65 @@ function mockEditReferences() {
   );
 }
 
+const kindLabel = {
+  balanceAdjustment: "Balance Adjustment",
+  expense: "支出",
+  income: "收入",
+  internalTransfer: "Internal Transfer",
+} as const;
+
+function getHistoryRow(kind: keyof typeof kindLabel, date: string, id: string) {
+  return screen.getByRole("row", {
+    name: `${kindLabel[kind]}，${date}，Transaction ID ${id}`,
+  });
+}
+
+function transactionKindCell(row: HTMLElement) {
+  return within(row).getAllByRole("cell")[1]!;
+}
+
+async function findHistoryRow(
+  kind: keyof typeof kindLabel,
+  date: string,
+  id?: string,
+) {
+  const name = id
+    ? `${kindLabel[kind]}，${date}，Transaction ID ${id}`
+    : new RegExp(`^${kindLabel[kind]}，${date}，Transaction ID `);
+  return screen.findByRole("row", { name }, { timeout: 5_000 });
+}
+
+async function openHistoryMenu(
+  user: ReturnType<typeof userEvent.setup>,
+  kind: keyof typeof kindLabel,
+  date: string,
+  id: string,
+) {
+  const row = await findHistoryRow(kind, date, id);
+  const trigger = within(row).getByRole("button", {
+    name: new RegExp(`^更多操作：.*Transaction ID ${id}$`),
+  });
+  await user.click(trigger);
+  await screen.findByRole("menu");
+  return { row, trigger };
+}
+
+async function chooseHistoryAction(
+  user: ReturnType<typeof userEvent.setup>,
+  kind: keyof typeof kindLabel,
+  date: string,
+  id: string,
+  action: "编辑" | "删除",
+) {
+  const { row, trigger } = await openHistoryMenu(user, kind, date, id);
+  await user.click(
+    await screen.findByRole("menuitem", {
+      name: new RegExp(`^${action}：.*Transaction ID ${id}$`),
+    }),
+  );
+  return { row, trigger };
+}
+
 describe("Finance Transaction detail", () => {
   it.each([
     [0, "Income", "categories", "Category"],
@@ -330,17 +389,15 @@ describe("Finance Transaction detail", () => {
       const { queryClient } = renderRoute(
         `/finance/transactions?ledger=${ledgerId}`,
       );
-      const historyEdit = await screen.findByRole(
+      const historyMore = await screen.findByRole(
         "button",
-        { name: new RegExp(`Edit Balance Adjustment.*${transactionId}`) },
+        { name: new RegExp(`更多操作：Balance Adjustment.*${transactionId}`) },
         { timeout: 5_000 },
       );
       if (entry === "detail") {
         await user.click(
           screen.getByRole("link", {
-            name: new RegExp(
-              `View details for Balance Adjustment.*${transactionId}`,
-            ),
+            name: new RegExp(`查看明细：Balance Adjustment.*${transactionId}`),
           }),
         );
         await user.click(
@@ -348,7 +405,14 @@ describe("Finance Transaction detail", () => {
             name: "Edit Balance Adjustment",
           }),
         );
-      } else await user.click(historyEdit);
+      } else {
+        await user.click(historyMore);
+        await user.click(
+          await screen.findByRole("menuitem", {
+            name: new RegExp(`编辑：Balance Adjustment.*${transactionId}`),
+          }),
+        );
+      }
       const dialog = await screen.findByRole("dialog", {
         name: "Edit Balance Adjustment",
       });
@@ -465,9 +529,13 @@ describe("Finance Transaction detail", () => {
         detailResponse = updated;
         releaseAccounts();
         const message =
-          outcome === "removed"
-            ? "Balance Adjustment removed."
-            : "Balance Adjustment updated.";
+          entry === "history"
+            ? outcome === "removed"
+              ? "已移除Balance Adjustment。"
+              : "已更新Balance Adjustment。"
+            : outcome === "removed"
+              ? "Balance Adjustment removed."
+              : "Balance Adjustment updated.";
         await waitFor(() => {
           expect(
             screen.queryByRole("dialog", { name: "Edit Balance Adjustment" }),
@@ -497,13 +565,22 @@ describe("Finance Transaction detail", () => {
           ).toEqual(updated);
           expect(history).toContainEqual(updated);
           await user.click(
-            screen.getByRole("button", {
-              name:
-                entry === "detail"
-                  ? "Edit Balance Adjustment"
-                  : new RegExp(`Edit Balance Adjustment.*${transactionId}`),
-            }),
+            entry === "detail"
+              ? screen.getByRole("button", { name: "Edit Balance Adjustment" })
+              : within(
+                  getHistoryRow(
+                    "balanceAdjustment",
+                    "2026-08-16",
+                    transactionId,
+                  ),
+                ).getByRole("button", { name: /^更多操作：/ }),
           );
+          if (entry === "history")
+            await user.click(
+              await screen.findByRole("menuitem", {
+                name: new RegExp(`^编辑：Balance Adjustment.*${transactionId}`),
+              }),
+            );
           const nextDialog = await screen.findByRole("dialog", {
             name: "Edit Balance Adjustment",
           });
@@ -1245,7 +1322,7 @@ describe("Finance Transaction detail", () => {
       );
       await screen.findByRole(
         "button",
-        { name: new RegExp(`Edit Balance Adjustment.*${transactionId}`) },
+        { name: new RegExp(`更多操作：Balance Adjustment.*${transactionId}`) },
         { timeout: 5_000 },
       );
       server.use(
@@ -1268,9 +1345,7 @@ describe("Finance Transaction detail", () => {
       );
       await user.click(
         screen.getByRole("link", {
-          name: new RegExp(
-            `View details for Balance Adjustment.*${transactionId}`,
-          ),
+          name: new RegExp(`查看明细：Balance Adjustment.*${transactionId}`),
         }),
       );
       await user.click(
@@ -1341,7 +1416,7 @@ describe("Finance Transaction detail", () => {
       );
       await waitFor(() => expect(historyReads).toBeGreaterThan(0));
       expect(
-        screen.queryByRole("article", { name: /Balance Adjustment on/ }),
+        screen.queryByRole("row", { name: /^Balance Adjustment，/ }),
       ).not.toBeInTheDocument();
       releaseHistory();
       expect(puts).toBe(1);
@@ -1770,12 +1845,12 @@ describe("Finance Transaction detail", () => {
       ),
     );
     renderRoute(`/finance/transactions?ledger=${ledgerId}`);
-    await user.click(
-      await screen.findByRole(
-        "button",
-        { name: new RegExp(`Edit Balance Adjustment.*${transactionId}`) },
-        { timeout: 5_000 },
-      ),
+    await chooseHistoryAction(
+      user,
+      "balanceAdjustment",
+      "2026-08-16",
+      transactionId,
+      "编辑",
     );
     const dialog = await screen.findByRole("dialog", {
       name: "Edit Balance Adjustment",
@@ -1811,9 +1886,7 @@ describe("Finance Transaction detail", () => {
       transactionDate: "2026-08-17",
       targetBalance: { amount: "60.00", currency: "USD" },
     });
-    expect(
-      await screen.findByText("Balance Adjustment updated."),
-    ).toBeVisible();
+    expect(await screen.findByText("已更新Balance Adjustment。")).toBeVisible();
   });
 
   it("keeps a pending replacement locked across navigation and remount", async () => {
@@ -2162,26 +2235,24 @@ describe("Finance Transaction detail", () => {
       ),
     );
     renderRoute(`/finance/transactions?ledger=${ledgerId}`);
-    await user.click(
-      await screen.findByRole(
-        "button",
-        { name: new RegExp(`Edit Balance Adjustment.*${transactionId}`) },
-        { timeout: 5_000 },
-      ),
+    await chooseHistoryAction(
+      user,
+      "balanceAdjustment",
+      "2026-08-16",
+      transactionId,
+      "编辑",
     );
-    expect(
-      await screen.findByText(
-        "Transaction unavailable. It was already removed.",
-      ),
-    ).toBeVisible();
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "此 Transaction 不可用，可能已被移除。",
+    );
     await waitFor(() =>
       expect(
-        screen.queryByRole("article", { name: /Balance Adjustment on/ }),
+        screen.queryByRole("row", { name: /^Balance Adjustment，/ }),
       ).not.toBeInTheDocument(),
     );
     expect(
       screen.queryByRole("button", {
-        name: new RegExp(`Edit Balance Adjustment.*${transactionId}`),
+        name: new RegExp(`更多操作：.*${transactionId}`),
       }),
     ).not.toBeInTheDocument();
   });
@@ -3071,10 +3142,12 @@ describe("Finance Transaction detail", () => {
     renderRoute(
       `/finance/transactions?ledger=${ledgerId}&category_id=${original.categoryAllocations[0]!.category!.id}`,
     );
-    await user.click(
-      await screen.findByRole("button", {
-        name: new RegExp(`Edit Expense.*${transactionId}`),
-      }),
+    await chooseHistoryAction(
+      user,
+      "expense",
+      "2026-08-16",
+      transactionId,
+      "编辑",
     );
     const dialog = await screen.findByRole("dialog", { name: "Edit Expense" });
     await waitFor(() =>
@@ -3090,12 +3163,12 @@ describe("Finance Transaction detail", () => {
       within(dialog).getByRole("button", { name: "Save changes" }),
     );
     expect(
-      await screen.findByRole("heading", { name: "No matching transactions" }),
+      await screen.findByRole("heading", { name: "没有匹配的 Transaction" }),
     ).toBeVisible();
     expect(
-      screen.queryByRole("article", { name: /Expense on/ }),
+      screen.queryByRole("row", { name: /^支出，/ }),
     ).not.toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("Expense updated.");
+    expect(screen.getByRole("status")).toHaveTextContent("已更新支出。");
   });
 
   it("rejects an Account that archives during preflight without changing the draft or sending PUT", async () => {
@@ -3326,7 +3399,7 @@ describe("Finance Transaction detail", () => {
     await user.click(
       await screen.findByRole(
         "link",
-        { name: /View details for Income/ },
+        { name: /查看明细：收入/ },
         { timeout: 5_000 },
       ),
     );
@@ -3367,9 +3440,9 @@ describe("Finance Transaction detail", () => {
     renderRoute(`/finance/transactions?ledger=${ledgerId}`);
 
     const rows = await screen.findAllByRole(
-      "article",
+      "row",
       {
-        name: "Income on August 16, 2026",
+        name: /^收入，2026-08-16，Transaction ID /,
       },
       { timeout: 5_000 },
     );
@@ -3378,10 +3451,12 @@ describe("Finance Transaction detail", () => {
       [rows[0]!, transactionId],
       [rows[1]!, duplicateTransactionId],
     ] as const) {
-      expect(within(row).getByText(`Transaction ID ${id}`)).toBeVisible();
+      expect(transactionKindCell(row)).toHaveTextContent(
+        `Transaction ID ${id}`,
+      );
       expect(
         within(row).getByRole("link", {
-          name: `View details for Income on August 16, 2026, Transaction ID ${id}`,
+          name: `查看明细：收入，2026-08-16，Transaction ID ${id}`,
         }),
       ).toHaveAttribute(
         "href",
@@ -3389,14 +3464,19 @@ describe("Finance Transaction detail", () => {
       );
       expect(
         within(row).getByRole("button", {
-          name: `Delete Income on August 16, 2026, Transaction ID ${id}`,
+          name: `更多操作：收入，2026-08-16，Transaction ID ${id}`,
         }),
       ).toBeVisible();
     }
 
     await user.click(
       within(rows[1]!).getByRole("button", {
-        name: `Delete Income on August 16, 2026, Transaction ID ${duplicateTransactionId}`,
+        name: `更多操作：收入，2026-08-16，Transaction ID ${duplicateTransactionId}`,
+      }),
+    );
+    await user.click(
+      await screen.findByRole("menuitem", {
+        name: `删除：收入，2026-08-16，Transaction ID ${duplicateTransactionId}`,
       }),
     );
     const dialog = screen.getByRole("alertdialog", {
@@ -3543,7 +3623,7 @@ describe("Finance Transaction detail", () => {
     await user.click(
       await screen.findByRole(
         "link",
-        { name: /View details for Income/ },
+        { name: /查看明细：收入/ },
         { timeout: 5_000 },
       ),
     );
@@ -3557,10 +3637,10 @@ describe("Finance Transaction detail", () => {
     );
     await waitFor(() => expect(deleteRequests).toBe(1));
     await act(() => router.navigate(-1));
-    await screen.findByRole("article", { name: /Income on/ });
+    await findHistoryRow("income", "2026-08-16");
     await waitFor(() => expect(historyReads).toBe(2));
     releaseDelete();
-    await screen.findByRole("heading", { name: "No transactions yet" });
+    await screen.findByRole("heading", { name: "尚无 Transaction" });
     expect(historyAborted).toBe(true);
     await act(async () => {
       releaseHistory();
@@ -3568,7 +3648,7 @@ describe("Finance Transaction detail", () => {
     });
     await waitFor(() => expect(historyReads).toBe(3));
     expect(
-      screen.queryByRole("article", { name: /Income on/ }),
+      screen.queryByRole("row", { name: /^收入，/ }),
     ).not.toBeInTheDocument();
     expect(
       queryClient.getQueryData(
@@ -3632,7 +3712,7 @@ describe("Finance Transaction detail", () => {
 
       const action = await screen.findByRole(
         "button",
-        { name: /Delete Income on/ },
+        { name: /^更多操作：收入/ },
         { timeout: 5_000 },
       );
       const heading = screen.getByRole("heading", {
@@ -3643,6 +3723,12 @@ describe("Finance Transaction detail", () => {
         action.focus();
         await user.keyboard("{Enter}");
       } else await user.click(action);
+      const remove = await screen.findByRole("menuitem", {
+        name: /^删除：收入/,
+      });
+      remove.focus();
+      if (activation === "keyboard") await user.keyboard("{Enter}");
+      else await user.click(remove);
       const dialog = screen.getByRole("alertdialog", {
         name: "Delete transaction?",
       });
@@ -3663,17 +3749,17 @@ describe("Finance Transaction detail", () => {
       expect(action).toBeInTheDocument();
       expect(heading).not.toHaveFocus();
       releaseDelete();
-      expect(await screen.findByText("Income deleted.")).toBeInTheDocument();
+      expect(await screen.findByText("已删除收入。")).toBeInTheDocument();
       await waitFor(() =>
         expect(
-          screen.queryByRole("article", { name: /Income on/ }),
+          screen.queryByRole("row", { name: /^收入，/ }),
         ).not.toBeInTheDocument(),
       );
       expect(action).not.toBeInTheDocument();
       expect(
-        screen.queryByRole("button", { name: /Delete Income on/ }),
+        screen.queryByRole("button", { name: /^更多操作：收入/ }),
       ).not.toBeInTheDocument();
-      expect(screen.getByRole("status")).toHaveTextContent("Income deleted.");
+      expect(screen.getByRole("status")).toHaveTextContent("已删除收入。");
       await waitFor(() => expect(heading).toHaveFocus());
       expect(heading.isConnected).toBe(true);
       expect(heading).not.toHaveAttribute("aria-disabled", "true");
@@ -3750,7 +3836,7 @@ describe("Finance Transaction detail", () => {
       await user.click(
         await screen.findByRole(
           "link",
-          { name: /View details for Income/ },
+          { name: /查看明细：收入/ },
           { timeout: 5_000 },
         ),
       );
@@ -3764,7 +3850,7 @@ describe("Finance Transaction detail", () => {
       );
       await waitFor(() => expect(deletes).toBe(1));
       await act(() => router.navigate(-1));
-      await screen.findByRole("article", { name: /Income on/ });
+      await findHistoryRow("income", "2026-08-16");
       await act(() => router.navigate(1));
       await waitFor(() => expect(reads).toBe(2));
       if (response === "success")
@@ -3823,7 +3909,7 @@ describe("Finance Transaction detail", () => {
       ).toBe(detailHref);
       for (let visit = 0; visit < 2; visit += 1) {
         await act(() => router.navigate(-1));
-        await screen.findByRole("heading", { name: "No transactions yet" });
+        await screen.findByRole("heading", { name: "尚无 Transaction" });
         await act(() => router.navigate(1));
         expect(
           await screen.findByRole("heading", {
@@ -3979,7 +4065,7 @@ describe("Finance Transaction detail", () => {
     await user.click(
       await screen.findByRole(
         "link",
-        { name: /View details for Income/ },
+        { name: /查看明细：收入/ },
         { timeout: 5_000 },
       ),
     );
@@ -4009,7 +4095,7 @@ describe("Finance Transaction detail", () => {
     expect(screen.queryByText("Exact note")).not.toBeInTheDocument();
     for (let visit = 0; visit < 2; visit += 1) {
       await act(() => router.navigate(-1));
-      await screen.findByRole("heading", { name: "No transactions yet" });
+      await screen.findByRole("heading", { name: "尚无 Transaction" });
       await act(() => router.navigate(1));
       expect(
         await screen.findByRole("heading", { name: "Transaction unavailable" }),
@@ -4171,7 +4257,7 @@ describe("Finance Transaction detail", () => {
       await user.click(
         await screen.findByRole(
           "link",
-          { name: /View details for/ },
+          { name: /^查看明细：/ },
           { timeout: 5_000 },
         ),
       );
@@ -4185,8 +4271,12 @@ describe("Finance Transaction detail", () => {
       );
       await waitFor(() => expect(deletes).toBe(1));
       await act(() => router.navigate(-1));
-      await user.click(
-        await screen.findByRole("button", { name: /^Edit .* on/ }),
+      await chooseHistoryAction(
+        user,
+        kind,
+        "2026-08-16",
+        transactionId,
+        "编辑",
       );
       const dialog = await screen.findByRole("dialog");
       if (kind === "balanceAdjustment") {
@@ -4208,9 +4298,9 @@ describe("Finance Transaction detail", () => {
       await waitFor(() =>
         expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
       );
-      await screen.findByRole("heading", { name: "No transactions yet" });
+      await screen.findByRole("heading", { name: "尚无 Transaction" });
       expect(screen.getByRole("status")).toHaveTextContent(
-        "Transaction unavailable. It was already removed.",
+        "此 Transaction 不可用，可能已被移除。",
       );
       expect(
         screen.getByRole("heading", { level: 1, name: "Transactions" }),
