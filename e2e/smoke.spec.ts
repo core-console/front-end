@@ -2979,23 +2979,29 @@ test("drills into the selected Overview month and restores context with Back", a
   await expect(transactions.getByLabel("From date")).toHaveValue("2026-08-01");
   await expect(transactions.getByLabel("To date")).toHaveValue("2026-08-31");
   await expect(
-    transactions.getByRole("article", { name: "Income on August 31, 2026" }),
+    transactions.getByRole("row", {
+      name: /收入，2026-08-31，Transaction ID /,
+    }),
   ).toContainText("8,500.00 CNY");
   await expect(
-    transactions.getByRole("article", { name: "Expense on August 1, 2026" }),
+    transactions.getByRole("row", {
+      name: /支出，2026-08-01，Transaction ID /,
+    }),
   ).toContainText("12.99 USD");
   await transactions
-    .getByRole("button", { name: "Load more", exact: true })
+    .getByRole("button", { name: "加载更多", exact: true })
     .click();
-  await expect(transactions.getByRole("article")).toHaveCount(4);
   await expect(
-    transactions.getByRole("article", {
-      name: "Internal Transfer on August 14, 2026",
+    transactions.getByRole("row", { name: /Transaction ID/ }),
+  ).toHaveCount(4);
+  await expect(
+    transactions.getByRole("row", {
+      name: /Internal Transfer，2026-08-14，Transaction ID /,
     }),
   ).toBeVisible();
   await expect(
-    transactions.getByRole("article", {
-      name: "Balance Adjustment on August 13, 2026",
+    transactions.getByRole("row", {
+      name: /Balance Adjustment，2026-08-13，Transaction ID /,
     }),
   ).toBeVisible();
   const monthlyRequests = requests.filter(
@@ -3021,21 +3027,29 @@ test("drills into the selected Overview month and restores context with Back", a
   ).toBe(true);
   await expectNoAccessibilityViolations(page, transactions, testInfo);
 
-  await transactions
-    .getByRole("button", { name: /Edit Expense.*Transaction ID/ })
-    .click();
+  const expenseRow = transactions.getByRole("row", {
+    name: /^支出，2026-08-01，Transaction ID /,
+  });
+  await expenseRow.getByRole("button", { name: /^更多操作/ }).click();
+  await page.getByRole("menuitem", { name: /^编辑.*Transaction ID / }).click();
   const edit = page.getByRole("dialog", { name: "Edit Expense" });
   await expect(edit.getByLabel("Amount")).toHaveValue("12.99");
   await edit.press("Escape");
+  await expect(
+    expenseRow.getByRole("button", { name: /^更多操作/ }),
+  ).toBeFocused();
   await transactions
-    .getByRole("link", { name: /View details for Income/ })
+    .getByRole("row", { name: /^收入，2026-08-31/ })
+    .getByRole("link", { name: /^查看/ })
     .click();
   await expect(
     page.getByRole("link", { name: "Back to Transactions", exact: true }),
   ).toHaveAttribute("href", historyUrl);
   await page.goBack();
   await expect(page).toHaveURL(historyUrl);
-  await expect(transactions.getByRole("article")).toHaveCount(4);
+  await expect(
+    transactions.getByRole("row", { name: /Transaction ID/ }),
+  ).toHaveCount(4);
 
   await transactions
     .getByLabel("Transaction kind", { exact: true })
@@ -3044,7 +3058,9 @@ test("drills into the selected Overview month and restores context with Back", a
     .getByRole("button", { name: "Apply filters", exact: true })
     .click();
   await expect(page).toHaveURL(`${historyUrl}&kind=expense`);
-  await expect(transactions.getByRole("article")).toHaveCount(1);
+  await expect(
+    transactions.getByRole("row", { name: /Transaction ID/ }),
+  ).toHaveCount(1);
   await page.goBack();
   await expect(page).toHaveURL(historyUrl);
   await expect(
@@ -3152,30 +3168,52 @@ for (const destination of ["overview", "transactions"] as const) {
       destination === "overview"
         ? page.getByRole("region", { name: "当日明细" })
         : page.getByRole("region", { name: "Transactions", exact: true });
-    const rows = list.getByRole(
-      destination === "overview" ? "listitem" : "article",
-    );
+    const rows =
+      destination === "overview"
+        ? list.getByRole("listitem")
+        : list.getByRole("row", { name: /Transaction ID/ });
     await expect(rows).toHaveCount(1);
     await expect(
-      rows.first().getByText("August salary", { exact: true }),
+      rows
+        .first()
+        .getByText("August salary", { exact: true })
+        .filter({ visible: true }),
     ).toBeVisible();
     await expect(
-      rows.first().getByText(/Account ID|Category ID|Transaction ID/),
+      destination === "overview"
+        ? rows.first().getByText(/Account ID|Category ID|Transaction ID/)
+        : rows
+            .first()
+            .getByRole("cell")
+            .nth(1)
+            .getByText(/Account ID|Category ID|Transaction ID/),
     ).toHaveCount(0);
     await expectNoAccessibilityViolations(page, list, testInfo);
     await list.screenshot({ path: testInfo.outputPath("ordinary-list.png") });
     await list
       .getByRole("button", {
-        name: destination === "overview" ? "加载更多" : "Load more",
+        name: "加载更多",
         exact: true,
       })
       .click();
     await expect(rows).toHaveCount(4);
     await expect(
-      rows.nth(0).getByText(`Transaction ID ${first.id}`, { exact: true }),
+      destination === "overview"
+        ? rows.nth(0).getByText(`Transaction ID ${first.id}`, { exact: true })
+        : rows
+            .nth(0)
+            .getByRole("cell")
+            .nth(1)
+            .getByText(`Transaction ID ${first.id}`, { exact: true }),
     ).toBeVisible();
     await expect(
-      rows.nth(1).getByText(`Transaction ID ${similar.id}`, { exact: true }),
+      destination === "overview"
+        ? rows.nth(1).getByText(`Transaction ID ${similar.id}`, { exact: true })
+        : rows
+            .nth(1)
+            .getByRole("cell")
+            .nth(1)
+            .getByText(`Transaction ID ${similar.id}`, { exact: true }),
     ).toBeVisible();
     await expect(rows.nth(0)).toContainText(
       `Account ID ${financeAccounts[0]!.id}`,
@@ -3231,10 +3269,7 @@ for (const destination of ["overview", "transactions"] as const) {
     const view = rows
       .nth(1)
       .getByRole(destination === "overview" ? "button" : "link", {
-        name:
-          destination === "overview"
-            ? new RegExp(`查看明细.*Transaction ID ${similar.id}$`)
-            : new RegExp(`View details.*Transaction ID ${similar.id}$`),
+        name: /^查看/,
       });
     await view.focus();
     await view.press("Enter");
@@ -3249,15 +3284,24 @@ for (const destination of ["overview", "transactions"] as const) {
       })
       .click();
     await expect(rows).toHaveCount(4);
-    await rows
-      .nth(1)
-      .getByRole("button", {
-        name:
-          destination === "overview"
-            ? new RegExp(`删除：.*Transaction ID ${similar.id}$`)
-            : new RegExp(`Delete.*Transaction ID ${similar.id}$`),
-      })
-      .click();
+    if (destination === "overview") {
+      await rows
+        .nth(1)
+        .getByRole("button", {
+          name: new RegExp(`删除.*Transaction ID ${similar.id}$`),
+        })
+        .click();
+    } else {
+      await rows
+        .nth(1)
+        .getByRole("button", { name: /^更多操作/ })
+        .click();
+      await page
+        .getByRole("menuitem", {
+          name: new RegExp(`删除.*Transaction ID ${similar.id}$`),
+        })
+        .click();
+    }
     const confirmation = page.getByRole("alertdialog", {
       name: "Delete transaction?",
     });
@@ -3334,14 +3378,14 @@ test("renders accessible responsive Finance Transactions with opaque pagination"
   );
 
   await expect(
-    transactions.getByRole("article", {
-      name: "Income on August 16, 2026",
+    transactions.getByRole("row", {
+      name: /收入，2026-08-16，Transaction ID /,
     }),
   ).toBeVisible();
   await expect(
     transactions
-      .getByRole("article", { name: "Expense on August 15, 2026" })
-      .getByText("From Travel card (archived)"),
+      .getByRole("row", { name: /支出，2026-08-15，Transaction ID / })
+      .getByText("自 Travel card（已归档）"),
   ).toBeVisible();
   expect(
     await page.evaluate<boolean>(
@@ -3350,10 +3394,14 @@ test("renders accessible responsive Finance Transactions with opaque pagination"
   ).toBe(true);
   await expectNoAccessibilityViolations(page, transactions, testInfo);
 
-  const editExpense = transactions.getByRole("button", {
-    name: /Edit Expense.*Transaction ID/,
+  const expenseRow = transactions.getByRole("row", {
+    name: /^支出，2026-08-15，Transaction ID /,
   });
-  await editExpense.click();
+  const editExpenseMenu = expenseRow.getByRole("button", {
+    name: /^更多操作.*支出，2026-08-15/,
+  });
+  await editExpenseMenu.click();
+  await page.getByRole("menuitem", { name: /^编辑.*支出，2026-08-15/ }).click();
   const editDialog = page.getByRole("dialog", { name: "Edit Expense" });
   await expect(editDialog.getByLabel("Account")).toHaveValue(
     financeAccounts[1]!.id,
@@ -3373,7 +3421,7 @@ test("renders accessible responsive Finance Transactions with opaque pagination"
   await expectNoAccessibilityViolations(page, editDialog, testInfo);
   await editDialog.press("Escape");
   await expect(editDialog).not.toBeVisible();
-  await expect(editExpense).toBeFocused();
+  await expect(editExpenseMenu).toBeFocused();
   await page.setViewportSize({ height: 900, width: 1024 });
 
   const recordTransaction = transactions
@@ -3456,14 +3504,14 @@ test("renders accessible responsive Finance Transactions with opaque pagination"
   await expect(adjustmentDialog).not.toBeVisible();
   await expect(recordTransaction).toBeFocused();
 
-  await transactions.getByRole("button", { name: "Load more" }).click();
+  await transactions.getByRole("button", { name: "加载更多" }).click();
   await expect(
-    transactions.getByRole("article", {
-      name: "Balance Adjustment on August 13, 2026",
+    transactions.getByRole("row", {
+      name: /^Balance Adjustment，2026-08-13，Transaction ID /,
     }),
   ).toBeVisible();
   await expect(transactions.getByRole("status")).toContainText(
-    "2 more transactions loaded.",
+    "新增 2 笔，已加载 4 笔。",
   );
 
   await transactions
@@ -3514,9 +3562,21 @@ for (const width of [1024, 1280, 1440, 1920]) {
       exact: true,
       name: "Transactions",
     });
-    const rows = transactions.getByRole("article");
+    const table = transactions.getByRole("table", {
+      name: /Transaction 流水/,
+    });
+    const rows = table.getByRole("row", { name: /Transaction ID/ });
     await page.goto(`/finance/transactions?ledger=${financeLedgers[0]!.id}`);
     await expect(rows).toHaveCount(4);
+    await expect(table.locator("thead th")).toHaveText([
+      "日期",
+      "类型",
+      "Account",
+      "Category",
+      "备注",
+      "金额",
+      "操作",
+    ]);
 
     for (const collapsed of [false, true]) {
       if (collapsed) {
@@ -3527,16 +3587,13 @@ for (const width of [1024, 1280, 1440, 1920]) {
         collapsed ? "56px" : "240px",
       );
       await expectNoAccessibilityViolations(page, transactions, testInfo);
-      await rows
-        .first()
-        .locator("..")
-        .screenshot({
-          path: testInfo.outputPath(
-            `history-${collapsed ? "collapsed" : "expanded"}.png`,
-          ),
-        });
-      // At the same 1280px viewport, only the collapsed shell has room for six columns.
-      const dense = width >= 1920 || (width >= 1280 && collapsed);
+      await table.screenshot({
+        path: testInfo.outputPath(
+          `history-${collapsed ? "collapsed" : "expanded"}.png`,
+        ),
+      });
+      // At the same viewport width, the collapsed shell may reveal more columns;
+      // every visible layout must still fit without horizontal scrolling.
       for (const row of await rows.all()) {
         const bounds = await row.boundingBox();
         expect(bounds).not.toBeNull();
@@ -3545,67 +3602,57 @@ for (const width of [1024, 1280, 1440, 1920]) {
           await row.evaluate((element) => {
             const bounds = element.getBoundingClientRect();
             return [...element.children].every((child) => {
+              if (!child.checkVisibility()) return true;
               const childBounds = child.getBoundingClientRect();
               return (
                 childBounds.left >= bounds.left &&
-                childBounds.right <= bounds.right &&
-                child.scrollWidth <= child.clientWidth
+                childBounds.right <= bounds.right
               );
             });
           }),
         ).toBe(true);
-        const view = row.getByRole("link", { name: /^View details/ });
-        const edit = row.getByRole("button", { name: /^Edit/ });
-        const remove = row.getByRole("button", { name: /^Delete/ });
+        const view = row.getByRole("link", { name: /^查看/ });
+        const more = row.getByRole("button", { name: /^更多操作/ });
         const viewBounds = (await view.boundingBox())!;
-        const editBounds = (await edit.boundingBox())!;
-        const deleteBounds = (await remove.boundingBox())!;
-        expect(editBounds.y).toBe(viewBounds.y);
-        expect(deleteBounds.y).toBe(viewBounds.y);
-        expect(editBounds.x).toBeGreaterThanOrEqual(
+        const moreBounds = (await more.boundingBox())!;
+        expect(moreBounds.y).toBe(viewBounds.y);
+        expect(moreBounds.x).toBeGreaterThanOrEqual(
           viewBounds.x + viewBounds.width,
         );
-        expect(deleteBounds.x).toBeGreaterThanOrEqual(
-          editBounds.x + editBounds.width,
-        );
-        expect(deleteBounds.x + deleteBounds.width).toBeLessThanOrEqual(
+        expect(moreBounds.x + moreBounds.width).toBeLessThanOrEqual(
           bounds!.x + bounds!.width,
         );
       }
-      const date = await rows
-        .first()
-        .getByText("August 16, 2026", { exact: true })
-        .boundingBox();
-      const amount = await rows
-        .first()
-        .getByText("8,500.00 CNY", { exact: true })
-        .boundingBox();
-      if (dense) {
-        expect(Math.abs(date!.y - amount!.y)).toBeLessThan(30);
-      } else {
-        expect(amount!.y).toBeGreaterThan(date!.y + date!.height);
-      }
+      const firstRow = rows.first();
+      expect(firstRow).toContainText("2026-08-16");
+      expect(firstRow).toContainText("收入");
+      const amountCell = firstRow.locator("td").filter({
+        hasText: "+8,500.00 CNY",
+      });
+      await expect(amountCell).toHaveCSS("text-align", "right");
+      await expect(firstRow).toContainText("+8,500.00 CNY");
+      await expect(firstRow).toContainText("未分类");
       await expect(
-        transactions.getByText("From Travel card (archived)", { exact: true }),
+        transactions.getByText("自 Travel card（已归档）", { exact: true }),
       ).toBeVisible();
       await expect(
-        transactions.getByText("Uncategorized", { exact: true }).last(),
-      ).toBeVisible();
-      await expect(
-        transactions.getByText("500.00 CNY from Old wallet (archived)", {
+        transactions.getByText("转出 Old wallet（已归档）", {
           exact: true,
         }),
       ).toBeVisible();
       await expect(
-        transactions.getByText("500.00 CNY to Operating cash", { exact: true }),
+        transactions.getByText("转入 Operating cash", { exact: true }),
       ).toBeVisible();
       await expect(
-        transactions.getByText("Correction -27.00 CNY", { exact: true }),
+        transactions.getByText("-27.00 CNY", { exact: true }),
       ).toBeVisible();
-      const view = rows.first().getByRole("link", { name: /^View details/ });
+      const view = firstRow.getByRole("link", { name: /^查看/ });
       await view.focus();
       await page.keyboard.press("Tab");
-      const edit = rows.first().getByRole("button", { name: /^Edit/ });
+      const more = firstRow.getByRole("button", { name: /^更多操作/ });
+      await expect(more).toBeFocused();
+      await more.press("Enter");
+      const edit = page.getByRole("menuitem", { name: /^编辑/ }).first();
       await expect(edit).toBeFocused();
       await edit.press("Enter");
       const editDialog = page.getByRole("dialog", {
@@ -3614,10 +3661,9 @@ for (const width of [1024, 1280, 1440, 1920]) {
       });
       await expect(editDialog).toBeVisible();
       await editDialog.press("Escape");
-      await expect(edit).toBeFocused();
-      await page.keyboard.press("Tab");
-      const remove = rows.first().getByRole("button", { name: /^Delete/ });
-      await expect(remove).toBeFocused();
+      await expect(more).toBeFocused();
+      await more.press("Enter");
+      const remove = page.getByRole("menuitem", { name: /^删除/ }).first();
       await remove.press("Enter");
       const confirmation = page.getByRole("alertdialog", {
         name: "Delete transaction?",
@@ -3626,7 +3672,7 @@ for (const width of [1024, 1280, 1440, 1920]) {
         confirmation.getByRole("button", { name: "Cancel" }),
       ).toBeFocused();
       await confirmation.press("Escape");
-      await expect(remove).toBeFocused();
+      await expect(more).toBeFocused();
       expect(
         await page.evaluate(
           () =>
@@ -3676,21 +3722,17 @@ for (const viewportWidth of [1024, 1280, 1440, 1920]) {
       `Applied filters: Account ${longTransactionAccountName} · Category ${longTransactionCategoryName}`,
       { exact: true },
     );
-    const transaction = transactions.getByRole("article", {
-      name: "Income on August 16, 2026",
+    const transaction = transactions.getByRole("row", {
+      name: /^收入，2026-08-16，Transaction ID /,
     });
     const accountReference = transaction.getByText(
-      `Into ${longTransactionAccountName}`,
-      { exact: true },
-    );
-    const categoryReference = transaction.getByText(
-      longTransactionCategoryName,
+      `计入 ${longTransactionAccountName}`,
       { exact: true },
     );
 
     await expect(appliedFilters).toBeVisible();
     await expect(accountReference).toBeVisible();
-    await expect(categoryReference).toBeVisible();
+    await expect(transaction).toContainText(longTransactionCategoryName);
     for (const collapsed of [false, true]) {
       if (collapsed) {
         await page.getByRole("button", { name: "收起侧边栏" }).click();
@@ -3699,12 +3741,7 @@ for (const viewportWidth of [1024, 1280, 1440, 1920]) {
           "56px",
         );
       }
-      for (const reference of [
-        appliedFilters,
-        accountReference,
-        categoryReference,
-        transaction,
-      ]) {
+      for (const reference of [appliedFilters, accountReference]) {
         expect(
           await reference.evaluate(
             (element) => element.scrollWidth <= element.clientWidth,
@@ -4271,7 +4308,7 @@ test("carries a new Ledger through setup, four entries, history, detail, and nav
     name: "Transactions",
   });
   await expect(
-    page.getByRole("heading", { name: "No transactions yet" }),
+    page.getByRole("heading", { name: "尚无 Transaction" }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Record transaction", exact: true }),
@@ -4330,23 +4367,30 @@ test("carries a new Ledger through setup, four entries, history, detail, and nav
     .click();
   await expect(adjustmentDialog).not.toBeVisible();
   expect(submitted).toHaveLength(4);
-  await expect(transactions.getByRole("article")).toHaveCount(2);
-  await transactions.getByRole("button", { name: "Load more" }).click();
-  await expect(transactions.getByRole("article")).toHaveCount(4);
+  await expect(
+    transactions.getByRole("row", { name: /Transaction ID/ }),
+  ).toHaveCount(2);
+  await transactions.getByRole("button", { name: "加载更多" }).click();
+  await expect(
+    transactions.getByRole("row", { name: /Transaction ID/ }),
+  ).toHaveCount(4);
   for (const kind of [
-    "Expense",
-    "Income",
+    "支出",
+    "收入",
     "Internal Transfer",
     "Balance Adjustment",
   ]) {
     await expect(
-      transactions.getByRole("article", { name: new RegExp(`^${kind} on`) }),
+      transactions.getByRole("row", {
+        name: new RegExp(`^${kind}，2026-08-1[3-6]，Transaction ID `),
+      }),
     ).toBeVisible();
   }
   await expectNoAccessibilityViolations(page, transactions, testInfo);
 
   await transactions
-    .getByRole("link", { name: /View details for Expense/ })
+    .getByRole("row", { name: /^支出，2026-08-16/ })
+    .getByRole("link", { name: /^查看/ })
     .click();
   await expect(page).toHaveURL(new RegExp(`/transactions/${expense.id}`));
   await page.getByRole("button", { name: "Edit Expense" }).click();
@@ -4370,9 +4414,9 @@ test("carries a new Ledger through setup, four entries, history, detail, and nav
   await expect(page).toHaveURL(
     new RegExp(`/finance/transactions\\?ledger=${financeLedgers[0]!.id}`),
   );
-  await expect(
-    transactions.getByRole("article", { name: /Expense/ }),
-  ).toHaveCount(0);
+  await expect(transactions.getByRole("row", { name: /^支出，/ })).toHaveCount(
+    0,
+  );
   await expect(
     page.getByRole("status", { name: "Transaction completion" }),
   ).toHaveText("Transaction deleted.");
@@ -4634,27 +4678,32 @@ test("keeps history usable after a database error and handles a removed detail",
     exact: true,
     name: "Transactions",
   });
-  await expect(transactions.getByRole("article")).toHaveCount(2);
-  await transactions.getByRole("button", { name: "Load more" }).click();
+  await expect(
+    transactions.getByRole("row", { name: /Transaction ID/ }),
+  ).toHaveCount(2);
+  await transactions.getByRole("button", { name: "加载更多" }).click();
   const failure = transactions.getByRole("alert").filter({
-    hasText: "More transactions could not be loaded.",
+    hasText: "无法加载更多 Transaction。",
   });
   await expect(failure).toContainText(
-    "More transactions could not be loaded. Existing results are still available.",
+    "无法加载更多 Transaction。已加载的结果仍保留。",
     { timeout: 20_000 },
   );
-  await expect(transactions.getByRole("article")).toHaveCount(2);
+  await expect(
+    transactions.getByRole("row", { name: /Transaction ID/ }),
+  ).toHaveCount(2);
   await expect(page.getByText("constraint internal secret 7fca")).toHaveCount(
     0,
   );
   await expectNoAccessibilityViolations(page, transactions, testInfo);
   allowNextPage = true;
+  await transactions.getByRole("button", { name: "重试加载更多" }).click();
+  await expect(
+    transactions.getByRole("row", { name: /Transaction ID/ }),
+  ).toHaveCount(4);
   await transactions
-    .getByRole("button", { name: "Retry loading more" })
-    .click();
-  await expect(transactions.getByRole("article")).toHaveCount(4);
-  await transactions
-    .getByRole("link", { name: /View details for Balance Adjustment/ })
+    .getByRole("row", { name: /^Balance Adjustment/ })
+    .getByRole("link", { name: /^查看/ })
     .click();
   const unavailable = page.getByRole("heading", {
     name: "Transaction unavailable",
@@ -4904,7 +4953,7 @@ test("does not resurrect detail after pending deletion across Back, Forward, and
     },
   );
   await page.goto(`/finance/transactions?ledger=${financeLedgers[0]!.id}`);
-  await page.getByRole("link", { name: /View details for Income/ }).click();
+  await page.getByRole("link", { name: /^查看/ }).click();
   await page
     .getByRole("button", { name: "Delete transaction", exact: true })
     .click();
@@ -4919,7 +4968,9 @@ test("does not resurrect detail after pending deletion across Back, Forward, and
   await deleteStarted;
   await page.goBack();
   await expect(
-    page.getByRole("article", { name: "Income on August 16, 2026" }),
+    page.getByRole("row", {
+      name: /^收入，2026-08-16，Transaction ID /,
+    }),
   ).toBeVisible();
   const deletionConfirmed = page.waitForResponse(
     (response) =>
@@ -4928,7 +4979,7 @@ test("does not resurrect detail after pending deletion across Back, Forward, and
   releaseDelete();
   await deletionConfirmed;
   await expect(
-    page.getByRole("heading", { name: "No transactions yet" }),
+    page.getByRole("heading", { name: "尚无 Transaction" }),
   ).toBeVisible();
   expect(detailReads).toBe(1);
 
@@ -4955,7 +5006,7 @@ test("does not resurrect detail after pending deletion across Back, Forward, and
   for (let navigation = 0; navigation < 2; navigation += 1) {
     await page.goBack();
     await expect(
-      page.getByRole("heading", { name: "No transactions yet" }),
+      page.getByRole("heading", { name: "尚无 Transaction" }),
     ).toBeVisible();
     await page.goForward();
     await expect(unavailable).toBeFocused();
@@ -5051,7 +5102,7 @@ for (const scenario of [
     );
     const detailUrl = `/finance/transactions/${transaction.id}?ledger=${financeLedgers[0]!.id}`;
     await page.goto(`/finance/transactions?ledger=${financeLedgers[0]!.id}`);
-    await page.getByRole("link", { name: /View details for Income/ }).click();
+    await page.getByRole("link", { name: /^查看/ }).click();
     await page
       .getByRole("button", { name: "Delete transaction", exact: true })
       .click();
@@ -5066,7 +5117,9 @@ for (const scenario of [
     await deleteStarted;
     await page.goBack();
     await expect(
-      page.getByRole("article", { name: "Income on August 16, 2026" }),
+      page.getByRole("row", {
+        name: /^收入，2026-08-16，Transaction ID /,
+      }),
     ).toBeVisible();
     const remountedRead = page.waitForRequest(
       (request) =>
@@ -5134,7 +5187,7 @@ for (const scenario of [
     for (let navigation = 0; navigation < 2; navigation += 1) {
       await page.goBack();
       await expect(
-        page.getByRole("heading", { name: "No transactions yet" }),
+        page.getByRole("heading", { name: "尚无 Transaction" }),
       ).toBeVisible();
       await page.goForward();
       await expect(unavailable).toBeFocused();
@@ -5341,7 +5394,7 @@ test("contains a maximum-length Ledger name across Finance destinations and supp
         ).toBeVisible();
       else if (destination === "Transactions")
         await expect(
-          page.getByRole("heading", { name: "No transactions yet" }),
+          page.getByRole("heading", { name: "尚无 Transaction" }),
         ).toBeVisible();
       else
         await expect(

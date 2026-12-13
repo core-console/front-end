@@ -228,8 +228,10 @@ for (const [dependency, label] of [
     await expect(page.getByRole("alert")).not.toContainText(
       "private database address",
     );
-    await page.getByRole("button", { name: "Load more" }).click();
-    await expect(page.getByRole("article")).toHaveCount(2);
+    await page.getByRole("button", { name: "加载更多" }).click();
+    await expect(page.getByRole("row", { name: /Transaction ID/ })).toHaveCount(
+      2,
+    );
     await page.getByLabel("From date").fill("2026-10-03");
     await accessible(page);
     const before = [...api.requests];
@@ -256,7 +258,9 @@ for (const [dependency, label] of [
         .getByRole("form", { name: "Transaction filters" })
         .getByLabel("Category", { exact: true }),
     ).toHaveValue(`category:${categories[0].id}`);
-    await expect(page.getByRole("article")).toHaveCount(2);
+    await expect(page.getByRole("row", { name: /Transaction ID/ })).toHaveCount(
+      2,
+    );
     await expect(page).toHaveURL(entry);
     await expect(
       page.getByRole("button", { name: "Personal", exact: true }),
@@ -285,7 +289,9 @@ for (const [dependency, label] of [
     await expect(page.getByText(`${label}数据已恢复。`)).toBeVisible();
     await expect(retry).toBeFocused();
     await expect(page.getByLabel("From date")).toHaveValue("2026-10-03");
-    await expect(page.getByRole("article")).toHaveCount(2);
+    await expect(page.getByRole("row", { name: /Transaction ID/ })).toHaveCount(
+      2,
+    );
     await expect(page).toHaveURL(entry);
     expect(
       api.requests.filter((request) => /^(POST|PUT|DELETE) /.test(request)),
