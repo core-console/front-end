@@ -1,3 +1,5 @@
+import { createElement, type ReactNode } from "react";
+
 export const locale = "zh-CN";
 
 // Fixed product and domain labels stay English in localized copy.
@@ -18,6 +20,23 @@ export const glossary = {
   balanceAdjustment: "Balance Adjustment",
   internalTransfer: "Internal Transfer",
 } as const;
+
+/**
+ * Render a localized catalog message, marking each {glossaryKey} placeholder as
+ * an English glossary term so language boundaries survive translation.
+ */
+export function localizeTerms(message: string): ReactNode {
+  if (!message.includes("{")) return message;
+  return message.split(/(\{[a-zA-Z]+\})/).map((part, index) => {
+    const term = /^\{([a-zA-Z]+)\}$/.exec(part)?.[1];
+    if (term === undefined || !(term in glossary)) return part;
+    return createElement(
+      "span",
+      { key: index, lang: "en" },
+      glossary[term as keyof typeof glossary],
+    );
+  });
+}
 
 // The first locale is a typed catalog; no provider or locale state is needed.
 export const messages = {
@@ -169,6 +188,19 @@ export const messages = {
         errorWithCachedData: (month: string) =>
           `无法加载 ${month} 的 Overview。仍显示上次加载的数据。请重试。`,
         retry: "重试 Overview",
+      },
+      announcements: {
+        // Product names stay unmarked in aria-labels, like other catalog labels.
+        label: "Finance Overview 状态通知",
+        selectedDayDeleted: "已删除 {transaction}。",
+        selectedDayUpdated: "已更新 {transaction}。",
+        adjustmentUpdated: "已更新 {balanceAdjustment}。",
+        adjustmentRemoved: "已移除 {balanceAdjustment}。",
+        transactionUnavailable: "此 {transaction} 不可用，可能已被移除。",
+        internalTransferRecorded: "已记录 {internalTransfer}。",
+        balanceAdjustmentRecorded: "已记录 {balanceAdjustment}。",
+        balanceAdjustmentNoChange:
+          "余额已与目标一致，未创建 {balanceAdjustment}。",
       },
     },
     quickEntry: {

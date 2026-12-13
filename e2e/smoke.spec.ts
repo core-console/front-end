@@ -20,6 +20,7 @@ import {
   TransactionHistoryPageResponse,
   UserResponse,
 } from "../src/api/generated/schemas/index.ts";
+import { partitionFailedResourceLoads } from "../src/test/browser-errors.ts";
 import {
   createdAccountReceipt,
   createdCategoryReceipt,
@@ -183,6 +184,34 @@ const financeOverviewForMonth = (month: string) =>
       },
     ],
   });
+
+const singleCurrencyEconomicDay = (
+  baseDay: ReturnType<typeof financeOverviewForMonth>["days"][number],
+  date: string,
+  amount: string,
+) => ({
+  ...baseDay,
+  activityByCurrency: [
+    {
+      currency: "CNY",
+      expense: { amount: "0.00", currency: "CNY" },
+      income: { amount, currency: "CNY" },
+      net: { amount, currency: "CNY" },
+      transactionCount: 1,
+    },
+  ],
+  date,
+  transactionCount: 1,
+  transactionCountByKind: {
+    balanceAdjustment: 0,
+    expense: 0,
+    income: 1,
+    internalTransfer: 0,
+  },
+});
+
+const visibleText = (day: Locator, text: string) =>
+  day.getByText(text, { exact: true }).filter({ visible: true });
 
 const financeCategories = CategoryResponse.array().parse([
   {
@@ -355,6 +384,7 @@ test.beforeEach(async ({ page }) => {
 const collectBrowserErrors = (page: Page) => {
   const pageErrors: string[] = [];
   const consoleErrors: string[] = [];
+  const consoleErrorLocations: string[] = [];
 
   page.on("pageerror", (error) => {
     pageErrors.push(error.stack ?? error.message);
@@ -362,10 +392,11 @@ const collectBrowserErrors = (page: Page) => {
   page.on("console", (message) => {
     if (message.type() === "error") {
       consoleErrors.push(message.text());
+      consoleErrorLocations.push(message.location().url);
     }
   });
 
-  return { pageErrors, consoleErrors };
+  return { consoleErrorLocations, consoleErrors, pageErrors };
 };
 
 const expectNoBrowserErrors = (
@@ -1110,6 +1141,330 @@ test("keeps the Finance Calendar and Quick Entry shortcut usable in the expanded
   expectNoBrowserErrors(errors);
 });
 
+test("falls back to the day currency when a single-currency net cannot fit and restores it with more room", async ({
+  page,
+}, testInfo) => {
+  const errors = collectBrowserErrors(page);
+  const viewport = { height: 800, width: 1280 };
+  await mockOverviewDetails(page);
+  const base = financeOverviewForMonth("2026-08");
+  const baseDay = base.days[0]!;
+  const overview = FinanceOverviewResponse.parse({
+    ...base,
+    days: [
+      singleCurrencyEconomicDay(baseDay, "2026-08-14", "85.00"),
+      singleCurrencyEconomicDay(baseDay, "2026-08-15", "123456789012345.67"),
+      singleCurrencyEconomicDay(baseDay, "2026-08-16", "1234567.89"),
+    ],
+  });
+  const exampleTransaction = FinanceTransactionResponse.parse({
+    account: {
+      id: financeAccounts[0]!.id,
+      name: financeAccounts[0]!.name,
+      status: "active",
+    },
+    categoryAllocations: [
+      { amount: { amount: "1234567.89", currency: "CNY" }, category: null },
+    ],
+    economicAmount: { amount: "1234567.89", currency: "CNY" },
+    id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3",
+    kind: "income",
+    ledgerId: financeLedgers[0]!.id,
+    note: null,
+    transactionDate: "2026-08-16",
+  });
+
+  await page.setViewportSize(viewport);
+  await page.route("**/api/finance/ledgers", (route) =>
+    route.fulfill({ json: financeLedgers }),
+  );
+  await page.route("**/api/finance/ledgers/*/overview?month=*", (route) =>
+    route.fulfill({ json: overview }),
+  );
+  await page.route("**/api/finance/ledgers/*/transactions?*", (route) => {
+    const date = new URL(route.request().url()).searchParams.get("fromDate");
+    return route.fulfill({
+      json: {
+        items: date === "2026-08-16" ? [exampleTransaction] : [],
+        nextCursor: null,
+      },
+    });
+  });
+  await page.goto(
+    `/finance/overview?ledger=${financeLedgers[0]!.id}&month=2026-08&date=2026-08-16`,
+  );
+  const calendar = page.getByRole("grid", { name: "2026年8月记账日历" });
+  const shortDay = calendar.getByRole("button", { name: /2026-08-14/ });
+  const longDay = calendar.getByRole("button", { name: /2026-08-15/ });
+  const exampleDay = calendar.getByRole("button", { name: /2026-08-16/ });
+  await expect(calendar).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+
+  const shortNet = visibleText(shortDay, "+85.00 CNY");
+  await expect(shortNet).toBeVisible();
+  await expect(shortDay).toHaveAccessibleName(/净额 \+85\.00 CNY/);
+  const shortNetBox = await shortNet.boundingBox();
+  const shortDayBox = await shortDay.boundingBox();
+  expect(shortNetBox).not.toBeNull();
+  expect(shortDayBox).not.toBeNull();
+  expect(shortNetBox!.height).toBeLessThanOrEqual(20);
+  expect(shortNetBox!.x).toBeGreaterThanOrEqual(shortDayBox!.x);
+  expect(shortNetBox!.x + shortNetBox!.width).toBeLessThanOrEqual(
+    shortDayBox!.x + shortDayBox!.width,
+  );
+
+  const fallbackNet = visibleText(exampleDay, "CNY");
+  await expect(fallbackNet).toHaveCount(1);
+  await expect(visibleText(exampleDay, "+1,234,567.89 CNY")).toHaveCount(0);
+  await expect(exampleDay).toHaveAttribute("aria-pressed", "true");
+  await expect(exampleDay).toHaveAccessibleName(
+    /1 笔 Transaction.*收入.*净额 \+1,234,567\.89 CNY/,
+  );
+  const fallbackNetBox = await fallbackNet.boundingBox();
+  const exampleDayBox = await exampleDay.boundingBox();
+  expect(fallbackNetBox).not.toBeNull();
+  expect(exampleDayBox).not.toBeNull();
+  expect(fallbackNetBox!.x + fallbackNetBox!.width).toBeLessThanOrEqual(
+    exampleDayBox!.x + exampleDayBox!.width,
+  );
+
+  await expect(
+    page
+      .getByRole("region", { name: "当日明细" })
+      .getByText(/1,234,567\.89 CNY 计入 Operating cash/),
+  ).toBeVisible();
+
+  await expect(visibleText(longDay, "CNY")).toHaveCount(1);
+  await expect(visibleText(longDay, "+123,456,789,012,345.67 CNY")).toHaveCount(
+    0,
+  );
+  await expect(longDay).toHaveAccessibleName(
+    /净额 \+123,456,789,012,345\.67 CNY/,
+  );
+
+  const cellWidths = await calendar
+    .getByRole("gridcell")
+    .evaluateAll((cells) =>
+      cells.map((cell) => cell.getBoundingClientRect().width),
+    );
+  expect(Math.max(...cellWidths) - Math.min(...cellWidths)).toBeLessThanOrEqual(
+    1,
+  );
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth <=
+        document.documentElement.clientWidth,
+    ),
+  ).toBe(true);
+  await expectNoAccessibilityViolations(page, calendar, testInfo);
+  await expect(
+    page.getByRole("complementary", { name: "Core Console 侧边栏" }),
+  ).toHaveCSS("width", "240px");
+  await page.screenshot({
+    path: testInfo.outputPath("issue-65", "overview-1280x800-expanded.png"),
+    fullPage: false,
+  });
+  await calendar.screenshot({
+    path: testInfo.outputPath("issue-65", "calendar-1280x800-expanded.png"),
+  });
+  await exampleDay.screenshot({
+    path: testInfo.outputPath("issue-65", "day-1280x800-expanded.png"),
+  });
+
+  await exampleDay.focus();
+  await page.setViewportSize({ height: 800, width: 1920 });
+  await expect(visibleText(exampleDay, "+1,234,567.89 CNY")).toBeVisible();
+  await expect(visibleText(exampleDay, "CNY")).toHaveCount(0);
+  await expect(exampleDay).toBeFocused();
+  await expect(exampleDay).toHaveAttribute("aria-pressed", "true");
+  await expect(exampleDay).toHaveAccessibleName(
+    /1 笔 Transaction.*收入.*净额 \+1,234,567\.89 CNY/,
+  );
+  await expect(visibleText(longDay, "CNY")).toHaveCount(1);
+  await page.screenshot({
+    path: testInfo.outputPath("issue-65", "overview-1920x800-expanded.png"),
+    fullPage: false,
+  });
+  await calendar.screenshot({
+    path: testInfo.outputPath("issue-65", "calendar-1920x800-expanded.png"),
+  });
+  await exampleDay.screenshot({
+    path: testInfo.outputPath("issue-65", "day-1920x800-expanded.png"),
+  });
+
+  await page.setViewportSize(viewport);
+  await expect(visibleText(exampleDay, "CNY")).toHaveCount(1);
+  await expect(visibleText(exampleDay, "+1,234,567.89 CNY")).toHaveCount(0);
+  await expect(exampleDay).toBeFocused();
+  expectNoBrowserErrors(errors);
+});
+
+test("keeps long single-currency nets in the rightmost Calendar column from widening the page", async ({
+  page,
+}, testInfo) => {
+  const errors = collectBrowserErrors(page);
+  await mockOverviewDetails(page);
+  const base = financeOverviewForMonth("2026-08");
+  const baseDay = base.days[0]!;
+  const scenarios = [
+    {
+      amount: "2147483647.99",
+      date: "2026-08-01",
+      expectedAt1920: "net-or-fallback",
+      netText: "+2,147,483,647.99 CNY",
+    },
+    {
+      amount: "123456789012345.67",
+      date: "2026-08-08",
+      expectedAt1920: "net-or-fallback",
+      netText: "+123,456,789,012,345.67 CNY",
+    },
+    {
+      amount: "9223372036854775807.00",
+      date: "2026-08-15",
+      expectedAt1920: "net-or-fallback",
+      netText: "+9,223,372,036,854,775,807.00 CNY",
+    },
+    {
+      amount: "1234567.89",
+      date: "2026-08-22",
+      expectedAt1920: "net",
+      netText: "+1,234,567.89 CNY",
+    },
+  ] as const;
+  const overview = FinanceOverviewResponse.parse({
+    ...base,
+    days: scenarios.map(({ amount, date }) =>
+      singleCurrencyEconomicDay(baseDay, date, amount),
+    ),
+  });
+  const escapeRegExp = (value: string) =>
+    value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const calendar = page.getByRole("grid", { name: "2026年8月记账日历" });
+  const sidebar = page.getByRole("complementary", {
+    name: "Core Console 侧边栏",
+  });
+  const dayLocator = (date: string) =>
+    calendar.getByRole("button", { name: new RegExp(date) });
+  const expectRightmostColumn = async (day: Locator) => {
+    expect(
+      await day.evaluate((button) => {
+        const cell = button.closest("[role='gridcell']");
+        return cell !== null && cell === cell.parentElement?.lastElementChild;
+      }),
+    ).toBe(true);
+  };
+  const expectNoPageOverflow = () =>
+    expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            document.documentElement.scrollWidth <=
+            document.documentElement.clientWidth,
+        ),
+      )
+      .toBe(true);
+  const expectCurrencyFallback = async (day: Locator, netText: string) => {
+    await expect(visibleText(day, "CNY")).toHaveCount(1);
+    await expect(visibleText(day, netText)).toHaveCount(0);
+  };
+  const expectVisibleNetContained = async (day: Locator, netText: string) => {
+    const visibleNet = visibleText(day, netText);
+    await expect(visibleNet).toHaveCount(1);
+    const [netBox, dayBox] = await Promise.all([
+      visibleNet.boundingBox(),
+      day.boundingBox(),
+    ]);
+    expect(netBox).not.toBeNull();
+    expect(dayBox).not.toBeNull();
+    expect(netBox!.x).toBeGreaterThanOrEqual(dayBox!.x);
+    expect(netBox!.x + netBox!.width).toBeLessThanOrEqual(
+      dayBox!.x + dayBox!.width,
+    );
+  };
+  const expectNetOrFallback = async (day: Locator, netText: string) => {
+    await expect
+      .poll(async () => {
+        const exactNet = await visibleText(day, netText).count();
+        const currency = await visibleText(day, "CNY").count();
+        return exactNet + currency;
+      })
+      .toBe(1);
+    if ((await visibleText(day, netText).count()) > 0) {
+      await expectVisibleNetContained(day, netText);
+      return;
+    }
+    await expectCurrencyFallback(day, netText);
+  };
+
+  await page.route("**/api/finance/ledgers", (route) =>
+    route.fulfill({ json: financeLedgers }),
+  );
+  await page.route("**/api/finance/ledgers/*/overview?month=*", (route) =>
+    route.fulfill({ json: overview }),
+  );
+  await page.setViewportSize({ height: 900, width: 1024 });
+  await page.goto(
+    `/finance/overview?ledger=${financeLedgers[0]!.id}&month=2026-08&date=2026-08-01`,
+  );
+  await expect(calendar).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+
+  for (const { date, netText } of scenarios) {
+    const day = dayLocator(date);
+    await expect(day).toBeVisible();
+    await expectRightmostColumn(day);
+    await expect(day).toHaveAccessibleName(
+      new RegExp(`净额 ${escapeRegExp(netText)}`),
+    );
+  }
+
+  for (const width of [1024, 1280]) {
+    await page.setViewportSize({ height: 900, width });
+    await expect(sidebar).toHaveCSS("width", "240px");
+    await expectNoPageOverflow();
+    for (const scenario of scenarios) {
+      const day = dayLocator(scenario.date);
+      await expect(day).toHaveAccessibleName(
+        new RegExp(`净额 ${escapeRegExp(scenario.netText)}`),
+      );
+      await expectCurrencyFallback(day, scenario.netText);
+    }
+  }
+
+  await page.setViewportSize({ height: 900, width: 1920 });
+  await expect(sidebar).toHaveCSS("width", "240px");
+  await expectNoPageOverflow();
+  for (const scenario of scenarios) {
+    const day = dayLocator(scenario.date);
+    await expect(day).toHaveAccessibleName(
+      new RegExp(`净额 ${escapeRegExp(scenario.netText)}`),
+    );
+    if (scenario.expectedAt1920 === "net") {
+      await expectVisibleNetContained(day, scenario.netText);
+      await expect(visibleText(day, "CNY")).toHaveCount(0);
+    } else {
+      await expectNetOrFallback(day, scenario.netText);
+    }
+  }
+
+  await page.setViewportSize({ height: 900, width: 1024 });
+  await expectNoPageOverflow();
+  await page.getByRole("button", { name: "收起侧边栏" }).click();
+  await expect(sidebar).toHaveCSS("width", "56px");
+  await expectNoPageOverflow();
+  await page.getByRole("button", { name: "展开侧边栏" }).click();
+  await expect(sidebar).toHaveCSS("width", "240px");
+  await expectNoPageOverflow();
+  for (const scenario of scenarios) {
+    await expectNetOrFallback(dayLocator(scenario.date), scenario.netText);
+  }
+
+  await expectNoAccessibilityViolations(page, calendar, testInfo);
+  expectNoBrowserErrors(errors);
+});
+
 for (const currencyCount of [1, 2, 3] as const) {
   test(`keeps both summaries, the Calendar start, and the complete Quick Entry in the first 1280x800 viewport with ${currencyCount} ${currencyCount === 1 ? "currency" : "currencies"}`, async ({
     page,
@@ -1673,6 +2028,8 @@ test("isolates selected-day retry and restores edit and delete focus", async ({
     financeTransactionPages[0]!.items[0]!,
   );
   let selectedDayFails = true;
+  let selectedDayFailures = 0;
+  const selectedDayRequestUrls: string[] = [];
   let overviewReads = 0;
   await page.setViewportSize({ height: 900, width: 1024 });
   await page.route("**/api/finance/currencies", (route) =>
@@ -1694,6 +2051,8 @@ test("isolates selected-day retry and restores edit and delete focus", async ({
   });
   await page.route("**/api/finance/ledgers/*/transactions?*", (route) => {
     if (selectedDayFails) {
+      selectedDayFailures += 1;
+      selectedDayRequestUrls.push(route.request().url());
       route.fulfill({
         json: { title: "Unavailable", status: 503, type: "about:blank" },
         status: 503,
@@ -1771,10 +2130,21 @@ test("isolates selected-day retry and restores edit and delete focus", async ({
   await expect(selectedDay).toBeVisible();
   await expectNoAccessibilityViolations(page, selectedDay, testInfo);
   expect(errors.pageErrors).toEqual([]);
-  expect(errors.consoleErrors.length).toBeGreaterThan(0);
-  expect(errors.consoleErrors.every((message) => message.includes("503"))).toBe(
-    true,
+  const consoleErrors = errors.consoleErrors.map((message, index) => ({
+    location: errors.consoleErrorLocations[index] ?? "",
+    message,
+  }));
+  const failedResourceLoads = partitionFailedResourceLoads(consoleErrors, {
+    status: 503,
+    statusText: "Service Unavailable",
+    urls: selectedDayRequestUrls,
+  });
+  expect(failedResourceLoads.unexpected, "unexpected console errors").toEqual(
+    [],
   );
+  // One initial attempt plus TanStack Query's default three retries.
+  expect(selectedDayFailures).toBe(4);
+  expect(failedResourceLoads.matched).toHaveLength(selectedDayFailures);
 });
 
 test("keeps current position and monthly activity distinct, ordered, and responsive", async ({
@@ -2117,6 +2487,157 @@ test("records Quick Entry with keyboard order and refreshes the selected day", a
       .getByRole("region", { name: "当日明细" })
       .getByText(/12.34 CNY 自 Operating cash/),
   ).toBeVisible();
+  expectNoBrowserErrors(errors);
+});
+
+test("updates the localized success status for consecutive confirmed Expenses", async ({
+  page,
+}, testInfo) => {
+  const errors = collectBrowserErrors(page);
+  await page.setViewportSize({ height: 900, width: 1024 });
+  await mockOverviewDetails(page);
+  const ledgerId = financeLedgers[0]!.id;
+  const created: ReturnType<typeof FinanceTransactionResponse.parse>[] = [];
+  let submissions = 0;
+
+  await page.route("**/api/finance/ledgers", (route) =>
+    route.fulfill({ json: financeLedgers }),
+  );
+  await page.route("**/api/finance/ledgers/*/overview?month=*", (route) => {
+    const base = financeOverviewForMonth("2026-08");
+    const expense = created
+      .reduce(
+        (total, item) =>
+          total +
+          (item.kind === "expense" ? Number(item.economicAmount.amount) : 0),
+        0,
+      )
+      .toFixed(2);
+    route.fulfill({
+      json: {
+        ...base,
+        days:
+          created.length === 0
+            ? base.days
+            : [
+                ...base.days,
+                {
+                  ...base.days[0]!,
+                  activityByCurrency: [
+                    {
+                      currency: "CNY",
+                      expense: { amount: expense, currency: "CNY" },
+                      income: { amount: "0.00", currency: "CNY" },
+                      net: { amount: `-${expense}`, currency: "CNY" },
+                      transactionCount: created.length,
+                    },
+                  ],
+                  date: "2026-08-17",
+                  transactionCount: created.length,
+                  transactionCountByKind: {
+                    balanceAdjustment: 0,
+                    expense: created.length,
+                    income: 0,
+                    internalTransfer: 0,
+                  },
+                },
+              ],
+      },
+    });
+  });
+  await page.route("**/api/finance/ledgers/*/transactions?*", (route) => {
+    const date = new URL(route.request().url()).searchParams.get("fromDate");
+    if (date !== "2026-08-17") return route.fallback();
+    return route.fulfill({ json: { items: created, nextCursor: null } });
+  });
+  await page.route("**/api/finance/ledgers/*/transactions", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    submissions += 1;
+    const body = route.request().postDataJSON() as {
+      economicAmount: { amount: string; currency: "CNY" };
+    };
+    const id =
+      submissions === 1
+        ? "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1"
+        : "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2";
+    const transaction = FinanceTransactionResponse.parse({
+      account: {
+        id: financeAccounts[0]!.id,
+        name: financeAccounts[0]!.name,
+        status: "active",
+      },
+      categoryAllocations: [{ amount: body.economicAmount, category: null }],
+      economicAmount: body.economicAmount,
+      id,
+      kind: "expense",
+      ledgerId,
+      note: null,
+      transactionDate: "2026-08-17",
+    });
+    created.push(transaction);
+    await page.route(
+      `**/api/finance/ledgers/${ledgerId}/transactions/${id}`,
+      (detail) => detail.fulfill({ json: transaction }),
+    );
+    return route.fulfill({
+      json: createdTransactionReceipt(
+        route.request().headers()["idempotency-key"]!,
+        ledgerId,
+        id,
+      ),
+      status: 201,
+    });
+  });
+
+  await page.goto(
+    `/finance/overview?ledger=${ledgerId}&month=2026-08&date=2026-08-17`,
+  );
+  const form = page.getByRole("form", { name: "快速记账" });
+  const amount = form.getByRole("textbox", { name: "金额" });
+  await expect(form).toBeVisible();
+  // DOM-level evidence only: each confirmation must mutate the polite status
+  // region. Actual screen-reader announcement still needs manual verification.
+  await page.evaluate(() => {
+    type AnnouncementWindow = Window & {
+      overviewAnnouncementUpdates?: string[];
+    };
+    const region = document.querySelector(
+      '[role="status"][aria-label="Finance Overview 状态通知"]',
+    );
+    const updates: string[] = [];
+    new MutationObserver(() => {
+      updates.push(region?.textContent ?? "");
+    }).observe(region!, {
+      characterData: true,
+      childList: true,
+      subtree: true,
+    });
+    (window as AnnouncementWindow).overviewAnnouncementUpdates = updates;
+  });
+  const announcementUpdates = () =>
+    page.evaluate(
+      () =>
+        (window as Window & { overviewAnnouncementUpdates?: string[] })
+          .overviewAnnouncementUpdates ?? [],
+    );
+
+  await amount.fill("10.00");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => submissions).toBe(1);
+  await expect(amount).toHaveValue("");
+  await expect(amount).toBeFocused();
+  await expect.poll(announcementUpdates).toEqual(["已记录支出。"]);
+  await expect(page.getByText("已记录支出。", { exact: true })).toBeAttached();
+
+  await amount.fill("20.00");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => submissions).toBe(2);
+  await expect(amount).toHaveValue("");
+  await expect(amount).toBeFocused();
+  await expect
+    .poll(announcementUpdates)
+    .toEqual(["已记录支出。", "已记录支出。"]);
+  await expectNoAccessibilityViolations(page, form, testInfo);
   expectNoBrowserErrors(errors);
 });
 

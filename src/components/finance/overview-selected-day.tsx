@@ -37,36 +37,10 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
-import { glossary, locale, messages } from "@/lib/i18n";
+import { glossary, locale, localizeTerms, messages } from "@/lib/i18n";
 
 const copy = messages.finance.overview.selectedDay;
-const announcement = {
-  deleted: (
-    <span lang={locale}>
-      已删除 <span lang="en">{glossary.transaction}</span>。
-    </span>
-  ),
-  updated: (
-    <span lang={locale}>
-      已更新 <span lang="en">{glossary.transaction}</span>。
-    </span>
-  ),
-  adjustmentUpdated: (
-    <span lang={locale}>
-      已更新 <span lang="en">{glossary.balanceAdjustment}</span>。
-    </span>
-  ),
-  adjustmentRemoved: (
-    <span lang={locale}>
-      已移除 <span lang="en">{glossary.balanceAdjustment}</span>。
-    </span>
-  ),
-  unavailable: (
-    <span lang={locale}>
-      此 <span lang="en">{glossary.transaction}</span> 不可用，可能已被移除。
-    </span>
-  ),
-};
+const announcement = messages.finance.overview.announcements;
 
 type Transaction = TransactionHistoryPageResponseOutput["items"][number];
 
@@ -403,12 +377,12 @@ export function OverviewSelectedDay({
           onClose={() => setDeleteTarget(null)}
           onDeleted={() => {
             restoreDeleteFocus.current = true;
-            onAnnounce(announcement.deleted);
+            onAnnounce(localizeTerms(announcement.selectedDayDeleted));
             setDeleteTarget(null);
           }}
           onUnavailable={() => {
             restoreDeleteFocus.current = true;
-            onAnnounce(announcement.unavailable);
+            onAnnounce(localizeTerms(announcement.transactionUnavailable));
             setDeleteTarget(null);
           }}
           open
@@ -425,17 +399,17 @@ export function OverviewSelectedDay({
           }}
           onSaved={() => {
             restoreEditFocus.current = true;
-            onAnnounce(announcement.adjustmentUpdated);
+            onAnnounce(localizeTerms(announcement.adjustmentUpdated));
             setEditTarget(null);
           }}
           onRemoved={() => {
             restoreEditFocus.current = true;
-            onAnnounce(announcement.adjustmentRemoved);
+            onAnnounce(localizeTerms(announcement.adjustmentRemoved));
             setEditTarget(null);
           }}
           onUnavailable={() => {
             restoreEditFocus.current = true;
-            onAnnounce(announcement.unavailable);
+            onAnnounce(localizeTerms(announcement.transactionUnavailable));
             setEditTarget(null);
           }}
         />
@@ -449,12 +423,12 @@ export function OverviewSelectedDay({
           }}
           onSaved={() => {
             restoreEditFocus.current = true;
-            onAnnounce(announcement.updated);
+            onAnnounce(localizeTerms(announcement.selectedDayUpdated));
             setEditTarget(null);
           }}
           onUnavailable={() => {
             restoreEditFocus.current = true;
-            onAnnounce(announcement.unavailable);
+            onAnnounce(localizeTerms(announcement.transactionUnavailable));
             setEditTarget(null);
           }}
         />
