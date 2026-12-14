@@ -3363,6 +3363,52 @@ describe("Finance Transaction detail", () => {
     },
   );
 
+  it("localizes detail failure and retries without losing the stable exit", async () => {
+    const user = userEvent.setup();
+    let failing = true;
+    mockLedger();
+    server.use(
+      http.get(
+        "*/api/finance/ledgers/:ledgerId/transactions/:transactionId",
+        () =>
+          failing
+            ? HttpResponse.json(
+                {
+                  code: "database_unavailable",
+                  detail: "Unavailable",
+                  status: 503,
+                  title: "Service Unavailable",
+                  type: "about:blank",
+                },
+                { status: 503 },
+              )
+            : HttpResponse.json(transactions[0]!),
+      ),
+    );
+    renderRoute(`/finance/transactions/${transactionId}?ledger=${ledgerId}`);
+    const region = await screen.findByRole("region", { name: "Transactions" });
+    const error = await within(region).findByRole(
+      "alert",
+      {},
+      { timeout: 15_000 },
+    );
+    expect(error).toHaveTextContent("无法加载 Transaction 明细，请重试。");
+    expect(
+      within(region).getByRole("link", { name: "前往 Transactions" }),
+    ).toHaveAttribute("href", `/finance/transactions?ledger=${ledgerId}`);
+
+    failing = false;
+    await user.click(within(region).getByRole("button", { name: "重试" }));
+    expect(
+      await screen.findByRole(
+        "heading",
+        { name: "Transaction 明细" },
+        { timeout: 5_000 },
+      ),
+    ).toBeVisible();
+    expect(screen.getByText("Exact note")).toBeVisible();
+  }, 20_000);
+
   it("shows a positive Adjustment as a signed correction", async () => {
     mockLedger();
     const adjustment = transactions[3]!;
