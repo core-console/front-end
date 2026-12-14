@@ -19,12 +19,10 @@ import {
 } from "@/components/finance/finance-money";
 import { buildFinanceSearch } from "@/components/finance/finance-route-state";
 import { formatOverviewDate } from "@/components/finance/overview-date";
-import {
-  overviewKindLabels,
-  type OverviewTransactionKind,
-} from "@/components/finance/overview-transaction-kind";
+import { overviewKindLabels } from "@/components/finance/overview-transaction-kind";
 import { TransactionDeleteDialog } from "@/components/finance/transaction-detail";
 import { TransactionEditDialog } from "@/components/finance/transaction-edit-dialog";
+import { TransactionKindName } from "@/components/finance/transaction-kind-name";
 import {
   buildTransactionListIdentity,
   type TransactionListIdentity,
@@ -43,11 +41,6 @@ const copy = messages.finance.overview.selectedDay;
 const announcement = messages.finance.overview.announcements;
 
 type Transaction = TransactionHistoryPageResponseOutput["items"][number];
-
-function KindName({ kind }: { kind: OverviewTransactionKind }) {
-  const label = overviewKindLabels[kind];
-  return <span lang={label.lang}>{label.label}</span>;
-}
 
 function restoreOverviewFocus(target: HTMLElement | null) {
   const focusTarget = target?.isConnected
@@ -254,7 +247,7 @@ export function OverviewSelectedDay({
             >
               <div className="flex min-w-0 flex-col gap-1">
                 <p className="text-sm font-semibold">
-                  <KindName kind={item.kind} />
+                  <TransactionKindName kind={item.kind} />
                 </p>
                 <p className="min-w-0 text-sm [overflow-wrap:anywhere] tabular-nums">
                   {describeTransaction(item, listIdentity)}

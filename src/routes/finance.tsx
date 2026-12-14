@@ -33,8 +33,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { locale, localizeTerms, localizeTermsText, messages } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
+const detailCopy = messages.finance.transactions.detail;
 const destinations = [
   { label: "Overview", slug: "overview" },
   { label: "Transactions", slug: "transactions" },
@@ -427,13 +429,18 @@ function FinanceContent() {
       </div>
 
       <p
-        aria-label={deletionCompleted ? "Transaction completion" : undefined}
+        aria-label={
+          deletionCompleted
+            ? localizeTermsText(detailCopy.completionLabel)
+            : undefined
+        }
         aria-live="polite"
         role={deletionCompleted ? "status" : undefined}
         className="sr-only"
+        lang={locale}
       >
         <span id="finance-completion">
-          {deletionCompleted ? "Transaction deleted." : ""}
+          {deletionCompleted ? localizeTerms(detailCopy.deleted) : ""}
         </span>
       </p>
 
@@ -512,7 +519,13 @@ function FinanceContent() {
           />
         </Suspense>
       ) : selectedLedger && routeState.transaction.status === "valid" ? (
-        <Suspense fallback={<p role="status">Loading Transaction detail…</p>}>
+        <Suspense
+          fallback={
+            <p lang={locale} role="status">
+              {localizeTerms(detailCopy.loading)}
+            </p>
+          }
+        >
           <TransactionDetail
             key={`${selectedLedger.id}:${routeState.transaction.value}`}
             ledgerId={selectedLedger.id}

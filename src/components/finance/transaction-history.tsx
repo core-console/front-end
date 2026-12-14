@@ -1,7 +1,14 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { EllipsisIcon } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Link } from "react-router";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { Link, useLocation } from "react-router";
 
 import {
   getListFinanceTransactionsQueryKey,
@@ -22,12 +29,15 @@ import {
   type FinanceRouteState,
   type PortableFinanceState,
 } from "@/components/finance/finance-route-state";
-import {
-  overviewKindLabels,
-  type OverviewTransactionKind,
-} from "@/components/finance/overview-transaction-kind";
+import { overviewKindLabels } from "@/components/finance/overview-transaction-kind";
 import { TransactionDeleteDialog } from "@/components/finance/transaction-detail";
+import {
+  clearTransactionHistoryReturn,
+  peekTransactionHistoryReturn,
+  rememberTransactionHistoryReturn,
+} from "@/components/finance/transaction-history-return";
 import { TransactionEditDialog } from "@/components/finance/transaction-edit-dialog";
+import { TransactionKindName } from "@/components/finance/transaction-kind-name";
 import { ReferenceName } from "@/components/finance/reference-name";
 import {
   buildTransactionListIdentity,
@@ -53,13 +63,20 @@ import { locale, localizeTerms, messages } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 type Transaction = TransactionHistoryPageResponseOutput["items"][number];
-type TransactionKind = OverviewTransactionKind;
 
 const copy = messages.finance.transactions.history;
 
-function KindName({ kind }: { kind: TransactionKind }) {
-  const label = overviewKindLabels[kind];
-  return <span lang={label.lang}>{label.label}</span>;
+function historyViewLinkId(transactionId: string) {
+  return `transaction-history-view-${transactionId}`;
+}
+
+function isHistoryReturnState(state: unknown) {
+  return (
+    typeof state === "object" &&
+    state !== null &&
+    "historyReturn" in state &&
+    state.historyReturn === true
+  );
 }
 
 function TransactionActionContext({
@@ -74,7 +91,7 @@ function TransactionActionContext({
   return (
     <span className="sr-only" lang={locale}>
       {prefix}
-      <KindName kind={transaction.kind} />，{date}，
+      <TransactionKindName kind={transaction.kind} />，{date}，
       <span lang="en">{copy.transactionIdLabel}</span> {transaction.id}
     </span>
   );
@@ -255,12 +272,14 @@ function TransactionRowActions({
   date,
   onDelete,
   onEdit,
+  onView,
   transaction,
   viewHref,
 }: {
   date: string;
   onDelete: (invoker: HTMLButtonElement) => void;
   onEdit: (invoker: HTMLButtonElement) => void;
+  onView: (transaction: Transaction) => void;
   transaction: Transaction;
   viewHref: string;
 }) {
@@ -274,6 +293,19 @@ function TransactionRowActions({
     <div className="flex items-center justify-end gap-1">
       <Link
         className="inline-flex h-6 scroll-mt-12 items-center justify-center rounded-[min(var(--radius-md),10px)] px-2 text-xs font-medium whitespace-nowrap transition-colors outline-none hover:bg-muted focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+        id={historyViewLinkId(transaction.id)}
+        onClick={(event) => {
+          if (
+            event.defaultPrevented ||
+            event.button !== 0 ||
+            event.metaKey ||
+            event.ctrlKey ||
+            event.shiftKey ||
+            event.altKey
+          )
+            return;
+          onView(transaction);
+        }}
         to={viewHref}
       >
         {copy.view}
@@ -331,6 +363,7 @@ function TransactionRow({
   ledgerId,
   onDelete,
   onEdit,
+  onView,
   portable,
   resource,
   transaction,
@@ -339,6 +372,7 @@ function TransactionRow({
   ledgerId: string;
   onDelete: (transaction: Transaction, invoker: HTMLButtonElement) => void;
   onEdit: (transaction: Transaction, invoker: HTMLButtonElement) => void;
+  onView: (transaction: Transaction) => void;
   portable: PortableFinanceState;
   resource: FinanceRouteState["resource"];
   transaction: Transaction;
@@ -356,7 +390,7 @@ function TransactionRow({
       </td>
       <td className="border-b border-border px-3 py-1 align-middle text-sm">
         <span className="block font-medium">
-          <KindName kind={transaction.kind} />
+          <TransactionKindName kind={transaction.kind} />
         </span>
         {identity.ambiguousTransactions.has(transaction.id) ? (
           <span className="mt-0.5 block text-xs font-normal [overflow-wrap:anywhere] text-muted-foreground">
@@ -386,6 +420,7 @@ function TransactionRow({
           date={date}
           onDelete={(invoker) => onDelete(transaction, invoker)}
           onEdit={(invoker) => onEdit(transaction, invoker)}
+          onView={onView}
           transaction={transaction}
           viewHref={`/finance/transactions/${transaction.id}${buildFinanceSearch(
             ledgerId,
@@ -462,6 +497,7 @@ export function TransactionHistory({
   portable: PortableFinanceState;
   resource: FinanceRouteState["resource"];
 }) {
+  const location = useLocation();
   const [deleteTarget, setDeleteTarget] = useState<Transaction | null>(null);
   const [editTarget, setEditTarget] = useState<Transaction | null>(null);
   const deleteInvoker = useRef<HTMLButtonElement | null>(null);
@@ -517,6 +553,62 @@ export function TransactionHistory({
   );
   const announce = (message: ReactNode) =>
     onAnnounce(<span lang={locale}>{message}</span>);
+  const returnChecked = useRef(false);
+  const restoredReturnLink = useRef<HTMLAnchorElement | null>(null);
+
+  useLayoutEffect(() => {
+    if (returnChecked.current) return;
+    const intent = peekTransactionHistoryReturn();
+    if (!intent) {
+      returnChecked.current = true;
+      return;
+    }
+    if (intent.ledgerId !== ledgerId || intent.filterKey !== filterKey) {
+      clearTransactionHistoryReturn();
+      returnChecked.current = true;
+      return;
+    }
+    const fromReturnLink = isHistoryReturnState(location.state);
+    if (
+      location.key !== intent.originKey &&
+      !intent.returnKeys.includes(location.key) &&
+      !fromReturnLink
+    ) {
+      // This is an unrelated history entry. Keep the intent for a genuine
+      // Back/Forward return without moving focus here.
+      returnChecked.current = true;
+      return;
+    }
+    returnChecked.current = true;
+    // Restore only from already-loaded results. Waiting for a late response
+    // would move focus after the reviewer has started interacting.
+    if (query.isPending) return;
+    const link = document.getElementById(
+      historyViewLinkId(intent.transactionId),
+    );
+    if (!(link instanceof HTMLAnchorElement) || !link.isConnected) {
+      clearTransactionHistoryReturn();
+      document.getElementById("finance-title")?.focus();
+      return;
+    }
+    if (fromReturnLink && !intent.returnKeys.includes(location.key))
+      intent.returnKeys.push(location.key);
+    restoredReturnLink.current = link;
+    if (intent.scrollY > 0) window.scrollTo(0, intent.scrollY);
+    link.focus({ preventScroll: intent.scrollY > 0 });
+    const bounds = link.getBoundingClientRect();
+    if (bounds.top < 0 || bounds.bottom > window.innerHeight)
+      link.scrollIntoView({ block: "nearest" });
+  }, [filterKey, ledgerId, location.key, location.state, query.isPending]);
+  useEffect(() => {
+    const link = restoredReturnLink.current;
+    if (!link || link.isConnected) return;
+    restoredReturnLink.current = null;
+    // A late refresh that removes the focused row must leave a predictable
+    // destination rather than dropping focus to the document body.
+    if (document.activeElement === document.body)
+      document.getElementById("finance-title")?.focus();
+  }, [transactions]);
 
   useEffect(() => {
     const pageCount = query.data?.pages.length ?? 0;
@@ -661,6 +753,16 @@ export function TransactionHistory({
                 onEdit={(target, invoker) => {
                   editInvoker.current = invoker;
                   setEditTarget(target);
+                }}
+                onView={(transaction) => {
+                  rememberTransactionHistoryReturn({
+                    filterKey,
+                    ledgerId,
+                    originKey: location.key,
+                    returnKeys: [],
+                    scrollY: window.scrollY,
+                    transactionId: transaction.id,
+                  });
                 }}
                 portable={portable}
                 resource={resource}

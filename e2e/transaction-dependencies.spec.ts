@@ -144,7 +144,13 @@ for (const [kind, title, dependency, label] of [
       `/finance/transactions/${transactionTestResource("expense").id}?ledger=${ledger.id}`,
     );
     await page
-      .getByRole("button", { name: `Edit ${title}`, exact: true })
+      .getByRole("button", {
+        name: new RegExp(
+          `^编辑：${
+            title === "Income" ? "收入" : title === "Expense" ? "支出" : title
+          }`,
+        ),
+      })
       .click();
     const dialog = page.getByRole("dialog", { name: `Edit ${title}` });
     const amount = dialog.getByLabel(

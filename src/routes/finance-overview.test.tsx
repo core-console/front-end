@@ -237,7 +237,7 @@ describe("Finance Overview", () => {
       }),
     );
     const detail = await screen.findByRole("article", {
-      name: "Transaction detail",
+      name: "Transaction 明细",
     });
     expect(within(detail).getByText(transaction.id)).toBeVisible();
     expect(detail).toHaveTextContent(transaction.account.id);
@@ -1125,7 +1125,7 @@ describe("Finance Overview", () => {
       name: /查看明细：收入.*aaaaaaa1/,
     });
     await user.click(view);
-    const back = await screen.findByRole("link", { name: "Back to Overview" });
+    const back = await screen.findByRole("link", { name: "返回 Overview" });
     expect(back).toHaveAttribute(
       "href",
       `/finance/overview?ledger=${ledger.id}&month=2026-08&date=2026-08-16`,
@@ -1137,9 +1137,7 @@ describe("Finance Overview", () => {
         name: /查看明细：收入.*aaaaaaa1/,
       }),
     );
-    await user.click(
-      await screen.findByRole("button", { name: "Delete transaction" }),
-    );
+    await user.click(await screen.findByRole("button", { name: /^删除：/ }));
     const dialog = await screen.findByRole("alertdialog", {
       name: "Delete transaction?",
     });
