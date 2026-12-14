@@ -1,7 +1,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   getGetBalanceAdjustmentContextQueryKey,
@@ -21,6 +21,7 @@ import {
   getListFinanceTransactionsMockHandler,
 } from "@/api/generated/core-console.msw";
 import type { FinanceTransactionResponse } from "@/api/generated/schemas";
+import { clearTransactionHistoryReturn } from "@/components/finance/transaction-history-return";
 import { server } from "@/mocks/server";
 import { renderRoute } from "@/test/render";
 
@@ -126,6 +127,32 @@ const kindLabel = {
   internalTransfer: "Internal Transfer",
 } as const;
 
+function editActionName(
+  kind: "Income" | "Expense" | "Internal Transfer" | "Balance Adjustment",
+) {
+  const label = kind === "Income" ? "收入" : kind === "Expense" ? "支出" : kind;
+  return new RegExp(`^编辑：${label}`);
+}
+
+function statusTextMatcher(text: string) {
+  return (_: string, element: Element | null) =>
+    element instanceof HTMLElement &&
+    element.getAttribute("role") === "status" &&
+    element.textContent === text;
+}
+
+function queryStatusText(text: string) {
+  return screen.queryByText(statusTextMatcher(text));
+}
+
+function getAllStatusText(text: string) {
+  return screen.getAllByText(statusTextMatcher(text));
+}
+
+function findStatusText(text: string) {
+  return screen.findByText(statusTextMatcher(text));
+}
+
 function getHistoryRow(kind: keyof typeof kindLabel, date: string, id: string) {
   return screen.getByRole("row", {
     name: `${kindLabel[kind]}，${date}，Transaction ID ${id}`,
@@ -179,6 +206,10 @@ async function chooseHistoryAction(
 }
 
 describe("Finance Transaction detail", () => {
+  afterEach(() => {
+    clearTransactionHistoryReturn();
+    vi.restoreAllMocks();
+  });
   it.each([
     [0, "Income", "categories", "Category"],
     [1, "Expense", "currencies", "币种"],
@@ -245,7 +276,7 @@ describe("Finance Transaction detail", () => {
       await user.click(
         await screen.findByRole(
           "button",
-          { name: `Edit ${kind}` },
+          { name: editActionName(kind) },
           { timeout: 5_000 },
         ),
       );
@@ -402,7 +433,7 @@ describe("Finance Transaction detail", () => {
         );
         await user.click(
           await screen.findByRole("button", {
-            name: "Edit Balance Adjustment",
+            name: /^编辑：Balance Adjustment/,
           }),
         );
       } else {
@@ -487,10 +518,10 @@ describe("Finance Transaction detail", () => {
             within(dialog).getByRole("button", { name: "Cancel" }),
           ).toBeEnabled();
           expect(
-            screen.queryByText("Balance Adjustment updated."),
+            queryStatusText("已更新Balance Adjustment。"),
           ).not.toBeInTheDocument();
           expect(
-            screen.queryByText("Balance Adjustment removed."),
+            queryStatusText("已移除Balance Adjustment。"),
           ).not.toBeInTheDocument();
           expectAccessibleDialog();
           detailResponse = adjustment;
@@ -534,15 +565,15 @@ describe("Finance Transaction detail", () => {
               ? "已移除Balance Adjustment。"
               : "已更新Balance Adjustment。"
             : outcome === "removed"
-              ? "Balance Adjustment removed."
-              : "Balance Adjustment updated.";
+              ? "已移除Balance Adjustment。"
+              : "已更新Balance Adjustment。";
         await waitFor(() => {
           expect(
             screen.queryByRole("dialog", { name: "Edit Balance Adjustment" }),
           ).not.toBeInTheDocument();
           expect(screen.getByRole("status")).toHaveTextContent(message);
         });
-        expect(screen.getAllByText(message)).toHaveLength(1);
+        expect(getAllStatusText(message)).toHaveLength(1);
         expect(puts).toBe(outcome === "failed" ? 2 : 1);
         const history = queryClient
           .getQueriesData<{ pages: { items: FinanceTransactionResponse[] }[] }>(
@@ -566,7 +597,9 @@ describe("Finance Transaction detail", () => {
           expect(history).toContainEqual(updated);
           await user.click(
             entry === "detail"
-              ? screen.getByRole("button", { name: "Edit Balance Adjustment" })
+              ? screen.getByRole("button", {
+                  name: /^编辑：Balance Adjustment/,
+                })
               : within(
                   getHistoryRow(
                     "balanceAdjustment",
@@ -667,7 +700,7 @@ describe("Finance Transaction detail", () => {
       pageParams: [undefined],
     });
     await user.click(
-      await screen.findByRole("button", { name: "Edit Balance Adjustment" }),
+      await screen.findByRole("button", { name: /^编辑：Balance Adjustment/ }),
     );
     const dialog = await screen.findByRole("dialog", {
       name: "Edit Balance Adjustment",
@@ -721,7 +754,7 @@ describe("Finance Transaction detail", () => {
             screen.queryByRole("dialog", { name: "Edit Balance Adjustment" }),
           ).not.toBeInTheDocument();
           expect(screen.getByRole("status")).toHaveTextContent(
-            "Transaction unavailable. It was already removed.",
+            "此 Transaction 不可用，可能已被移除。",
           );
         });
         expect(historyAtRelease.length).toBeGreaterThan(0);
@@ -779,7 +812,7 @@ describe("Finance Transaction detail", () => {
     await user.click(
       await screen.findByRole(
         "button",
-        { name: "Edit Balance Adjustment" },
+        { name: /^编辑：Balance Adjustment/ },
         { timeout: 5_000 },
       ),
     );
@@ -817,7 +850,7 @@ describe("Finance Transaction detail", () => {
       () => {
         expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
         expect(screen.getByRole("status")).toHaveTextContent(
-          "Balance Adjustment updated.",
+          "已更新Balance Adjustment。",
         );
       },
       { timeout: 10_000 },
@@ -890,7 +923,7 @@ describe("Finance Transaction detail", () => {
       await user.click(
         await screen.findByRole(
           "button",
-          { name: "Edit Balance Adjustment" },
+          { name: /^编辑：Balance Adjustment/ },
           { timeout: 5_000 },
         ),
       );
@@ -955,7 +988,7 @@ describe("Finance Transaction detail", () => {
     await user.click(
       await screen.findByRole(
         "button",
-        { name: "Edit Balance Adjustment" },
+        { name: /^编辑：Balance Adjustment/ },
         { timeout: 5_000 },
       ),
     );
@@ -971,10 +1004,10 @@ describe("Finance Transaction detail", () => {
       within(dialog).getByRole("button", { name: "Save adjustment" }),
     );
     expect(
-      await screen.findByRole("heading", { name: "Transaction unavailable" }),
+      await screen.findByRole("heading", { name: "Transaction 不可用" }),
     ).toBeVisible();
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Balance Adjustment removed.",
+      "已移除Balance Adjustment。",
     );
     expect(screen.queryByText("Exact note")).not.toBeInTheDocument();
   });
@@ -1034,7 +1067,7 @@ describe("Finance Transaction detail", () => {
     await user.click(
       await screen.findByRole(
         "button",
-        { name: "Edit Balance Adjustment" },
+        { name: /^编辑：Balance Adjustment/ },
         { timeout: 5_000 },
       ),
     );
@@ -1074,7 +1107,7 @@ describe("Finance Transaction detail", () => {
       within(dialog).getByRole("textbox", { name: "Target balance" }),
     ).toHaveValue("25.00");
     expect(
-      screen.queryByText("Transaction unavailable. It was already removed."),
+      screen.queryByText("此 Transaction 不可用，可能已被移除。"),
     ).not.toBeInTheDocument();
     expect(puts).toBe(1);
 
@@ -1084,15 +1117,15 @@ describe("Finance Transaction detail", () => {
         screen.queryByRole("dialog", { name: "Edit Balance Adjustment" }),
       ).not.toBeInTheDocument();
       expect(
-        screen.getByRole("heading", { name: "Transaction unavailable" }),
+        screen.getByRole("heading", { name: "Transaction 不可用" }),
       ).toBeVisible();
       expect(screen.getByRole("status")).toHaveTextContent(
-        "Balance Adjustment removed.",
+        "已移除Balance Adjustment。",
       );
     });
-    expect(screen.getAllByText("Balance Adjustment removed.")).toHaveLength(1);
+    expect(getAllStatusText("已移除Balance Adjustment。")).toHaveLength(1);
     expect(
-      screen.queryByText("Transaction unavailable. It was already removed."),
+      screen.queryByText("此 Transaction 不可用，可能已被移除。"),
     ).not.toBeInTheDocument();
     expect(puts).toBe(1);
   });
@@ -1162,7 +1195,7 @@ describe("Finance Transaction detail", () => {
       await user.click(
         await screen.findByRole(
           "button",
-          { name: "Edit Balance Adjustment" },
+          { name: /^编辑：Balance Adjustment/ },
           { timeout: 5_000 },
         ),
       );
@@ -1205,7 +1238,7 @@ describe("Finance Transaction detail", () => {
         within(dialog).getByRole("textbox", { name: "Target balance" }),
       ).toHaveValue("25.00");
       expect(
-        screen.queryByText("Transaction unavailable. It was already removed."),
+        screen.queryByText("此 Transaction 不可用，可能已被移除。"),
       ).not.toBeInTheDocument();
       expect(puts).toBe(1);
 
@@ -1215,26 +1248,22 @@ describe("Finance Transaction detail", () => {
           screen.queryByRole("dialog", { name: "Edit Balance Adjustment" }),
         ).not.toBeInTheDocument();
         expect(
-          screen.getByRole("heading", { name: "Transaction unavailable" }),
+          screen.getByRole("heading", { name: "Transaction 不可用" }),
         ).toBeVisible();
         expect(screen.getByRole("status")).toHaveTextContent(
           outcome === "removed"
-            ? "Balance Adjustment removed."
-            : "Transaction unavailable. It was already removed.",
+            ? "已移除Balance Adjustment。"
+            : "此 Transaction 不可用，可能已被移除。",
         );
       });
       if (outcome === "removed") {
-        expect(screen.getAllByText("Balance Adjustment removed.")).toHaveLength(
-          1,
-        );
+        expect(getAllStatusText("已移除Balance Adjustment。")).toHaveLength(1);
         expect(
-          screen.queryByText(
-            "Transaction unavailable. It was already removed.",
-          ),
+          screen.queryByText("此 Transaction 不可用，可能已被移除。"),
         ).not.toBeInTheDocument();
       } else {
         expect(
-          screen.queryByText("Balance Adjustment removed."),
+          queryStatusText("已移除Balance Adjustment。"),
         ).not.toBeInTheDocument();
       }
       expect(puts).toBe(1);
@@ -1349,7 +1378,9 @@ describe("Finance Transaction detail", () => {
         }),
       );
       await user.click(
-        await screen.findByRole("button", { name: "Edit Balance Adjustment" }),
+        await screen.findByRole("button", {
+          name: /^编辑：Balance Adjustment/,
+        }),
       );
       const dialog = await screen.findByRole("dialog", {
         name: "Edit Balance Adjustment",
@@ -1394,7 +1425,7 @@ describe("Finance Transaction detail", () => {
       }
       await waitFor(() =>
         expect(screen.getByRole("status")).toHaveTextContent(
-          "Transaction unavailable. It was already removed.",
+          "此 Transaction 不可用，可能已被移除。",
         ),
       );
       const cachedHistory = queryClient.getQueriesData<{
@@ -1409,10 +1440,10 @@ describe("Finance Transaction detail", () => {
         ),
       ).not.toContainEqual(expect.objectContaining({ id: transactionId }));
       const unavailable = screen.getByRole("heading", {
-        name: "Transaction unavailable",
+        name: "Transaction 不可用",
       }).parentElement;
       await user.click(
-        within(unavailable!).getByRole("link", { name: "Transactions" }),
+        within(unavailable!).getByRole("link", { name: "前往 Transactions" }),
       );
       await waitFor(() => expect(historyReads).toBeGreaterThan(0));
       expect(
@@ -1519,7 +1550,7 @@ describe("Finance Transaction detail", () => {
       await user.click(
         await screen.findByRole(
           "button",
-          { name: "Edit Balance Adjustment" },
+          { name: /^编辑：Balance Adjustment/ },
           { timeout: 5_000 },
         ),
       );
@@ -1559,7 +1590,7 @@ describe("Finance Transaction detail", () => {
       if (outcome === "updated") {
         await waitFor(() => {
           expect(screen.getByRole("status")).toHaveTextContent(
-            "Balance Adjustment updated.",
+            "已更新Balance Adjustment。",
           );
           expect(
             screen.queryByRole("dialog", { name: "Edit Balance Adjustment" }),
@@ -1577,20 +1608,18 @@ describe("Finance Transaction detail", () => {
             .correctionDelta.amount,
         ).toBe("5.00");
         expect(
-          screen.queryByRole("heading", { name: "Transaction unavailable" }),
+          screen.queryByRole("heading", { name: "Transaction 不可用" }),
         ).not.toBeInTheDocument();
       } else {
         await waitFor(() => {
           expect(screen.getByRole("status")).toHaveTextContent(
-            "Balance Adjustment removed.",
+            "已移除Balance Adjustment。",
           );
           expect(
-            screen.getByRole("heading", { name: "Transaction unavailable" }),
+            screen.getByRole("heading", { name: "Transaction 不可用" }),
           ).toBeVisible();
         });
-        expect(screen.getAllByText("Balance Adjustment removed.")).toHaveLength(
-          1,
-        );
+        expect(getAllStatusText("已移除Balance Adjustment。")).toHaveLength(1);
       }
       expect(puts).toBe(1);
     },
@@ -1637,7 +1666,7 @@ describe("Finance Transaction detail", () => {
     await user.click(
       await screen.findByRole(
         "button",
-        { name: "Edit Balance Adjustment" },
+        { name: /^编辑：Balance Adjustment/ },
         { timeout: 5_000 },
       ),
     );
@@ -1682,7 +1711,7 @@ describe("Finance Transaction detail", () => {
     });
     await waitFor(() => expect(readStarted).toBe(true));
     expect(
-      screen.getByRole("status", { name: "Loading Transaction detail" }),
+      screen.getByRole("status", { name: "正在加载 Transaction 明细" }),
     ).toBeVisible();
     expect(
       screen.getByRole("dialog", { name: "Edit Balance Adjustment" }),
@@ -1696,11 +1725,11 @@ describe("Finance Transaction detail", () => {
         screen.queryByRole("dialog", { name: "Edit Balance Adjustment" }),
       ).not.toBeInTheDocument();
       expect(screen.getByRole("status")).toHaveTextContent(
-        "Balance Adjustment removed.",
+        "已移除Balance Adjustment。",
       );
     });
     releaseRead();
-    expect(screen.getAllByText("Balance Adjustment removed.")).toHaveLength(1);
+    expect(getAllStatusText("已移除Balance Adjustment。")).toHaveLength(1);
     expect(puts).toBe(1);
   });
 
@@ -1760,7 +1789,7 @@ describe("Finance Transaction detail", () => {
     await user.click(
       await screen.findByRole(
         "button",
-        { name: "Edit Balance Adjustment" },
+        { name: /^编辑：Balance Adjustment/ },
         { timeout: 5_000 },
       ),
     );
@@ -1886,7 +1915,7 @@ describe("Finance Transaction detail", () => {
       transactionDate: "2026-08-17",
       targetBalance: { amount: "60.00", currency: "USD" },
     });
-    expect(await screen.findByText("已更新Balance Adjustment。")).toBeVisible();
+    expect(await findStatusText("已更新Balance Adjustment。")).toBeVisible();
   });
 
   it("keeps a pending replacement locked across navigation and remount", async () => {
@@ -1945,7 +1974,7 @@ describe("Finance Transaction detail", () => {
     await user.click(
       await screen.findByRole(
         "button",
-        { name: "Edit Balance Adjustment" },
+        { name: /^编辑：Balance Adjustment/ },
         { timeout: 5_000 },
       ),
     );
@@ -1970,7 +1999,7 @@ describe("Finance Transaction detail", () => {
       );
     });
     await user.click(
-      await screen.findByRole("button", { name: "Edit Balance Adjustment" }),
+      await screen.findByRole("button", { name: /^编辑：Balance Adjustment/ }),
     );
     dialog = await screen.findByRole("dialog", {
       name: "Edit Balance Adjustment",
@@ -2014,19 +2043,19 @@ describe("Finance Transaction detail", () => {
     await user.click(
       await screen.findByRole(
         "button",
-        { name: "Edit Balance Adjustment" },
+        { name: /^编辑：Balance Adjustment/ },
         { timeout: 5_000 },
       ),
     );
     expect(
-      await screen.findByRole("heading", { name: "Transaction unavailable" }),
+      await screen.findByRole("heading", { name: "Transaction 不可用" }),
     ).toBeVisible();
     expect(
       screen.queryByRole("dialog", { name: "Edit Balance Adjustment" }),
     ).not.toBeInTheDocument();
     expect(
       screen
-        .getAllByRole("link", { name: "Transactions" })
+        .getAllByRole("link", { name: "前往 Transactions" })
         .some(
           (link) =>
             link.getAttribute("href") ===
@@ -2078,7 +2107,7 @@ describe("Finance Transaction detail", () => {
     await user.click(
       await screen.findByRole(
         "button",
-        { name: "Edit Balance Adjustment" },
+        { name: /^编辑：Balance Adjustment/ },
         { timeout: 5_000 },
       ),
     );
@@ -2157,7 +2186,7 @@ describe("Finance Transaction detail", () => {
     await user.click(
       await screen.findByRole(
         "button",
-        { name: "Edit Balance Adjustment" },
+        { name: /^编辑：Balance Adjustment/ },
         { timeout: 5_000 },
       ),
     );
@@ -2283,7 +2312,7 @@ describe("Finance Transaction detail", () => {
       await user.click(
         await screen.findByRole(
           "button",
-          { name: "Edit Balance Adjustment" },
+          { name: /^编辑：Balance Adjustment/ },
           { timeout: 5_000 },
         ),
       );
@@ -2412,7 +2441,7 @@ describe("Finance Transaction detail", () => {
     await user.click(
       await screen.findByRole(
         "button",
-        { name: "Edit Balance Adjustment" },
+        { name: /^编辑：Balance Adjustment/ },
         { timeout: 5_000 },
       ),
     );
@@ -2469,7 +2498,7 @@ describe("Finance Transaction detail", () => {
           screen.queryByRole("dialog", { name: "Edit Balance Adjustment" }),
         ).not.toBeInTheDocument();
         expect(screen.getByRole("status")).toHaveTextContent(
-          "Balance Adjustment updated.",
+          "已更新Balance Adjustment。",
         );
       },
       { timeout: 10_000 },
@@ -2484,7 +2513,7 @@ describe("Finance Transaction detail", () => {
     renderRoute(`/finance/transactions/${transactionId}?ledger=${ledgerId}`);
 
     await user.click(
-      await screen.findByRole("button", { name: "Edit Expense" }),
+      await screen.findByRole("button", { name: /^编辑：支出/ }),
     );
     expect(
       await screen.findByRole("dialog", { name: "Edit Expense" }),
@@ -2521,7 +2550,7 @@ describe("Finance Transaction detail", () => {
     );
     renderRoute(`/finance/transactions/${transactionId}?ledger=${ledgerId}`);
     await user.click(
-      await screen.findByRole("button", { name: "Edit Expense" }),
+      await screen.findByRole("button", { name: /^编辑：支出/ }),
     );
     const dialog = await screen.findByRole("dialog", { name: "Edit Expense" });
     expect(
@@ -2560,13 +2589,9 @@ describe("Finance Transaction detail", () => {
         transactionDate: "2026-08-16",
       }),
     );
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "Expense updated.",
-    );
+    expect(await screen.findByRole("status")).toHaveTextContent("已更新支出。");
     await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "Edit Expense" }),
-      ).toHaveFocus(),
+      expect(screen.getByRole("button", { name: /^编辑：支出/ })).toHaveFocus(),
     );
     expect(screen.getByText("changed")).toBeVisible();
   });
@@ -2601,7 +2626,7 @@ describe("Finance Transaction detail", () => {
       renderRoute(`/finance/transactions/${transactionId}?ledger=${ledgerId}`);
       await user.click(
         await screen.findByRole("button", {
-          name: kind === "income" ? "Edit Income" : "Edit Internal Transfer",
+          name: kind === "income" ? /^编辑：收入/ : /^编辑：Internal Transfer/,
         }),
       );
       const dialog = await screen.findByRole("dialog", {
@@ -2689,7 +2714,7 @@ describe("Finance Transaction detail", () => {
     );
     renderRoute(`/finance/transactions/${transactionId}?ledger=${ledgerId}`);
     await user.click(
-      await screen.findByRole("button", { name: "Edit Expense" }),
+      await screen.findByRole("button", { name: /^编辑：支出/ }),
     );
     let dialog = await screen.findByRole("dialog", { name: "Edit Expense" });
     await waitFor(() =>
@@ -2755,7 +2780,7 @@ describe("Finance Transaction detail", () => {
     );
     try {
       await user.click(
-        await screen.findByRole("button", { name: "Edit Income" }),
+        await screen.findByRole("button", { name: /^编辑：收入/ }),
       );
       let dialog = await screen.findByRole("dialog", { name: "Edit Income" });
       await waitFor(() =>
@@ -2774,7 +2799,7 @@ describe("Finance Transaction detail", () => {
         );
       });
       await user.click(
-        await screen.findByRole("button", { name: "Edit Income" }),
+        await screen.findByRole("button", { name: /^编辑：收入/ }),
       );
       dialog = await screen.findByRole("dialog", { name: "Edit Income" });
       await waitFor(() =>
@@ -2793,7 +2818,7 @@ describe("Finance Transaction detail", () => {
         await router.navigate(-1);
       });
       await user.click(
-        await screen.findByRole("button", { name: "Edit Income" }),
+        await screen.findByRole("button", { name: /^编辑：收入/ }),
       );
       dialog = await screen.findByRole("dialog");
       expect(dialog).toHaveTextContent(/replacement in progress/i);
@@ -2807,7 +2832,7 @@ describe("Finance Transaction detail", () => {
         await router.navigate(-1);
       });
       await user.click(
-        await screen.findByRole("button", { name: "Edit Income" }),
+        await screen.findByRole("button", { name: /^编辑：收入/ }),
       );
       expect(await screen.findByRole("dialog")).toHaveTextContent(
         /replacement in progress/i,
@@ -2864,7 +2889,7 @@ describe("Finance Transaction detail", () => {
     );
     try {
       await user.click(
-        await screen.findByRole("button", { name: "Edit Income" }),
+        await screen.findByRole("button", { name: /^编辑：收入/ }),
       );
       let dialog = await screen.findByRole("dialog", { name: "Edit Income" });
       await waitFor(() =>
@@ -2883,7 +2908,7 @@ describe("Finance Transaction detail", () => {
         );
       });
       await user.click(
-        await screen.findByRole("button", { name: "Edit Income" }),
+        await screen.findByRole("button", { name: /^编辑：收入/ }),
       );
       dialog = await screen.findByRole("dialog", { name: "Edit Income" });
       await waitFor(() =>
@@ -2930,7 +2955,7 @@ describe("Finance Transaction detail", () => {
       );
       renderRoute(`/finance/transactions/${transactionId}?ledger=${ledgerId}`);
       await user.click(
-        await screen.findByRole("button", { name: "Edit Expense" }),
+        await screen.findByRole("button", { name: /^编辑：支出/ }),
       );
       const dialog = await screen.findByRole("dialog", {
         name: "Edit Expense",
@@ -2991,7 +3016,7 @@ describe("Finance Transaction detail", () => {
     );
     renderRoute(`/finance/transactions/${transactionId}?ledger=${ledgerId}`);
     await user.click(
-      await screen.findByRole("button", { name: "Edit Internal Transfer" }),
+      await screen.findByRole("button", { name: /^编辑：Internal Transfer/ }),
     );
     const dialog = await screen.findByRole("dialog", {
       name: "Edit Internal Transfer",
@@ -3046,7 +3071,7 @@ describe("Finance Transaction detail", () => {
     );
     renderRoute(`/finance/transactions/${transactionId}?ledger=${ledgerId}`);
     await user.click(
-      await screen.findByRole("button", { name: "Edit Income" }),
+      await screen.findByRole("button", { name: /^编辑：收入/ }),
     );
     const dialog = await screen.findByRole("dialog", { name: "Edit Income" });
     await waitFor(() =>
@@ -3058,11 +3083,11 @@ describe("Finance Transaction detail", () => {
       within(dialog).getByRole("button", { name: "Save changes" }),
     );
     expect(
-      await screen.findByRole("heading", { name: "Transaction unavailable" }),
+      await screen.findByRole("heading", { name: "Transaction 不可用" }),
     ).toBeVisible();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(
-      screen.getAllByRole("link", { name: "Transactions" }).at(-1),
+      screen.getAllByRole("link", { name: "前往 Transactions" }).at(-1),
     ).toHaveAttribute("href", `/finance/transactions?ledger=${ledgerId}`);
   });
 
@@ -3089,7 +3114,7 @@ describe("Finance Transaction detail", () => {
     );
     renderRoute(`/finance/transactions/${transactionId}?ledger=${ledgerId}`);
     await user.click(
-      await screen.findByRole("button", { name: "Edit Income" }),
+      await screen.findByRole("button", { name: /^编辑：收入/ }),
     );
     const dialog = await screen.findByRole("dialog", { name: "Edit Income" });
     await waitFor(() =>
@@ -3199,7 +3224,7 @@ describe("Finance Transaction detail", () => {
     );
     renderRoute(`/finance/transactions/${transactionId}?ledger=${ledgerId}`);
     await user.click(
-      await screen.findByRole("button", { name: "Edit Income" }),
+      await screen.findByRole("button", { name: /^编辑：收入/ }),
     );
     const dialog = await screen.findByRole("dialog", { name: "Edit Income" });
     const accountChoice = within(dialog).getByRole("combobox", {
@@ -3258,7 +3283,7 @@ describe("Finance Transaction detail", () => {
     );
     renderRoute(`/finance/transactions/${transactionId}?ledger=${ledgerId}`);
     await user.click(
-      await screen.findByRole("button", { name: "Edit Income" }),
+      await screen.findByRole("button", { name: /^编辑：收入/ }),
     );
     const dialog = await screen.findByRole("dialog", { name: "Edit Income" });
     const accountChoice = within(dialog).getByRole("combobox", {
@@ -3290,31 +3315,48 @@ describe("Finance Transaction detail", () => {
       expect(
         await screen.findByRole(
           "heading",
-          { name: "Transaction detail" },
+          { name: "Transaction 明细" },
           { timeout: 5_000 },
         ),
       ).toBeVisible();
-      expect(screen.getByText("16 August 2026")).toBeVisible();
+      expect(screen.getByText("2026-08-16")).toBeVisible();
       expect(screen.getByText("Exact note")).toBeVisible();
       expect(
-        screen.getByRole("link", { name: "Back to Transactions" }),
+        screen.getByRole("link", { name: "返回 Transactions" }),
       ).toHaveAttribute("href", `/finance/transactions?ledger=${ledgerId}`);
+      const kindName =
+        transaction.kind === "income"
+          ? "收入"
+          : transaction.kind === "expense"
+            ? "支出"
+            : transaction.kind === "internalTransfer"
+              ? "Internal Transfer"
+              : "Balance Adjustment";
+      expect(
+        screen.getByRole("button", {
+          name: `编辑：${kindName}，Transaction ID ${transaction.id}`,
+        }),
+      ).toBeVisible();
+      expect(
+        screen.getByRole("button", {
+          name: `删除：${kindName}，Transaction ID ${transaction.id}`,
+        }),
+      ).toBeVisible();
       if (transaction.kind === "internalTransfer") {
-        expect(screen.getByText("Source Account")).toBeVisible();
-        expect(screen.getByText("Destination Account")).toBeVisible();
-        expect(screen.getByText(account.id)).toBeVisible();
-        expect(screen.getByText(otherAccount.id)).toBeVisible();
+        expect(screen.getByText("转出", { exact: true })).toBeVisible();
+        expect(screen.getByText("转入", { exact: true })).toBeVisible();
+        expect(screen.getByText(new RegExp(account.id))).toBeVisible();
+        expect(screen.getByText(new RegExp(otherAccount.id))).toBeVisible();
       } else if (transaction.kind === "balanceAdjustment") {
-        expect(screen.getByText("Correction delta")).toBeVisible();
+        expect(screen.getByText(/调整金额/)).toBeVisible();
         expect(screen.getByText("-27.00 USD")).toBeVisible();
       } else {
-        expect(screen.getByText("Economic amount")).toBeVisible();
         expect(
-          screen.getAllByText("9,007,199,254,740,993.25 USD")[0],
-        ).toBeVisible();
+          screen.getByRole("article", { name: "Transaction 明细" }),
+        ).toHaveTextContent("9,007,199,254,740,993.25 USD");
         expect(
           screen.getByText(
-            transaction.kind === "income" ? "Uncategorized" : "Food (archived)",
+            transaction.kind === "income" ? "未分类" : "Food（已归档）",
           ),
         ).toBeVisible();
       }
@@ -3337,7 +3379,7 @@ describe("Finance Transaction detail", () => {
     expect(
       await screen.findByText("+27.00 USD", {}, { timeout: 5_000 }),
     ).toBeVisible();
-    expect(screen.getByText(/does not store a target balance/)).toBeVisible();
+    expect(screen.getByText(/不保存目标余额/)).toBeVisible();
   });
 
   it("resolves a direct URL to the remembered Ledger without losing the Transaction id", async () => {
@@ -3351,7 +3393,7 @@ describe("Finance Transaction detail", () => {
     expect(
       await screen.findByRole(
         "heading",
-        { name: "Transaction detail" },
+        { name: "Transaction 明细" },
         { timeout: 5_000 },
       ),
     ).toBeVisible();
@@ -3373,7 +3415,7 @@ describe("Finance Transaction detail", () => {
     expect(
       await screen.findByRole(
         "link",
-        { name: "Back to Overview" },
+        { name: "返回 Overview" },
         { timeout: 5_000 },
       ),
     ).toHaveAttribute(
@@ -3404,18 +3446,237 @@ describe("Finance Transaction detail", () => {
       ),
     );
     expect(
-      await screen.findByRole("heading", { name: "Transaction detail" }),
+      await screen.findByRole("heading", { name: "Transaction 明细" }),
     ).toBeVisible();
     expect(router.state.location.pathname).toBe(
       `/finance/transactions/${transactionId}`,
     );
-    await user.click(
-      screen.getByRole("link", { name: "Back to Transactions" }),
-    );
+    await user.click(screen.getByRole("link", { name: "返回 Transactions" }));
     await waitFor(() =>
       expect(router.state.location.search).toBe(
         `?ledger=${ledgerId}&kind=income`,
       ),
+    );
+  });
+
+  it("returns from an appended page with filters, loaded rows, scroll and exact focus", async () => {
+    const user = userEvent.setup();
+    const later = {
+      ...transactions[0]!,
+      id: duplicateTransactionId,
+      note: "Later page",
+    };
+    mockLedger();
+    server.use(
+      http.get("*/api/finance/ledgers/:ledgerId/transactions", ({ request }) =>
+        HttpResponse.json(
+          new URL(request.url).searchParams.get("cursor") === "later"
+            ? { items: [later], nextCursor: null }
+            : { items: [transactions[0]!], nextCursor: "later" },
+        ),
+      ),
+      getGetFinanceTransactionMockHandler(later),
+    );
+    const scrollTo = vi
+      .spyOn(window, "scrollTo")
+      .mockImplementation(() => undefined);
+    vi.spyOn(window, "scrollY", "get").mockReturnValue(640);
+    const { router } = renderRoute(
+      `/finance/transactions?ledger=${ledgerId}&kind=income`,
+    );
+
+    await user.click(
+      await screen.findByRole(
+        "button",
+        { name: "加载更多" },
+        { timeout: 5_000 },
+      ),
+    );
+    const laterLink = await screen.findByRole(
+      "link",
+      { name: new RegExp(`Transaction ID ${duplicateTransactionId}$`) },
+      { timeout: 5_000 },
+    );
+    expect(screen.getAllByRole("row", { name: /Transaction ID/ })).toHaveLength(
+      2,
+    );
+    await user.click(laterLink);
+    await screen.findByRole(
+      "heading",
+      { name: "Transaction 明细" },
+      { timeout: 5_000 },
+    );
+    expect(router.state.location.pathname).toBe(
+      `/finance/transactions/${duplicateTransactionId}`,
+    );
+
+    await act(() => router.navigate(-1));
+    const returned = await screen.findByRole("link", {
+      name: new RegExp(`Transaction ID ${duplicateTransactionId}$`),
+    });
+    await waitFor(() => expect(returned).toHaveFocus());
+    expect(router.state.location.search).toBe(
+      `?ledger=${ledgerId}&kind=income`,
+    );
+    expect(router.state.location.search).not.toMatch(/cursor|page|scroll/);
+    expect(screen.getAllByRole("row", { name: /Transaction ID/ })).toHaveLength(
+      2,
+    );
+    expect(scrollTo).toHaveBeenCalledWith(0, 640);
+
+    await act(() => router.navigate(1));
+    await screen.findByRole("heading", { name: "Transaction 明细" });
+    await act(() => router.navigate(-1));
+    await waitFor(() =>
+      expect(
+        screen.getByRole("link", {
+          name: new RegExp(`Transaction ID ${duplicateTransactionId}$`),
+        }),
+      ).toHaveFocus(),
+    );
+  });
+
+  it("does not steal focus when returning before history results are loaded", async () => {
+    const user = userEvent.setup();
+    let hold = false;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    mockLedger();
+    server.use(
+      http.get("*/api/finance/ledgers/:ledgerId/transactions", async () => {
+        if (hold) await gate;
+        return HttpResponse.json({
+          items: [transactions[0]!],
+          nextCursor: null,
+        });
+      }),
+      getGetFinanceTransactionMockHandler(transactions[0]!),
+    );
+    const { router, queryClient } = renderRoute(
+      `/finance/transactions?ledger=${ledgerId}`,
+    );
+    const link = await screen.findByRole(
+      "link",
+      { name: new RegExp(`Transaction ID ${transactionId}$`) },
+      { timeout: 5_000 },
+    );
+    await user.click(link);
+    await screen.findByRole(
+      "heading",
+      { name: "Transaction 明细" },
+      { timeout: 5_000 },
+    );
+    hold = true;
+    queryClient.clear();
+    await act(() => router.navigate(-1));
+    const region = await screen.findByRole("region", { name: "Transactions" });
+    await waitFor(() =>
+      expect(within(region).getAllByText(/正在加载/).length).toBeGreaterThan(0),
+    );
+    release();
+    const returned = await screen.findByRole(
+      "link",
+      { name: new RegExp(`Transaction ID ${transactionId}$`) },
+      { timeout: 5_000 },
+    );
+    expect(returned).not.toHaveFocus();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("does not restore focus on an unrelated history entry", async () => {
+    const user = userEvent.setup();
+    mockLedger();
+    server.use(
+      getListFinanceTransactionsMockHandler({
+        items: [transactions[0]!],
+        nextCursor: null,
+      }),
+      getGetFinanceTransactionMockHandler(transactions[0]!),
+    );
+    const { router } = renderRoute(
+      `/finance/transactions?ledger=${ledgerId}&kind=income`,
+    );
+    const link = await screen.findByRole(
+      "link",
+      { name: new RegExp(`Transaction ID ${transactionId}$`) },
+      { timeout: 5_000 },
+    );
+    await user.click(link);
+    await screen.findByRole(
+      "heading",
+      { name: "Transaction 明细" },
+      { timeout: 5_000 },
+    );
+
+    await act(() =>
+      router.navigate(`/finance/transactions?ledger=${ledgerId}&kind=income`),
+    );
+    const pushed = await screen.findByRole(
+      "link",
+      { name: new RegExp(`Transaction ID ${transactionId}$`) },
+      { timeout: 5_000 },
+    );
+    expect(pushed).not.toHaveFocus();
+    expect(document.activeElement).toBe(document.body);
+
+    await act(() => router.navigate(-1));
+    await screen.findByRole("heading", { name: "Transaction 明细" });
+    await act(() => router.navigate(-1));
+    await waitFor(() =>
+      expect(
+        screen.getByRole("link", {
+          name: new RegExp(`Transaction ID ${transactionId}$`),
+        }),
+      ).toHaveFocus(),
+    );
+  });
+
+  it("falls back to the stable heading when the returning row is gone", async () => {
+    const user = userEvent.setup();
+    let present = true;
+    mockLedger();
+    server.use(
+      http.get("*/api/finance/ledgers/:ledgerId/transactions", () =>
+        HttpResponse.json({
+          items: present ? [transactions[0]!] : [],
+          nextCursor: null,
+        }),
+      ),
+      getGetFinanceTransactionMockHandler(transactions[0]!),
+    );
+    const { router, queryClient } = renderRoute(
+      `/finance/transactions?ledger=${ledgerId}`,
+    );
+    const link = await screen.findByRole(
+      "link",
+      { name: new RegExp(`Transaction ID ${transactionId}$`) },
+      { timeout: 5_000 },
+    );
+    await user.click(link);
+    await screen.findByRole(
+      "heading",
+      { name: "Transaction 明细" },
+      { timeout: 5_000 },
+    );
+    present = false;
+    queryClient.setQueriesData(
+      { queryKey: getListFinanceTransactionsQueryKey(ledgerId) },
+      (current: { pages: { items: unknown[] }[] } | undefined) =>
+        current
+          ? {
+              ...current,
+              pages: current.pages.map((page) => ({ ...page, items: [] })),
+            }
+          : current,
+    );
+    await act(() => router.navigate(-1));
+    await screen.findByRole("heading", { name: "尚无 Transaction" });
+    await waitFor(() =>
+      expect(
+        screen.getByRole("heading", { level: 1, name: "Transactions" }),
+      ).toHaveFocus(),
     );
   });
 
@@ -3515,20 +3776,14 @@ describe("Finance Transaction detail", () => {
       `/finance/transactions/${transactionId}?ledger=${ledgerId}`,
     );
 
-    await screen.findByRole(
-      "button",
-      { name: "Delete transaction" },
-      { timeout: 5_000 },
-    );
+    await screen.findByRole("button", { name: /^删除：/ }, { timeout: 5_000 });
     expect(
       queryClient.getQueryData(
         getGetFinanceTransactionQueryKey(ledgerId, transactionId),
       ),
     ).toBeDefined();
 
-    await user.click(
-      screen.getByRole("button", { name: "Delete transaction" }),
-    );
+    await user.click(screen.getByRole("button", { name: /^删除：/ }));
     const dialog = screen.getByRole("alertdialog", {
       name: "Delete transaction?",
     });
@@ -3551,8 +3806,8 @@ describe("Finance Transaction detail", () => {
     ).toBeUndefined();
     await waitFor(() =>
       expect(
-        screen.getByRole("status", { name: "Transaction completion" }),
-      ).toHaveTextContent("Transaction deleted."),
+        screen.getByRole("status", { name: "删除结果" }),
+      ).toHaveTextContent("已删除 Transaction。"),
     );
     await waitFor(() =>
       expect(
@@ -3561,7 +3816,7 @@ describe("Finance Transaction detail", () => {
     );
     expect(
       screen.getByRole("heading", { level: 1, name: "Transactions" }),
-    ).toHaveAccessibleDescription("Transaction deleted.");
+    ).toHaveAccessibleDescription("已删除 Transaction。");
     expect(detailReads).toBe(1);
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(router.state.location.search).toBe(`?ledger=${ledgerId}`);
@@ -3627,9 +3882,7 @@ describe("Finance Transaction detail", () => {
         { timeout: 5_000 },
       ),
     );
-    await user.click(
-      await screen.findByRole("button", { name: "Delete transaction" }),
-    );
+    await user.click(await screen.findByRole("button", { name: /^删除：/ }));
     await user.click(
       within(screen.getByRole("alertdialog")).getByRole("button", {
         name: "Delete transaction",
@@ -3660,18 +3913,18 @@ describe("Finance Transaction detail", () => {
 
     await act(() => router.navigate(1));
     const unavailable = await screen.findByRole("heading", {
-      name: "Transaction unavailable",
+      name: "Transaction 不可用",
     });
     expect(
-      screen.queryByRole("button", { name: "Delete transaction" }),
+      screen.queryByRole("button", { name: /^删除：/ }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Edit Income" }),
+      screen.queryByRole("button", { name: /^编辑：收入/ }),
     ).not.toBeInTheDocument();
     expect(screen.queryByText("Exact note")).not.toBeInTheDocument();
     expect(unavailable).toHaveFocus();
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Transaction deleted.",
+      "已删除 Transaction。",
     );
     expect(router.state.location.pathname).toBe(
       `/finance/transactions/${transactionId}`,
@@ -3840,9 +4093,7 @@ describe("Finance Transaction detail", () => {
           { timeout: 5_000 },
         ),
       );
-      await user.click(
-        await screen.findByRole("button", { name: "Delete transaction" }),
-      );
+      await user.click(await screen.findByRole("button", { name: /^删除：/ }));
       await user.click(
         within(screen.getByRole("alertdialog")).getByRole("button", {
           name: "Delete transaction",
@@ -3857,7 +4108,7 @@ describe("Finance Transaction detail", () => {
         await screen.findByText("Remounted projection");
       else expect(screen.getByText("Original projection")).toBeVisible();
       if (dialog === "edit") {
-        await user.click(screen.getByRole("button", { name: "Edit Income" }));
+        await user.click(screen.getByRole("button", { name: /^编辑：收入/ }));
         const editDialog = await screen.findByRole("dialog", {
           name: "Edit Income",
         });
@@ -3868,25 +4119,23 @@ describe("Finance Transaction detail", () => {
         );
         expect(reads).toBe(3);
       } else if (dialog === "delete") {
-        await user.click(
-          screen.getByRole("button", { name: "Delete transaction" }),
-        );
+        await user.click(screen.getByRole("button", { name: /^删除：/ }));
         await screen.findByRole("alertdialog", { name: "Delete transaction?" });
       }
       releaseDelete();
       const unavailable = await screen.findByRole("heading", {
-        name: "Transaction unavailable",
+        name: "Transaction 不可用",
       });
       await waitFor(() => expect(unavailable).toHaveFocus());
-      expect(unavailable).toHaveAccessibleDescription("Transaction deleted.");
+      expect(unavailable).toHaveAccessibleDescription("已删除 Transaction。");
       expect(screen.getByRole("status")).toHaveTextContent(
-        "Transaction deleted.",
+        "已删除 Transaction。",
       );
       expect(
-        screen.queryByRole("button", { name: "Edit Income" }),
+        screen.queryByRole("button", { name: /^编辑：收入/ }),
       ).not.toBeInTheDocument();
       expect(
-        screen.queryByRole("button", { name: "Delete transaction" }),
+        screen.queryByRole("button", { name: /^删除：/ }),
       ).not.toBeInTheDocument();
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
       expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
@@ -3913,11 +4162,11 @@ describe("Finance Transaction detail", () => {
         await act(() => router.navigate(1));
         expect(
           await screen.findByRole("heading", {
-            name: "Transaction unavailable",
+            name: "Transaction 不可用",
           }),
         ).toHaveFocus();
         expect(
-          screen.queryByRole("button", { name: "Delete transaction" }),
+          screen.queryByRole("button", { name: /^删除：/ }),
         ).not.toBeInTheDocument();
       }
       expect(reads).toBe(dialog === "edit" ? 3 : 2);
@@ -3951,7 +4200,7 @@ describe("Finance Transaction detail", () => {
     await user.click(
       await screen.findByRole(
         "button",
-        { name: "Delete transaction" },
+        { name: /^删除：/ },
         { timeout: 5_000 },
       ),
     );
@@ -3974,25 +4223,21 @@ describe("Finance Transaction detail", () => {
       }),
     );
     await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "Delete transaction" }),
-      ).toHaveFocus(),
+      expect(screen.getByRole("button", { name: /^删除：/ })).toHaveFocus(),
     );
     await act(() =>
       router.navigate(`/finance/transactions?ledger=${ledgerId}`),
     );
     await act(() => router.navigate(-1));
     expect(
-      await screen.findByRole("button", { name: "Edit Income" }),
+      await screen.findByRole("button", { name: /^编辑：收入/ }),
     ).toBeVisible();
     await waitFor(() => expect(reads).toBe(2));
     expect(screen.getByText("Exact note")).toBeVisible();
     expect(
       `${router.state.location.pathname}${router.state.location.search}`,
     ).toBe(detailHref);
-    await user.click(
-      screen.getByRole("button", { name: "Delete transaction" }),
-    );
+    await user.click(screen.getByRole("button", { name: /^删除：/ }));
     await user.click(
       within(screen.getByRole("alertdialog")).getByRole("button", {
         name: "Delete transaction",
@@ -4000,8 +4245,8 @@ describe("Finance Transaction detail", () => {
     );
     await waitFor(() =>
       expect(
-        screen.getByRole("status", { name: "Transaction completion" }),
-      ).toHaveTextContent("Transaction deleted."),
+        screen.getByRole("status", { name: "删除结果" }),
+      ).toHaveTextContent("已删除 Transaction。"),
     );
     expect(deletes).toBe(2);
     expect(reads).toBe(2);
@@ -4015,12 +4260,12 @@ describe("Finance Transaction detail", () => {
     expect(
       await screen.findByRole(
         "heading",
-        { name: "Transaction unavailable" },
+        { name: "Transaction 不可用" },
         { timeout: 5_000 },
       ),
     ).toBeVisible();
     expect(
-      screen.getByRole("link", { name: "Transactions", current: false }),
+      screen.getByRole("link", { name: "前往 Transactions", current: false }),
     ).toHaveAttribute("href", `/finance/transactions?ledger=${ledgerId}`);
     expect(screen.queryByText("Exact note")).not.toBeInTheDocument();
   });
@@ -4073,7 +4318,7 @@ describe("Finance Transaction detail", () => {
     await user.click(
       await screen.findByRole(
         "button",
-        { name: "Delete transaction" },
+        { name: /^删除：/ },
         { timeout: 5_000 },
       ),
     );
@@ -4085,29 +4330,29 @@ describe("Finance Transaction detail", () => {
     expect(
       await screen.findByRole(
         "heading",
-        { name: "Transaction unavailable" },
+        { name: "Transaction 不可用" },
         { timeout: 5_000 },
       ),
     ).toBeVisible();
-    expect(
-      screen.getByText("Transaction unavailable. It was already removed."),
-    ).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "此 Transaction 不可用，可能已被移除。",
+    );
     expect(screen.queryByText("Exact note")).not.toBeInTheDocument();
     for (let visit = 0; visit < 2; visit += 1) {
       await act(() => router.navigate(-1));
       await screen.findByRole("heading", { name: "尚无 Transaction" });
       await act(() => router.navigate(1));
       expect(
-        await screen.findByRole("heading", { name: "Transaction unavailable" }),
+        await screen.findByRole("heading", { name: "Transaction 不可用" }),
       ).toHaveFocus();
       expect(screen.getByRole("status")).toHaveTextContent(
-        "Transaction unavailable. It was already removed.",
+        "此 Transaction 不可用，可能已被移除。",
       );
       expect(
-        screen.queryByRole("button", { name: "Delete transaction" }),
+        screen.queryByRole("button", { name: /^删除：/ }),
       ).not.toBeInTheDocument();
       expect(
-        screen.queryByRole("button", { name: "Edit Income" }),
+        screen.queryByRole("button", { name: /^编辑：收入/ }),
       ).not.toBeInTheDocument();
       expect(router.state.location.pathname).toBe(
         `/finance/transactions/${transactionId}`,
@@ -4150,7 +4395,7 @@ describe("Finance Transaction detail", () => {
     await user.click(
       await screen.findByRole(
         "button",
-        { name: "Delete transaction" },
+        { name: /^删除：/ },
         { timeout: 5_000 },
       ),
     );
@@ -4161,8 +4406,8 @@ describe("Finance Transaction detail", () => {
     );
     await waitFor(() =>
       expect(
-        screen.getByRole("status", { name: "Transaction completion" }),
-      ).toHaveTextContent("Transaction deleted."),
+        screen.getByRole("status", { name: "删除结果" }),
+      ).toHaveTextContent("已删除 Transaction。"),
     );
     for (const [ledger, transaction] of [
       [otherLedgerId, transactionId],
@@ -4176,10 +4421,8 @@ describe("Finance Transaction detail", () => {
       expect(
         await screen.findByText(`Identity ${ledger}:${transaction}`),
       ).toBeVisible();
-      expect(screen.getByRole("button", { name: "Edit Income" })).toBeVisible();
-      expect(
-        screen.getByRole("button", { name: "Delete transaction" }),
-      ).toBeVisible();
+      expect(screen.getByRole("button", { name: /^编辑：收入/ })).toBeVisible();
+      expect(screen.getByRole("button", { name: /^删除：/ })).toBeVisible();
     }
     // Even a subsequently written cached projection cannot override the terminal identity.
     queryClient.setQueryData(
@@ -4188,13 +4431,13 @@ describe("Finance Transaction detail", () => {
     );
     await act(() => router.navigate(originalHref));
     expect(
-      await screen.findByRole("heading", { name: "Transaction unavailable" }),
+      await screen.findByRole("heading", { name: "Transaction 不可用" }),
     ).toHaveFocus();
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Transaction deleted.",
+      "已删除 Transaction。",
     );
     expect(
-      screen.queryByRole("button", { name: "Delete transaction" }),
+      screen.queryByRole("button", { name: /^删除：/ }),
     ).not.toBeInTheDocument();
     expect(screen.queryByText("Exact note")).not.toBeInTheDocument();
     expect(reads).toEqual([
@@ -4261,9 +4504,7 @@ describe("Finance Transaction detail", () => {
           { timeout: 5_000 },
         ),
       );
-      await user.click(
-        await screen.findByRole("button", { name: "Delete transaction" }),
-      );
+      await user.click(await screen.findByRole("button", { name: /^删除：/ }));
       await user.click(
         within(screen.getByRole("alertdialog")).getByRole("button", {
           name: "Delete transaction",
@@ -4349,7 +4590,7 @@ describe("Finance Transaction detail", () => {
     );
     await waitFor(() =>
       expect(
-        screen.queryByRole("heading", { name: "Transaction detail" }),
+        screen.queryByRole("heading", { name: "Transaction 明细" }),
       ).not.toBeInTheDocument(),
     );
   });

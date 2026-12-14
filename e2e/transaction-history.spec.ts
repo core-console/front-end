@@ -1299,6 +1299,163 @@ test("keyboard menu activation restores the invoking row control after edit and 
   expectNoBrowserErrors(errors);
 });
 
+test("returns from a later history page with filters, loaded rows, scroll and exact focus", async ({
+  page,
+}, testInfo) => {
+  const errors = collectBrowserErrors(page);
+  const allRows = ordinaryTransactions();
+  const pages = [
+    TransactionHistoryPageResponse.parse({
+      items: allRows.slice(0, 12),
+      nextCursor: "1",
+    }),
+    TransactionHistoryPageResponse.parse({
+      items: allRows.slice(12),
+      nextCursor: null,
+    }),
+  ];
+  const target = pages[1]!.items[5]!;
+  const initialUrl = `/finance/transactions?ledger=${ledger.id}&from=2026-12-10&to=2026-12-13`;
+  await installApi(page, { pages });
+  await page.setViewportSize({ height: 900, width: 1280 });
+  await page.goto(initialUrl);
+  const transactions = page.getByRole("region", {
+    exact: true,
+    name: "Transactions",
+  });
+  await expect(
+    transactions.getByRole("row", { name: /Transaction ID/ }),
+  ).toHaveCount(12, { timeout: 20_000 });
+  await transactions.getByRole("button", { name: "加载更多" }).click();
+  await expect(
+    transactions.getByRole("row", { name: /Transaction ID/ }),
+  ).toHaveCount(24);
+  const targetRow = transactions.getByRole("row", {
+    name: new RegExp(`Transaction ID ${target.id}$`),
+  });
+  await targetRow.scrollIntoViewIfNeeded();
+  const savedScroll = await page.evaluate(() => window.scrollY);
+  expect(savedScroll).toBeGreaterThan(0);
+  await targetRow.getByRole("link", { name: /^查看/ }).click();
+  await expect(
+    page.getByRole("heading", { name: "Transaction 明细" }),
+  ).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe(
+    `/finance/transactions/${target.id}`,
+  );
+
+  await page.goBack();
+  await expect(page).toHaveURL(initialUrl);
+  const returnedRow = page.getByRole("row", {
+    name: new RegExp(`Transaction ID ${target.id}$`),
+  });
+  await expect(returnedRow).toBeVisible();
+  await expect(returnedRow.getByRole("link", { name: /^查看/ })).toBeFocused();
+  await expect(
+    transactions.getByRole("row", { name: /Transaction ID/ }),
+  ).toHaveCount(24);
+  expect(
+    Math.abs((await page.evaluate(() => window.scrollY)) - savedScroll),
+  ).toBeLessThanOrEqual(2);
+  expect(page.url()).not.toMatch(/cursor|scroll|page=/);
+  await expectNoAxeViolations(page, transactions);
+  await transactions.screenshot({
+    path: testInfo.outputPath("returned-from-detail.png"),
+  });
+
+  await page.goForward();
+  await expect(
+    page.getByRole("heading", { name: "Transaction 明细" }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "返回 Transactions" }).click();
+  await expect(page).toHaveURL(initialUrl);
+  await expect(
+    transactions.getByRole("row", { name: /Transaction ID/ }),
+  ).toHaveCount(24);
+  await expect(
+    page
+      .getByRole("row", { name: new RegExp(`Transaction ID ${target.id}$`) })
+      .getByRole("link", { name: /^查看/ }),
+  ).toBeFocused();
+
+  await page
+    .getByRole("row", { name: new RegExp(`Transaction ID ${target.id}$`) })
+    .getByRole("link", { name: /^查看/ })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Transaction 明细" }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "返回 Transactions" }).click();
+  await expect(page).toHaveURL(initialUrl);
+  await expect(
+    page
+      .getByRole("row", { name: new RegExp(`Transaction ID ${target.id}$`) })
+      .getByRole("link", { name: /^查看/ }),
+  ).toBeFocused();
+  expectNoBrowserErrors(errors);
+});
+
+test("reloads direct detail and switches Ledger without carrying Transaction identity", async ({
+  page,
+}) => {
+  const errors = collectBrowserErrors(page);
+  const teamLedger = LedgerResponse.parse({
+    id: "55555555-5555-4555-8555-555555555555",
+    name: "Team fund",
+  });
+  const transaction = ordinaryTransactions()[0]!;
+  const detailUrl = `/finance/transactions/${transaction.id}?ledger=${ledger.id}&from=2026-12-01&to=2026-12-31&kind=expense&account_id=${cnyCash.id}`;
+  await page.route("**/api/**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.pathname === "/api/me") return route.fulfill({ json: user });
+    if (url.pathname === "/api/finance/ledgers")
+      return route.fulfill({ json: [ledger, teamLedger] });
+    if (url.pathname === "/api/finance/currencies")
+      return route.fulfill({ json: currencies });
+    if (url.pathname.endsWith("/accounts"))
+      return route.fulfill({ json: accounts });
+    if (url.pathname.endsWith("/categories"))
+      return route.fulfill({ json: categories });
+    if (url.pathname.endsWith("/transactions"))
+      return route.fulfill({ json: { items: [], nextCursor: null } });
+    if (url.pathname.endsWith(`/transactions/${transaction.id}`))
+      return route.fulfill({ json: transaction });
+    throw new Error(
+      `Unexpected API request: ${request.method()} ${url.pathname}`,
+    );
+  });
+
+  await page.goto(detailUrl);
+  const detail = page.getByRole("article", { name: "Transaction 明细" });
+  await expect(detail).toBeVisible();
+  await expect(detail).toContainText(transaction.id);
+  const back = page.getByRole("link", { name: "返回 Transactions" });
+  await expect(back).toHaveAttribute(
+    "href",
+    `/finance/transactions?ledger=${ledger.id}&from=2026-12-01&to=2026-12-31&kind=expense&account_id=${cnyCash.id}`,
+  );
+
+  await page.reload();
+  await expect(detail).toBeVisible();
+  await expect(detail).toContainText(transaction.id);
+  await expect(back).toHaveAttribute(
+    "href",
+    `/finance/transactions?ledger=${ledger.id}&from=2026-12-01&to=2026-12-31&kind=expense&account_id=${cnyCash.id}`,
+  );
+
+  await page.getByRole("button", { name: ledger.name }).click();
+  await page.getByRole("menuitem", { name: teamLedger.name }).click();
+  await expect(page).toHaveURL(
+    `/finance/transactions?ledger=${teamLedger.id}&from=2026-12-01&to=2026-12-31&kind=expense`,
+  );
+  await expect(detail).toHaveCount(0);
+  await expect(
+    page.getByRole("region", { exact: true, name: "Transactions" }),
+  ).toBeVisible();
+  expectNoBrowserErrors(errors);
+});
+
 async function expectNoAxeViolations(page: Page, surface: Locator) {
   await expect(surface).toBeVisible();
   await accessible(page);

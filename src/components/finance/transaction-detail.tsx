@@ -1,6 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  Fragment,
   type ReactNode,
   useCallback,
   useEffect,
@@ -17,6 +16,7 @@ import {
 import { FinanceTransactionResponse } from "@/api/generated/schemas";
 import type { FinanceTransactionResponseOutput } from "@/api/generated/schemas";
 import {
+  formatFinanceAmount,
   formatFinanceMoney,
   formatSignedFinanceMoney,
 } from "@/components/finance/finance-money";
@@ -30,7 +30,9 @@ import {
   observeBalanceAdjustmentTransactionMissing,
   useBalanceAdjustmentReplacementPending,
 } from "@/components/finance/balance-adjustment-replacement-lock";
+import { ReferenceName } from "@/components/finance/reference-name";
 import { TransactionEditDialog } from "@/components/finance/transaction-edit-dialog";
+import { TransactionKindName } from "@/components/finance/transaction-kind-name";
 import {
   getTransactionDeletion,
   settleTransactionDeletion,
@@ -40,6 +42,14 @@ import {
   buildFinanceSearch,
   type FinanceRouteState,
 } from "@/components/finance/finance-route-state";
+import {
+  buildResourceReferenceLabels,
+  type TransactionReferenceParts,
+} from "@/components/finance/transaction-list-identity";
+import {
+  overviewKindLabels,
+  type OverviewTransactionKind,
+} from "@/components/finance/overview-transaction-kind";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -51,58 +61,174 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { locale, localizeTerms, localizeTermsText, messages } from "@/lib/i18n";
 
 type Transaction = FinanceTransactionResponseOutput;
 
-const transactionKindLabels = {
+const copy = messages.finance.transactions.detail;
+const historyCopy = messages.finance.transactions.history;
+const identityOptions = {
+  activeSuffix: historyCopy.activeSuffix,
+  archivedSuffix: historyCopy.archivedSuffix,
+} as const;
+
+// Deletion confirmation copy remains owned by the dedicated deletion workflow.
+const deleteKindLabels = {
   balanceAdjustment: "Balance Adjustment",
   expense: "Expense",
   income: "Income",
   internalTransfer: "Internal Transfer",
 } as const;
-
-const detailDateFormatter = new Intl.DateTimeFormat("en-GB", {
+const deleteDateFormatter = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
   month: "long",
   timeZone: "UTC",
   year: "numeric",
 });
 
-function formatTransactionDate(value: string) {
-  return detailDateFormatter.format(new Date(`${value}T00:00:00Z`));
+function formatDeleteDate(value: string) {
+  return deleteDateFormatter.format(new Date(`${value}T00:00:00Z`));
 }
 
-function Reference({
-  reference,
-}: {
-  reference: { id: string; name: string; status: string };
-}) {
+function localizedKindSentence(
+  sentence: string,
+  kind: OverviewTransactionKind,
+) {
+  const label = overviewKindLabels[kind].label;
+  const index = sentence.indexOf(label);
+  if (index < 0) return sentence;
   return (
-    <div className="min-w-0 [overflow-wrap:anywhere]">
-      <span>
-        {reference.name}
-        {reference.status === "archived" ? " (archived)" : ""}
-      </span>
-      <span className="block text-xs text-muted-foreground">
-        {reference.id}
+    <>
+      {sentence.slice(0, index)}
+      <TransactionKindName kind={kind} />
+      {sentence.slice(index + label.length)}
+    </>
+  );
+}
+
+function ReferenceValue({
+  amount,
+  prefix,
+  reference,
+  resource,
+}: {
+  amount?: string;
+  prefix?: ReactNode;
+  reference: { id: string; name: string; status: string };
+  resource: "Account" | "Category";
+}) {
+  const parts: TransactionReferenceParts = buildResourceReferenceLabels(
+    [reference],
+    resource,
+    identityOptions,
+  ).parts(reference);
+  return (
+    <div className="min-w-0">
+      <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+        {prefix ? (
+          <span className="text-muted-foreground">{prefix}</span>
+        ) : null}
+        <span className="min-w-0 [overflow-wrap:anywhere]">
+          <ReferenceName parts={parts} showIdentity={false} />
+        </span>
+        {amount ? (
+          <span className="text-sm text-muted-foreground tabular-nums">
+            {amount}
+          </span>
+        ) : null}
+      </div>
+      <span className="block text-xs text-muted-foreground" lang="en">
+        {historyCopy.identitySuffix(resource, reference.id)}
       </span>
     </div>
   );
 }
 
-function DetailField({
-  label,
+function DetailRow({
   children,
+  label,
 }: {
-  label: string;
   children: ReactNode;
+  label: ReactNode;
 }) {
   return (
-    <div className="min-w-0 border-b border-border py-3 last:border-b-0">
-      <dt className="text-sm text-muted-foreground">{label}</dt>
-      <dd className="mt-1 min-w-0 font-medium [overflow-wrap:anywhere]">
+    <>
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 font-medium [overflow-wrap:anywhere]">
         {children}
       </dd>
+    </>
+  );
+}
+
+function HeaderAmount({ transaction }: { transaction: Transaction }) {
+  if (transaction.kind === "income" || transaction.kind === "expense") {
+    return (
+      <p className="min-w-0 text-right text-xl font-semibold [overflow-wrap:anywhere] tabular-nums">
+        <span className="sr-only">{localizeTerms(copy.amount)}：</span>
+        <span aria-hidden="true">
+          {transaction.kind === "income" ? "+" : "−"}
+        </span>
+        {formatFinanceAmount(transaction.economicAmount)}{" "}
+        <span className="text-sm font-medium text-muted-foreground" lang="en">
+          {transaction.economicAmount.currency}
+        </span>
+      </p>
+    );
+  }
+  if (transaction.kind === "internalTransfer") {
+    return (
+      <div className="min-w-0 text-right">
+        <p className="text-xl font-semibold [overflow-wrap:anywhere] tabular-nums">
+          <span className="sr-only">{localizeTerms(copy.sourceAmount)}：</span>
+          {formatFinanceMoney(transaction.sourceAmount)}
+        </p>
+        <p className="mt-1 text-sm [overflow-wrap:anywhere] text-muted-foreground tabular-nums">
+          {copy.destinationAccount}{" "}
+          {formatFinanceMoney(transaction.destinationAmount)}
+        </p>
+      </div>
+    );
+  }
+  return (
+    <p className="min-w-0 text-right text-xl font-semibold [overflow-wrap:anywhere] tabular-nums">
+      <span className="sr-only">{localizeTerms(copy.correctionDelta)}：</span>
+      {formatSignedFinanceMoney(transaction.correctionDelta)}
+    </p>
+  );
+}
+
+function CategoryValues({ transaction }: { transaction: Transaction }) {
+  if (transaction.kind !== "income" && transaction.kind !== "expense") {
+    return (
+      <>
+        <span aria-hidden="true">—</span>
+        <span className="sr-only">{copy.notApplicable}</span>
+      </>
+    );
+  }
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      {transaction.categoryAllocations.map((allocation, index) =>
+        allocation.category ? (
+          <ReferenceValue
+            amount={formatFinanceMoney(allocation.amount)}
+            key={index}
+            reference={allocation.category}
+            resource="Category"
+          />
+        ) : (
+          <span
+            className="flex min-w-0 flex-wrap items-baseline gap-x-2"
+            key={index}
+          >
+            <span>{copy.uncategorized}</span>
+            <span className="text-sm text-muted-foreground tabular-nums">
+              {formatFinanceMoney(allocation.amount)}
+            </span>
+          </span>
+        ),
+      )}
     </div>
   );
 }
@@ -111,63 +237,49 @@ function TransactionProjection({ transaction }: { transaction: Transaction }) {
   if (transaction.kind === "income" || transaction.kind === "expense") {
     return (
       <>
-        <DetailField
-          label={
-            transaction.kind === "income" ? "Into Account" : "From Account"
-          }
-        >
-          <Reference reference={transaction.account} />
-        </DetailField>
-        <DetailField label="Economic amount">
-          {formatFinanceMoney(transaction.economicAmount)}
-        </DetailField>
-        {transaction.categoryAllocations.map((allocation, index) => (
-          <Fragment key={index}>
-            <DetailField label="Category">
-              {allocation.category ? (
-                <Reference reference={allocation.category} />
-              ) : (
-                "Uncategorized"
-              )}
-            </DetailField>
-            <DetailField label="Category allocation">
-              {formatFinanceMoney(allocation.amount)}
-            </DetailField>
-          </Fragment>
-        ))}
+        <DetailRow label={localizeTerms(copy.account)}>
+          <ReferenceValue
+            prefix={
+              transaction.kind === "income"
+                ? copy.intoAccount
+                : copy.fromAccount
+            }
+            reference={transaction.account}
+            resource="Account"
+          />
+        </DetailRow>
+        <DetailRow label={localizeTerms(copy.category)}>
+          <CategoryValues transaction={transaction} />
+        </DetailRow>
       </>
     );
   }
   if (transaction.kind === "internalTransfer") {
     return (
-      <>
-        <DetailField label="Source Account">
-          <Reference reference={transaction.sourceAccount} />
-        </DetailField>
-        <DetailField label="Source amount">
-          {formatFinanceMoney(transaction.sourceAmount)}
-        </DetailField>
-        <DetailField label="Destination Account">
-          <Reference reference={transaction.destinationAccount} />
-        </DetailField>
-        <DetailField label="Destination amount">
-          {formatFinanceMoney(transaction.destinationAmount)}
-        </DetailField>
-      </>
+      <DetailRow label={localizeTerms(copy.account)}>
+        <ReferenceValue
+          prefix={copy.sourceAccount}
+          reference={transaction.sourceAccount}
+          resource="Account"
+        />
+        <div className="mt-1">
+          <ReferenceValue
+            prefix={copy.destinationAccount}
+            reference={transaction.destinationAccount}
+            resource="Account"
+          />
+        </div>
+      </DetailRow>
     );
   }
   return (
     <>
-      <DetailField label="Account">
-        <Reference reference={transaction.account} />
-      </DetailField>
-      <DetailField label="Correction delta">
-        {formatSignedFinanceMoney(transaction.correctionDelta)}
-      </DetailField>
-      <DetailField label="Adjustment semantics">
-        This signed correction changes the Account balance. It does not store a
-        target balance.
-      </DetailField>
+      <DetailRow label={localizeTerms(copy.account)}>
+        <ReferenceValue reference={transaction.account} resource="Account" />
+      </DetailRow>
+      <DetailRow label={localizeTerms(copy.category)}>
+        <CategoryValues transaction={transaction} />
+      </DetailRow>
     </>
   );
 }
@@ -266,10 +378,10 @@ export function TransactionDeleteDialog({
           <AlertDialogDescription className="min-w-0 [overflow-wrap:anywhere]">
             <span className="block">Transaction ID {transactionId}</span>
             <span className="block">
-              {formatTransactionDate(transaction.transactionDate)} ·{" "}
-              {transactionKindLabels[transaction.kind]}.{" "}
-              {deleteSummary(transaction)} Deletion immediately changes derived
-              balances and statistics. This cannot be undone or restored.
+              {formatDeleteDate(transaction.transactionDate)} ·{" "}
+              {deleteKindLabels[transaction.kind]}. {deleteSummary(transaction)}{" "}
+              Deletion immediately changes derived balances and statistics. This
+              cannot be undone or restored.
             </span>
           </AlertDialogDescription>
         </AlertDialogHeader>
@@ -315,7 +427,7 @@ export function TransactionDetail({
   const [editOpen, setEditOpen] = useState(false);
   const [adjustmentEditOpen, setAdjustmentEditOpen] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
-  const [announcement, setAnnouncement] = useState("");
+  const [announcement, setAnnouncement] = useState<ReactNode>("");
   const adjustmentCompletion = useRef<
     "updated" | "removed" | "unavailable" | null
   >(null);
@@ -365,7 +477,7 @@ export function TransactionDetail({
     adjustmentCompletion.current = "unavailable";
     setAdjustmentEditOpen(false);
     setUnavailable(true);
-    setAnnouncement("Transaction unavailable. It was already removed.");
+    setAnnouncement(localizeTerms(copy.unavailableAnnouncement));
   }, []);
   useEffect(() => {
     if (!adjustmentEditOpen || !detailMissing || unavailable) return;
@@ -403,122 +515,157 @@ export function TransactionDetail({
     restoreEditFocus.current = false;
   }, [editOpen, adjustmentEditOpen]);
 
+  const unavailableMessage =
+    terminalDeletion === "deleted"
+      ? localizeTerms(copy.deleted)
+      : terminalDeletion === "unavailable"
+        ? localizeTerms(copy.unavailableAnnouncement)
+        : announcement;
+  const hasUnavailableMessage = Boolean(terminalDeletion || announcement);
+
   let content: ReactNode;
   if (notAvailable) {
     content = (
-      <div className="flex flex-col gap-3 rounded-lg border border-border bg-card p-6">
-        {terminalDeletion || announcement ? (
+      <div
+        className="flex flex-col gap-3 rounded-lg border border-border bg-card p-6"
+        lang={locale}
+      >
+        {hasUnavailableMessage ? (
           <p role="status">
             <span id="transaction-unavailable-message">
-              {terminalDeletion === "deleted"
-                ? "Transaction deleted."
-                : terminalDeletion === "unavailable"
-                  ? "Transaction unavailable. It was already removed."
-                  : announcement}
+              {unavailableMessage}
             </span>
           </p>
         ) : null}
         <h2
           aria-describedby={
-            terminalDeletion ? "transaction-unavailable-message" : undefined
+            hasUnavailableMessage
+              ? "transaction-unavailable-message"
+              : undefined
           }
           className="text-lg font-semibold"
           ref={unavailableHeading}
           tabIndex={-1}
         >
-          Transaction unavailable
+          {localizeTerms(copy.unavailableTitle)}
         </h2>
         <p className="text-sm text-muted-foreground">
-          This Transaction is not available in the selected Ledger.
+          {localizeTerms(copy.unavailableDescription)}
         </p>
-        <Link className="text-sm underline" to={historyHref}>
-          Transactions
+        <Link className="w-fit text-sm underline" to={historyHref}>
+          {localizeTerms(copy.goToTransactions)}
         </Link>
       </div>
     );
   } else if (adjustmentReplacementPending && detailMismatch) {
-    content = <p role="status">Balance Adjustment replacement in progress…</p>;
+    content = (
+      <p lang={locale} role="status">
+        {localizeTerms(copy.replacementPending)}
+      </p>
+    );
   } else if (transactionQuery.isPending) {
     content = (
-      <p role="status" aria-label="Loading Transaction detail">
-        Loading Transaction detail…
+      <p
+        aria-label={localizeTermsText(copy.loadingLabel)}
+        lang={locale}
+        role="status"
+      >
+        {localizeTerms(copy.loading)}
       </p>
     );
   } else if ((transactionQuery.isError && !editOpen) || !transaction) {
     content = (
-      <div className="rounded-lg border border-border bg-card p-6">
-        <p role="alert">Transaction detail could not be loaded. Try again.</p>
+      <div
+        className="rounded-lg border border-border bg-card p-6"
+        lang={locale}
+      >
+        <p role="alert">{localizeTerms(copy.error)}</p>
         <Button
           onClick={() => void transactionQuery.refetch()}
           size="sm"
           variant="outline"
         >
-          Retry
+          {copy.retry}
         </Button>
         <Link className="ml-3 text-sm underline" to={historyHref}>
-          Transactions
+          {localizeTerms(copy.goToTransactions)}
         </Link>
       </div>
     );
   } else {
+    const kindLabel = overviewKindLabels[transaction.kind].label;
     content = (
-      <div className="flex min-w-0 flex-col gap-4">
-        <p aria-live="polite" className="sr-only" role="status">
+      <div className="flex min-w-0 flex-col gap-4" lang={locale}>
+        <p aria-live="polite" className="sr-only" lang={locale} role="status">
           {announcement}
         </p>
-        <Link className="text-sm underline" to={returnHref}>
-          Back to {returnToOverview ? "Overview" : "Transactions"}
+        <Link
+          className="inline-flex w-fit items-center gap-1 text-sm underline"
+          state={returnToOverview ? undefined : { historyReturn: true }}
+          to={returnHref}
+        >
+          <span aria-hidden="true">←</span>
+          {localizeTerms(
+            returnToOverview ? copy.backToOverview : copy.backToTransactions,
+          )}
         </Link>
         <article
-          className="min-w-0 rounded-lg border border-border bg-card p-4 sm:p-6"
           aria-labelledby="transaction-detail-title"
+          className="min-w-0 rounded-lg border border-border bg-card p-4 sm:p-6"
         >
-          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-4">
-            <div>
-              <h2
-                className="text-xl font-semibold"
-                id="transaction-detail-title"
-              >
-                Transaction detail
-              </h2>
-              <p className="text-sm text-muted-foreground">
-                {transactionKindLabels[transaction.kind]}
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Button
-                ref={editButton}
-                onClick={() => {
-                  if (transaction.kind === "balanceAdjustment") {
-                    adjustmentCompletion.current = null;
-                    setAdjustmentEditOpen(true);
-                  } else setEditOpen(true);
-                }}
-                variant="outline"
-              >
-                Edit {transactionKindLabels[transaction.kind]}
-              </Button>
-              <Button
-                onClick={() => setDeleteTarget(transaction)}
-                variant="destructive"
-              >
-                Delete transaction
-              </Button>
-            </div>
+          <h2 className="sr-only" id="transaction-detail-title">
+            {localizeTerms(copy.title)}
+          </h2>
+          <div className="flex min-w-0 flex-wrap items-start justify-between gap-4 border-b border-border pb-4">
+            <p className="min-w-0 text-lg font-semibold">
+              <TransactionKindName kind={transaction.kind} />
+            </p>
+            <HeaderAmount transaction={transaction} />
           </div>
-          <dl className="min-w-0 divide-y divide-border">
-            <DetailField label="Transaction Date">
-              {formatTransactionDate(transaction.transactionDate)}
-            </DetailField>
-            <DetailField label="Kind">
-              {transactionKindLabels[transaction.kind]}
-            </DetailField>
+          <dl className="mt-4 grid min-w-0 grid-cols-[6rem_minmax(0,1fr)] gap-x-4 gap-y-3 text-sm">
+            <DetailRow label={localizeTerms(copy.date)}>
+              <time dateTime={transaction.transactionDate}>
+                {transaction.transactionDate}
+              </time>
+            </DetailRow>
+            <DetailRow label={localizeTerms(copy.kind)}>
+              <TransactionKindName kind={transaction.kind} />
+            </DetailRow>
             <TransactionProjection transaction={transaction} />
-            <DetailField label="Note">
-              {transaction.note ?? "No note"}
-            </DetailField>
-            <DetailField label="Transaction ID">{transaction.id}</DetailField>
+            <DetailRow label={localizeTerms(copy.note)}>
+              {transaction.note ?? copy.noNote}
+            </DetailRow>
+            <DetailRow label={localizeTerms(copy.transactionId)}>
+              <span lang="en">{transaction.id}</span>
+            </DetailRow>
           </dl>
+          {transaction.kind === "balanceAdjustment" ? (
+            <p className="mt-4 text-sm text-muted-foreground">
+              {localizeTerms(copy.adjustmentSemantics)}
+            </p>
+          ) : null}
+          <div className="mt-5 flex flex-wrap gap-2">
+            <Button
+              aria-label={copy.editLabel(kindLabel, transaction.id)}
+              ref={editButton}
+              onClick={() => {
+                if (transaction.kind === "balanceAdjustment") {
+                  adjustmentCompletion.current = null;
+                  setAdjustmentEditOpen(true);
+                } else setEditOpen(true);
+              }}
+            >
+              {copy.edit}
+            </Button>
+            <Button
+              aria-label={copy.deleteLabel(kindLabel, transaction.id)}
+              className="text-destructive hover:text-destructive"
+              onClick={() => setDeleteTarget(transaction)}
+              variant="outline"
+            >
+              {copy.delete}
+            </Button>
+          </div>
         </article>
         {editOpen ? (
           <TransactionEditDialog
@@ -531,14 +678,17 @@ export function TransactionDetail({
             onSaved={(kind) => {
               restoreEditFocus.current = true;
               setEditOpen(false);
-              setAnnouncement(`${transactionKindLabels[kind]} updated.`);
+              setAnnouncement(
+                localizedKindSentence(
+                  copy.updated(overviewKindLabels[kind].label),
+                  kind,
+                ),
+              );
             }}
             onUnavailable={() => {
               setEditOpen(false);
               setUnavailable(true);
-              setAnnouncement(
-                "Transaction unavailable. It was already removed.",
-              );
+              setAnnouncement(localizeTerms(copy.unavailableAnnouncement));
             }}
           />
         ) : null}
@@ -568,9 +718,7 @@ export function TransactionDetail({
             flushSync(() => {
               setDeleteTarget(null);
               setUnavailable(true);
-              setAnnouncement(
-                "Transaction unavailable. It was already removed.",
-              );
+              setAnnouncement(localizeTerms(copy.unavailableAnnouncement));
             });
           }}
         />
@@ -588,14 +736,24 @@ export function TransactionDetail({
             adjustmentCompletion.current = "updated";
             restoreEditFocus.current = true;
             setAdjustmentEditOpen(false);
-            setAnnouncement("Balance Adjustment updated.");
+            setAnnouncement(
+              localizedKindSentence(
+                copy.updated(overviewKindLabels.balanceAdjustment.label),
+                "balanceAdjustment",
+              ),
+            );
           }}
           onRemoved={() => {
             if (adjustmentCompletion.current) return;
             adjustmentCompletion.current = "removed";
             setAdjustmentEditOpen(false);
             setUnavailable(true);
-            setAnnouncement("Balance Adjustment removed.");
+            setAnnouncement(
+              localizedKindSentence(
+                copy.removed(overviewKindLabels.balanceAdjustment.label),
+                "balanceAdjustment",
+              ),
+            );
           }}
           onUnavailable={finishAdjustmentUnavailable}
         />

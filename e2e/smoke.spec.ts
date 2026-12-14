@@ -2123,9 +2123,9 @@ test("isolates selected-day retry and restores edit and delete focus", async ({
   await view.focus();
   await page.keyboard.press("Enter");
   await expect(
-    page.getByRole("article", { name: "Transaction detail" }),
+    page.getByRole("article", { name: "Transaction 明细" }),
   ).toBeVisible();
-  await page.getByRole("link", { name: "Back to Overview" }).click();
+  await page.getByRole("link", { name: "返回 Overview" }).click();
   await expect(page).toHaveURL(url);
   await expect(selectedDay).toBeVisible();
   await expectNoAccessibilityViolations(page, selectedDay, testInfo);
@@ -3043,7 +3043,7 @@ test("drills into the selected Overview month and restores context with Back", a
     .getByRole("link", { name: /^查看/ })
     .click();
   await expect(
-    page.getByRole("link", { name: "Back to Transactions", exact: true }),
+    page.getByRole("link", { name: "返回 Transactions", exact: true }),
   ).toHaveAttribute("href", historyUrl);
   await page.goBack();
   await expect(page).toHaveURL(historyUrl);
@@ -3271,13 +3271,14 @@ for (const destination of ["overview", "transactions"] as const) {
       });
     await view.focus();
     await view.press("Enter");
-    const detail = page.getByRole("article", { name: "Transaction detail" });
+    const detail = page.getByRole("article", { name: "Transaction 明细" });
     await expect(detail.getByText(similar.id, { exact: true })).toBeVisible();
     await expect(detail).toContainText(financeAccounts[0]!.id);
     await expect(detail).toContainText(financeCategories[0]!.id);
     await page
       .getByRole("link", {
-        name: `Back to ${destination === "overview" ? "Overview" : "Transactions"}`,
+        name:
+          destination === "overview" ? "返回 Overview" : "返回 Transactions",
         exact: true,
       })
       .click();
@@ -3803,10 +3804,25 @@ for (const viewportWidth of [1024, 1280]) {
       `/finance/transactions/${expense.id}?ledger=${financeLedgers[0]!.id}`,
     );
     await expect(
-      page.getByRole("heading", { name: "Transaction detail" }),
+      page.getByRole("heading", { name: "Transaction 明细" }),
     ).toBeVisible();
-    await expect(page.getByText("Travel card (archived)")).toBeVisible();
-    await expect(page.getByText("Subscriptions (archived)")).toBeVisible();
+    await expect(
+      page
+        .getByRole("heading", { name: "Transaction 明细" })
+        .locator('[lang="en"]'),
+    ).toHaveText("Transaction");
+    await expect(
+      page.getByRole("button", {
+        name: `编辑：支出，Transaction ID ${expense.id}`,
+      }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", {
+        name: `删除：支出，Transaction ID ${expense.id}`,
+      }),
+    ).toBeVisible();
+    await expect(page.getByText("Travel card（已归档）")).toBeVisible();
+    await expect(page.getByText("Subscriptions（已归档）")).toBeVisible();
     expect(
       await page.evaluate<boolean>(
         "document.documentElement.scrollWidth <= document.documentElement.clientWidth",
@@ -3818,7 +3834,7 @@ for (const viewportWidth of [1024, 1280]) {
       testInfo,
     );
 
-    await page.getByRole("button", { name: "Delete transaction" }).click();
+    await page.getByRole("button", { name: /^删除：/ }).click();
     const confirmation = page.getByRole("alertdialog", {
       name: "Delete transaction?",
     });
@@ -3829,13 +3845,13 @@ for (const viewportWidth of [1024, 1280]) {
     await expectNoAccessibilityViolations(page, confirmation, testInfo);
     await confirmation.getByRole("button", { name: "Cancel" }).click();
     await expect(confirmation).not.toBeVisible();
-    await page.getByRole("link", { name: "Back to Transactions" }).click();
+    await page.getByRole("link", { name: "返回 Transactions" }).click();
     await expect(page).toHaveURL(
       `/finance/transactions?ledger=${financeLedgers[0]!.id}`,
     );
     await page.goBack();
     await expect(
-      page.getByRole("heading", { name: "Transaction detail" }),
+      page.getByRole("heading", { name: "Transaction 明细" }),
     ).toBeVisible();
     expectNoBrowserErrors(errors);
   });
@@ -3929,7 +3945,7 @@ test("replaces an archived Account Adjustment in an accessible narrow dialog", a
   await page.goto(
     `/finance/transactions/${adjustment.id}?ledger=${financeLedgers[0]!.id}`,
   );
-  await page.getByRole("button", { name: "Edit Balance Adjustment" }).click();
+  await page.getByRole("button", { name: /^编辑：Balance Adjustment/ }).click();
   const dialog = page.getByRole("dialog", { name: "Edit Balance Adjustment" });
   await expect(dialog.getByRole("combobox", { name: "Account" })).toHaveValue(
     archivedAccount.id,
@@ -3958,7 +3974,7 @@ test("replaces an archived Account Adjustment in an accessible narrow dialog", a
   await dialog.getByRole("button", { name: "Save adjustment" }).click();
   await expect(
     page.getByRole("region", { name: "Transactions" }).getByRole("status"),
-  ).toContainText("Balance Adjustment updated.");
+  ).toContainText("已更新Balance Adjustment。");
   expectNoBrowserErrors(errors);
 });
 
@@ -3978,7 +3994,7 @@ test("keeps long Account names and Transaction identity inside a narrow delete c
   await page.goto(
     `/finance/transactions/${transaction.id}?ledger=${financeLedgers[0]!.id}`,
   );
-  await page.getByRole("button", { name: "Delete transaction" }).click();
+  await page.getByRole("button", { name: /^删除：/ }).click();
   const confirmation = page.getByRole("alertdialog", {
     name: "Delete transaction?",
   });
@@ -4393,7 +4409,7 @@ test("carries a new Ledger through setup, four entries, history, detail, and nav
     .getByRole("link", { name: /^查看/ })
     .click();
   await expect(page).toHaveURL(new RegExp(`/transactions/${expense.id}`));
-  await page.getByRole("button", { name: "Edit Expense" }).click();
+  await page.getByRole("button", { name: /^编辑：支出/ }).click();
   const editDialog = page.getByRole("dialog", { name: "Edit Expense" });
   await editDialog.getByRole("textbox", { name: "Note" }).fill("Cafe revised");
   await editDialog.getByRole("button", { name: "Save changes" }).click();
@@ -4401,7 +4417,7 @@ test("carries a new Ledger through setup, four entries, history, detail, and nav
   await expect(page.getByRole("article")).toContainText("Cafe revised");
   await page.reload();
   await expect(page.getByRole("article")).toContainText("Cafe revised");
-  await page.getByRole("button", { name: "Delete transaction" }).click();
+  await page.getByRole("button", { name: /^删除：/ }).click();
   const confirmation = page.getByRole("alertdialog", {
     name: "Delete transaction?",
   });
@@ -4417,15 +4433,15 @@ test("carries a new Ledger through setup, four entries, history, detail, and nav
   await expect(transactions.getByRole("row", { name: /^支出，/ })).toHaveCount(
     0,
   );
-  await expect(
-    page.getByRole("status", { name: "Transaction completion" }),
-  ).toHaveText("Transaction deleted.");
+  await expect(page.getByRole("status", { name: "删除结果" })).toHaveText(
+    "已删除 Transaction。",
+  );
   await expect(
     page.getByRole("heading", { name: "Transactions", level: 1 }),
   ).toBeFocused();
   await expect(
     page.getByRole("heading", { name: "Transactions", level: 1 }),
-  ).toHaveAccessibleDescription("Transaction deleted.");
+  ).toHaveAccessibleDescription("已删除 Transaction。");
 
   await page.getByRole("link", { name: "Overview", exact: true }).click();
   await page.goto(
@@ -4706,7 +4722,7 @@ test("keeps history usable after a database error and handles a removed detail",
     .getByRole("link", { name: /^查看/ })
     .click();
   const unavailable = page.getByRole("heading", {
-    name: "Transaction unavailable",
+    name: "Transaction 不可用",
   });
   await expect(unavailable).toBeVisible();
   await expect(unavailable).toBeFocused();
@@ -4954,9 +4970,7 @@ test("does not resurrect detail after pending deletion across Back, Forward, and
   );
   await page.goto(`/finance/transactions?ledger=${financeLedgers[0]!.id}`);
   await page.getByRole("link", { name: /^查看/ }).click();
-  await page
-    .getByRole("button", { name: "Delete transaction", exact: true })
-    .click();
+  await page.getByRole("button", { name: /^删除：/ }).click();
   const deleteStarted = page.waitForRequest(
     (request) =>
       request.method() === "DELETE" && request.url().endsWith(transaction.id),
@@ -4984,22 +4998,20 @@ test("does not resurrect detail after pending deletion across Back, Forward, and
   expect(detailReads).toBe(1);
 
   await page.goForward();
+  await expect(page.getByRole("button", { name: /^删除：/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^编辑：收入/ })).toHaveCount(
+    0,
+  );
   await expect(
-    page.getByRole("button", { name: "Delete transaction", exact: true }),
-  ).toHaveCount(0);
-  await expect(
-    page.getByRole("button", { name: "Edit Income", exact: true }),
-  ).toHaveCount(0);
-  await expect(
-    page.getByRole("heading", { name: "Transaction detail", exact: true }),
+    page.getByRole("heading", { name: "Transaction 明细", exact: true }),
   ).toHaveCount(0);
   const unavailable = page.getByRole("heading", {
-    name: "Transaction unavailable",
+    name: "Transaction 不可用",
   });
   await expect(unavailable).toBeVisible();
   await expect(unavailable).toBeFocused();
-  await expect(unavailable).toHaveAccessibleDescription("Transaction deleted.");
-  await expect(page.getByRole("status")).toHaveText("Transaction deleted.");
+  await expect(unavailable).toHaveAccessibleDescription("已删除 Transaction。");
+  await expect(page.getByRole("status")).toHaveText("已删除 Transaction。");
   await expect(page).toHaveURL(
     `/finance/transactions/${transaction.id}?ledger=${financeLedgers[0]!.id}`,
   );
@@ -5016,12 +5028,10 @@ test("does not resurrect detail after pending deletion across Back, Forward, and
   await page.reload();
   await expect(unavailable).toBeVisible();
   await expect(unavailable).toBeFocused();
-  await expect(
-    page.getByRole("button", { name: "Delete transaction", exact: true }),
-  ).toHaveCount(0);
-  await expect(
-    page.getByRole("button", { name: "Edit Income", exact: true }),
-  ).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^删除：/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^编辑：收入/ })).toHaveCount(
+    0,
+  );
   expect(detailReads).toBe(2);
   await expectNoAccessibilityViolations(page, unavailable, testInfo);
   expect(errors.pageErrors).toEqual([]);
@@ -5103,9 +5113,7 @@ for (const scenario of [
     const detailUrl = `/finance/transactions/${transaction.id}?ledger=${financeLedgers[0]!.id}`;
     await page.goto(`/finance/transactions?ledger=${financeLedgers[0]!.id}`);
     await page.getByRole("link", { name: /^查看/ }).click();
-    await page
-      .getByRole("button", { name: "Delete transaction", exact: true })
-      .click();
+    await page.getByRole("button", { name: /^删除：/ }).click();
     const deleteStarted = page.waitForRequest(
       (request) =>
         request.method() === "DELETE" && request.url().endsWith(transaction.id),
@@ -5136,11 +5144,9 @@ for (const scenario of [
       ),
     ).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Edit Income", exact: true }),
+      page.getByRole("button", { name: /^编辑：收入/ }),
     ).toBeEnabled();
-    await expect(
-      page.getByRole("button", { name: "Delete transaction", exact: true }),
-    ).toBeEnabled();
+    await expect(page.getByRole("button", { name: /^删除：/ })).toBeEnabled();
     expect(detailReads).toBe(2);
     const abortedRead =
       scenario.detail === "pending"
@@ -5158,12 +5164,12 @@ for (const scenario of [
     releaseDelete();
     await deletionConfirmed;
     const unavailable = page.getByRole("heading", {
-      name: "Transaction unavailable",
+      name: "Transaction 不可用",
     });
     const completion =
       scenario.status === 204
-        ? "Transaction deleted."
-        : "Transaction unavailable. It was already removed.";
+        ? "已删除 Transaction。"
+        : "此 Transaction 不可用，可能已被移除。";
     await expect(unavailable).toBeVisible();
     await expect(unavailable).toBeFocused();
     await expect(unavailable).toHaveAccessibleDescription(completion);
@@ -5172,12 +5178,10 @@ for (const scenario of [
       expect((await abortedRead).failure()?.errorText).toContain("ERR_ABORTED");
       releaseDetail();
     }
-    await expect(
-      page.getByRole("button", { name: "Edit Income", exact: true }),
-    ).toHaveCount(0);
-    await expect(
-      page.getByRole("button", { name: "Delete transaction", exact: true }),
-    ).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^编辑：收入/ })).toHaveCount(
+      0,
+    );
+    await expect(page.getByRole("button", { name: /^删除：/ })).toHaveCount(0);
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.getByRole("alertdialog")).toHaveCount(0);
     await expect(
@@ -5192,9 +5196,9 @@ for (const scenario of [
       await page.goForward();
       await expect(unavailable).toBeFocused();
       await expect(page).toHaveURL(detailUrl);
-      await expect(
-        page.getByRole("button", { name: "Delete transaction", exact: true }),
-      ).toHaveCount(0);
+      await expect(page.getByRole("button", { name: /^删除：/ })).toHaveCount(
+        0,
+      );
     }
     expect(detailReads).toBe(2);
     expect(deletes).toBe(1);
@@ -5321,9 +5325,7 @@ test("restores Overview dialog invokers and announces detail deletion on return"
       exact: true,
     })
     .click();
-  await page
-    .getByRole("button", { name: "Delete transaction", exact: true })
-    .click();
+  await page.getByRole("button", { name: /^删除：/ }).click();
   const confirmation = page.getByRole("alertdialog", {
     name: "Delete transaction?",
   });
@@ -5333,12 +5335,12 @@ test("restores Overview dialog invokers and announces detail deletion on return"
   await expect(page).toHaveURL(
     `/finance/overview?ledger=${financeLedgers[0]!.id}&month=2026-08&date=2026-08-16`,
   );
-  await expect(
-    page.getByRole("status", { name: "Transaction completion" }),
-  ).toHaveText("Transaction deleted.");
+  await expect(page.getByRole("status", { name: "删除结果" })).toHaveText(
+    "已删除 Transaction。",
+  );
   const heading = page.getByRole("heading", { name: "Overview", level: 1 });
   await expect(heading).toBeFocused();
-  await expect(heading).toHaveAccessibleDescription("Transaction deleted.");
+  await expect(heading).toHaveAccessibleDescription("已删除 Transaction。");
   await expect(page.getByRole("region", { name: "当日明细" })).toContainText(
     "此日期没有 Transaction",
   );
