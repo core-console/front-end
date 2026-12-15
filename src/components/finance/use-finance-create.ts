@@ -6,7 +6,7 @@ import type { SubmitResult } from "./finance-submission-context";
 import type { CreateSubmissionCommand } from "./submission-journal";
 import { useFinanceSubmissions } from "./finance-submission-context";
 import {
-  isQuickEntrySubmission,
+  isLocalizedTransactionSubmission,
   SubmissionRecoveryError,
 } from "./submission-journal";
 
@@ -16,6 +16,7 @@ const emptyAttempt = {
   terminal: false,
   succeeded: false,
   rejected: false,
+  resourceRefreshFailed: false,
   error: null as string | null,
 };
 
@@ -107,18 +108,26 @@ export function useFinanceCreate(
             await result.refreshing;
             return;
           }
+          const outcome =
+            result.record.state === "resolved" &&
+            result.record.resolution.kind === "receipt"
+              ? result.record.resolution.receipt.outcome
+              : null;
+          const resourceRefreshFailed =
+            outcome?.kind === "created" &&
+            !result.ledger &&
+            !result.account &&
+            !result.category &&
+            !result.transaction &&
+            !result.advance &&
+            !result.settlement;
           setAttempt((previous) => ({
             ...previous,
             terminal: result.record.state === "resolved",
             succeeded:
-              result.record.state === "resolved" &&
-              result.record.resolution.kind === "receipt" &&
-              (result.record.resolution.receipt.outcome.kind === "created" ||
-                result.record.resolution.receipt.outcome.kind === "noChange"),
-            rejected:
-              result.record.state === "resolved" &&
-              result.record.resolution.kind === "receipt" &&
-              result.record.resolution.receipt.outcome.kind === "rejected",
+              outcome?.kind === "created" || outcome?.kind === "noChange",
+            rejected: outcome?.kind === "rejected",
+            resourceRefreshFailed,
             error: result.message ?? null,
           }));
           if (
@@ -169,10 +178,10 @@ export function useFinanceCreate(
           ...previous,
           error:
             failure instanceof SubmissionRecoveryError
-              ? isQuickEntrySubmission(command)
+              ? isLocalizedTransactionSubmission(command)
                 ? failure.localizedMessage
                 : failure.message
-              : isQuickEntrySubmission(command)
+              : isLocalizedTransactionSubmission(command)
                 ? messages.finance.quickEntry.recovery.preparationFailed
                 : "Browser preparation failed. Nothing was dispatched. Reload recovery and try again.",
         }));
@@ -192,6 +201,7 @@ export function useFinanceCreate(
     pending: visible.pending,
     unresolved: Boolean(locked),
     succeeded: Boolean(succeeded),
+    resourceRefreshFailed: visible.resourceRefreshFailed,
     integrityBlocked: stored?.integrityBlocked ?? false,
     error: visible.error,
     rejected:

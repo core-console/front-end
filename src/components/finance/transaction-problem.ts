@@ -2,7 +2,8 @@ import { locale, messages } from "@/lib/i18n";
 
 import { ProblemDetails } from "@/api/generated/schemas";
 
-const copy = messages.finance.quickEntry.validation;
+const quickEntryCopy = messages.finance.quickEntry.validation;
+const ordinaryFormCopy = messages.finance.transactions.formValidation;
 
 export type TransactionProblemFeedback = {
   field?: "accountId" | "categoryId" | "transactionDate";
@@ -11,6 +12,7 @@ export type TransactionProblemFeedback = {
 
 type TransactionProblemContext = {
   locale?: typeof locale;
+  scope?: "ordinary";
   accountLabel?: string;
   categoryLabel?: string;
 };
@@ -24,6 +26,7 @@ export function getTransactionProblemFeedback(
   context: TransactionProblemContext = {},
 ): TransactionProblemFeedback {
   const localized = context.locale === locale;
+  const copy = context.scope === "ordinary" ? ordinaryFormCopy : quickEntryCopy;
   const result = ProblemDetails.safeParse(
     typeof error === "object" && error !== null && "info" in error
       ? error.info
@@ -68,6 +71,15 @@ export function getTransactionProblemFeedback(
           : context.accountLabel
             ? `The selected Account — ${context.accountLabel} — is no longer available. Choose another active Account; your other values have been kept.`
             : "This Account is no longer available. Choose another active Account; your other values have been kept.",
+      };
+    case "finance_linked_record_protected":
+      return {
+        field: "accountId",
+        message: localized
+          ? copy.accountProtected(context.accountLabel)
+          : context.accountLabel
+            ? `The selected Account — ${context.accountLabel} — is linked to a confirmed Advance and cannot be used for an ordinary Transaction. Choose another active Account; your other values have been kept.`
+            : "This Account is linked to a confirmed Advance and cannot be used for an ordinary Transaction. Choose another active Account; your other values have been kept.",
       };
     case "finance_category_archived":
       return {

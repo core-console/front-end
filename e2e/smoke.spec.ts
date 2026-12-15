@@ -2096,7 +2096,7 @@ test("isolates selected-day retry and restores edit and delete focus", async ({
   });
   await edit.focus();
   await page.keyboard.press("Enter");
-  const editDialog = page.getByRole("dialog", { name: "Edit Income" });
+  const editDialog = page.getByRole("dialog", { name: "编辑收入" });
   await expect(editDialog).toBeVisible();
   await editDialog.press("Escape");
   await expect(editDialog).not.toBeVisible();
@@ -3032,8 +3032,8 @@ test("drills into the selected Overview month and restores context with Back", a
   });
   await expenseRow.getByRole("button", { name: /^更多操作/ }).click();
   await page.getByRole("menuitem", { name: /^编辑.*Transaction ID / }).click();
-  const edit = page.getByRole("dialog", { name: "Edit Expense" });
-  await expect(edit.getByLabel("Amount")).toHaveValue("12.99");
+  const edit = page.getByRole("dialog", { name: "编辑支出" });
+  await expect(edit.getByLabel("金额")).toHaveValue("12.99");
   await edit.press("Escape");
   await expect(
     expenseRow.getByRole("button", { name: /^更多操作/ }),
@@ -3401,14 +3401,14 @@ test("renders accessible responsive Finance Transactions with opaque pagination"
   });
   await editExpenseMenu.click();
   await page.getByRole("menuitem", { name: /^编辑.*支出，2026-08-15/ }).click();
-  const editDialog = page.getByRole("dialog", { name: "Edit Expense" });
+  const editDialog = page.getByRole("dialog", { name: "编辑支出" });
   await expect(editDialog.getByLabel("Account")).toHaveValue(
     financeAccounts[1]!.id,
   );
   await expect(
-    editDialog.getByRole("option", { name: /Travel card.*archived/ }),
+    editDialog.getByRole("option", { name: /Travel card.*已归档/ }),
   ).toHaveCount(1);
-  await expect(editDialog.getByLabel("Amount")).toBeEditable();
+  await expect(editDialog.getByLabel("金额")).toBeEditable();
   for (const width of [1024, 1280]) {
     await page.setViewportSize({ height: 900, width });
     expect(
@@ -3424,14 +3424,14 @@ test("renders accessible responsive Finance Transactions with opaque pagination"
   await page.setViewportSize({ height: 900, width: 1024 });
 
   const recordTransaction = transactions
-    .getByRole("group", { name: "Transaction history actions" })
-    .getByRole("button", { name: "Record transaction", exact: true });
+    .getByRole("group", { name: "Transaction 历史操作" })
+    .getByRole("button", { name: "记录 Transaction", exact: true });
   await expect(recordTransaction).toBeEnabled();
   await recordTransaction.click();
-  await page.getByRole("menuitem", { name: "Expense" }).click();
-  const expenseDialog = page.getByRole("dialog", { name: "Record expense" });
-  await expect(expenseDialog.getByLabel("Amount")).toBeEditable();
-  await expect(expenseDialog.getByLabel("Transaction date")).toBeEditable();
+  await page.getByRole("menuitem", { name: "支出" }).click();
+  const expenseDialog = page.getByRole("dialog", { name: "记录支出" });
+  await expect(expenseDialog.getByLabel("金额")).toBeEditable();
+  await expect(expenseDialog.getByLabel("Transaction 日期")).toBeEditable();
   await expect(
     expenseDialog.getByRole("option", { name: /Travel card/ }),
   ).toHaveCount(0);
@@ -3655,7 +3655,7 @@ for (const width of [1024, 1280, 1440, 1920]) {
       await expect(edit).toBeFocused();
       await edit.press("Enter");
       const editDialog = page.getByRole("dialog", {
-        name: "Edit Income",
+        name: "编辑收入",
         exact: true,
       });
       await expect(editDialog).toBeVisible();
@@ -4327,32 +4327,31 @@ test("carries a new Ledger through setup, four entries, history, detail, and nav
     page.getByRole("heading", { name: "尚无 Transaction" }),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Record transaction", exact: true }),
+    page.getByRole("button", { name: "记录 Transaction", exact: true }),
   ).toHaveCount(2);
   const record = transactions
-    .getByRole("group", { name: "Transaction history actions" })
-    .getByRole("button", { name: "Record transaction", exact: true });
+    .getByRole("group", { name: "Transaction 历史操作" })
+    .getByRole("button", { name: "记录 Transaction", exact: true });
   for (const [kind, amount, date, note] of [
-    ["Expense", "12.99", "2026-08-16", "Cafe"],
-    ["Income", "40.00", "2026-08-15", "Pay"],
+    ["支出", "12.99", "2026-08-16", "Cafe"],
+    ["收入", "40.00", "2026-08-15", "Pay"],
   ] as const) {
+    const dialogName = `记录${kind}`;
     await record.click();
     await page.getByRole("menuitem", { name: kind }).click();
     const dialog = page.getByRole("dialog", {
-      name: `Record ${kind.toLowerCase()}`,
+      name: dialogName,
     });
-    if (kind === "Income")
+    if (kind === "收入")
       await expectNoAccessibilityViolations(page, dialog, testInfo);
-    await dialog.getByRole("textbox", { name: "Amount" }).fill(amount);
-    await dialog.getByLabel("Transaction date").fill(date);
-    await dialog.getByRole("textbox", { name: "Note" }).fill(note);
-    if (kind === "Expense")
+    await dialog.getByRole("textbox", { name: "金额" }).fill(amount);
+    await dialog.getByLabel("Transaction 日期").fill(date);
+    await dialog.getByRole("textbox", { name: "备注" }).fill(note);
+    if (kind === "支出")
       await dialog
         .getByRole("combobox", { name: "Category" })
         .selectOption(financeCategories[0]!.id);
-    await dialog
-      .getByRole("button", { name: `Record ${kind.toLowerCase()}` })
-      .click();
+    await dialog.getByRole("button", { name: dialogName }).click();
     await expect(dialog).not.toBeVisible();
   }
   await record.click();
@@ -4410,9 +4409,9 @@ test("carries a new Ledger through setup, four entries, history, detail, and nav
     .click();
   await expect(page).toHaveURL(new RegExp(`/transactions/${expense.id}`));
   await page.getByRole("button", { name: /^编辑：支出/ }).click();
-  const editDialog = page.getByRole("dialog", { name: "Edit Expense" });
-  await editDialog.getByRole("textbox", { name: "Note" }).fill("Cafe revised");
-  await editDialog.getByRole("button", { name: "Save changes" }).click();
+  const editDialog = page.getByRole("dialog", { name: "编辑支出" });
+  await editDialog.getByRole("textbox", { name: "备注" }).fill("Cafe revised");
+  await editDialog.getByRole("button", { name: "保存更改" }).click();
   await expect(editDialog).not.toBeVisible();
   await expect(page.getByRole("article")).toContainText("Cafe revised");
   await page.reload();
@@ -4596,8 +4595,8 @@ test("keeps an Adjustment draft and exact context through a browser conflict", a
   );
   await page.goto(`/finance/transactions?ledger=${financeLedgers[0]!.id}`);
   await page
-    .getByRole("group", { name: "Transaction history actions" })
-    .getByRole("button", { name: "Record transaction", exact: true })
+    .getByRole("group", { name: "Transaction 历史操作" })
+    .getByRole("button", { name: "记录 Transaction", exact: true })
     .click();
   await page.getByRole("menuitem", { name: "Balance Adjustment" }).click();
   const dialog = page.getByRole("dialog", {

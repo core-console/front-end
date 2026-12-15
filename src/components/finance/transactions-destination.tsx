@@ -33,10 +33,12 @@ import { ReferenceName } from "@/components/finance/reference-name";
 import { TransactionFormDialog } from "@/components/finance/transaction-form-dialog";
 import { TransactionDependencyStatus } from "@/components/finance/transaction-dependency-status";
 import { TransactionHistory } from "@/components/finance/transaction-history";
+import { TransactionKindName } from "@/components/finance/transaction-kind-name";
 import { buildResourceReferenceLabels } from "@/components/finance/transaction-list-identity";
 import {
   overviewKindLabels,
   overviewKindOrder,
+  type OverviewTransactionKind,
 } from "@/components/finance/overview-transaction-kind";
 import {
   glossary,
@@ -78,11 +80,20 @@ type FilterDraft = {
 
 const filterCopy = messages.finance.transactions.filters;
 const historyCopy = messages.finance.transactions.history;
+const recordingCopy = messages.finance.transactions.recording;
+const announcementCopy = messages.finance.overview.announcements;
+const quickCopy = messages.finance.quickEntry;
 const filterIdentityOptions = {
   activeSuffix: historyCopy.activeSuffix,
   archivedSuffix: historyCopy.archivedSuffix,
   identitySuffix: historyCopy.identitySuffix,
 } as const;
+const recordKindOrder: readonly OverviewTransactionKind[] = [
+  "expense",
+  "income",
+  "internalTransfer",
+  "balanceAdjustment",
+];
 
 function filtersToDraft(filters: AppliedFilters): FilterDraft {
   return {
@@ -141,27 +152,21 @@ function RecordTransactionMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        render={<Button disabled={disabled} id={id} lang="en" size="sm" />}
+        render={<Button disabled={disabled} id={id} lang={locale} size="sm" />}
       >
-        Record transaction
+        {localizeTerms(recordingCopy.trigger)}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" lang="en">
+      <DropdownMenuContent align="end" className="min-w-44" lang={locale}>
         <DropdownMenuGroup>
-          <DropdownMenuItem onClick={() => selectKind("expense")}>
-            Expense
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => selectKind("income")}>
-            Income
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            disabled={!transferAvailable}
-            onClick={() => selectKind("internalTransfer")}
-          >
-            Internal Transfer
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => selectKind("balanceAdjustment")}>
-            Balance Adjustment
-          </DropdownMenuItem>
+          {recordKindOrder.map((kind) => (
+            <DropdownMenuItem
+              disabled={kind === "internalTransfer" && !transferAvailable}
+              key={kind}
+              onClick={() => selectKind(kind)}
+            >
+              <TransactionKindName kind={kind} />
+            </DropdownMenuItem>
+          ))}
         </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -550,9 +555,26 @@ export function TransactionsDestination({
     (variables) => transactionMutationLedgerId(variables) === ledgerId,
   );
   const workflowPending = createPending || adjustmentPending;
-  const activeAccounts = (accountsQuery.data ?? []).filter(
+  const accounts = accountsQuery.data ?? [];
+  const activeAccounts = accounts.filter(
     (account) => account.status === "active",
   );
+  const hasArchivedAccounts = accounts.some(
+    (account) => account.status === "archived",
+  );
+  const referencesFresh =
+    accountsQuery.isSuccess &&
+    categoriesQuery.isSuccess &&
+    currenciesQuery.isSuccess &&
+    accountsQuery.isFetchedAfterMount &&
+    categoriesQuery.isFetchedAfterMount &&
+    currenciesQuery.isFetchedAfterMount &&
+    !accountsQuery.isFetching &&
+    !categoriesQuery.isFetching &&
+    !currenciesQuery.isFetching &&
+    !accountsQuery.isRefetchError &&
+    !categoriesQuery.isRefetchError &&
+    !currenciesQuery.isRefetchError;
   const recordAvailable =
     accountsQuery.isSuccess &&
     currenciesQuery.isSuccess &&
@@ -679,22 +701,26 @@ export function TransactionsDestination({
   const recordTransaction = async (
     transaction: FinanceTransactionResponseOutput,
   ) => {
+    if (transaction.kind === "expense" || transaction.kind === "income") {
+      setAnnouncement(quickCopy.recorded(transaction.kind));
+      return;
+    }
     setAnnouncement(
-      `${
-        transaction.kind === "expense"
-          ? "Expense"
-          : transaction.kind === "income"
-            ? "Income"
-            : "Internal Transfer"
-      } recorded.`,
+      localizeTerms(
+        transaction.kind === "internalTransfer"
+          ? announcementCopy.internalTransferRecorded
+          : announcementCopy.balanceAdjustmentRecorded,
+      ),
     );
   };
 
   const recordBalanceAdjustment = async (outcome: "created" | "noChange") => {
     setAnnouncement(
-      outcome === "created"
-        ? "Balance Adjustment recorded."
-        : "Balance already matched the target. No Balance Adjustment was created.",
+      localizeTerms(
+        outcome === "created"
+          ? announcementCopy.balanceAdjustmentRecorded
+          : announcementCopy.balanceAdjustmentNoChange,
+      ),
     );
   };
 
@@ -716,9 +742,9 @@ export function TransactionsDestination({
   );
 
   return (
-    <div className="flex min-w-0 flex-col gap-4">
+    <div className="flex min-w-0 flex-col gap-4" lang={locale}>
       <div
-        aria-label="Transaction history actions"
+        aria-label={localizeTermsText(recordingCopy.actionsLabel)}
         className="flex flex-wrap items-center justify-between gap-3"
         role="group"
       >
@@ -756,8 +782,11 @@ export function TransactionsDestination({
       {accountsQuery.isSuccess && activeAccounts.length === 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-4">
           <p className="text-sm text-muted-foreground">
-            Record transaction is unavailable until this Ledger has an active
-            Account.
+            {localizeTerms(
+              hasArchivedAccounts
+                ? recordingCopy.archivedOnlyGuidance
+                : recordingCopy.noAccountGuidance,
+            )}
           </p>
           <Button
             nativeButton={false}
@@ -767,7 +796,7 @@ export function TransactionsDestination({
             size="sm"
             variant="outline"
           >
-            Manage Accounts
+            {localizeTerms(recordingCopy.manageAccounts)}
           </Button>
         </div>
       ) : null}
@@ -776,8 +805,7 @@ export function TransactionsDestination({
       !hasCompatibleTransferPair ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-4">
           <p className="text-sm text-muted-foreground">
-            Internal Transfer is unavailable until this Ledger has two active
-            Accounts in the same currency.
+            {localizeTerms(recordingCopy.transferUnavailableGuidance)}
           </p>
           <Button
             nativeButton={false}
@@ -787,7 +815,7 @@ export function TransactionsDestination({
             size="sm"
             variant="outline"
           >
-            Manage Accounts
+            {localizeTerms(recordingCopy.manageAccounts)}
           </Button>
         </div>
       ) : null}
@@ -830,7 +858,7 @@ export function TransactionsDestination({
         portable={appliedFilters.portable}
         resource={appliedFilters.resource}
       />
-      <p aria-live="polite" className="sr-only" role="status">
+      <p aria-live="polite" className="sr-only" lang={locale} role="status">
         {announcement}
       </p>
       {dialogKind === "balanceAdjustment" ? (
@@ -885,6 +913,7 @@ export function TransactionsDestination({
           refreshReferences={() =>
             Promise.all([accountsQuery.refetch(), categoriesQuery.refetch()])
           }
+          submitBlocked={!referencesFresh}
         />
       ) : null}
     </div>

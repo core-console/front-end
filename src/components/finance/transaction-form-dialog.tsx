@@ -17,6 +17,10 @@ import {
 } from "@/api/generated/schemas";
 import { buildAccountWorkflowLabels } from "@/components/finance/account-identity";
 import { categoryWorkflowLabel } from "@/components/finance/category-identity";
+import {
+  buildWorkflowReferenceLabels,
+  unavailableWorkflowReferenceLabel,
+} from "@/components/finance/transaction-form-identity";
 import { getTransactionProblemFeedback } from "@/components/finance/transaction-problem";
 import { Button } from "@/components/ui/button";
 import {
@@ -40,9 +44,17 @@ import {
 } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { formatOverviewDateWithoutWeekday } from "@/components/finance/overview-date";
-import { glossary, locale, messages } from "@/lib/i18n";
+import {
+  glossary,
+  locale,
+  localizeTerms,
+  localizeTermsText,
+  messages,
+} from "@/lib/i18n";
 
 const copy = messages.finance.quickEntry;
+const createCopy = messages.finance.transactions.recording.create;
+const formValidationCopy = messages.finance.transactions.formValidation;
 
 type OrdinaryTransactionKind = "expense" | "income";
 type FormErrors = Partial<
@@ -113,10 +125,35 @@ export function TransactionFormDialog({
   submitBlocked = false,
 }: TransactionFormDialogProps) {
   const inline = inlineDate !== undefined;
+  const validationCopy = inline ? copy.validation : formValidationCopy;
   const accountLabels = buildAccountWorkflowLabels(
     accounts,
     inline ? locale : undefined,
   );
+  const accountResourceLabels = buildWorkflowReferenceLabels(
+    accounts,
+    "Account",
+  );
+  const categoryResourceLabels = buildWorkflowReferenceLabels(
+    categories,
+    "Category",
+  );
+  const accountLabel = (account: AccountResponse) =>
+    inline
+      ? (accountLabels.get(account.id) ?? account.name)
+      : accountResourceLabels.text(account);
+  const categoryLabel = (category: CategoryResponse) =>
+    inline
+      ? categoryWorkflowLabel(category, categories, locale)
+      : categoryResourceLabels.text(category);
+  const unavailableOptionLabel = (
+    label: string,
+    id: string,
+    resource: "Account" | "Category",
+  ) =>
+    inline
+      ? copy.unavailable(label)
+      : unavailableWorkflowReferenceLabel(label, resource, id);
   const initialAccount = accounts.find(
     (account) => account.status === "active",
   );
@@ -128,7 +165,7 @@ export function TransactionFormDialog({
       initialAccount
         ? {
             id: initialAccount.id,
-            label: accountLabels.get(initialAccount.id) ?? initialAccount.name,
+            label: accountLabel(initialAccount),
           }
         : null,
     );
@@ -165,18 +202,14 @@ export function TransactionFormDialog({
       ? selectedAccountIdentity.label
       : undefined) ??
     (selectedAccount
-      ? accountLabels.get(selectedAccount.id)
+      ? accountLabel(selectedAccount)
       : unavailableAccountLabels.get(accountId));
   const selectedCategoryLabel =
     (selectedCategoryIdentity?.id === categoryId
       ? selectedCategoryIdentity.label
       : undefined) ??
     (selectedCategory
-      ? categoryWorkflowLabel(
-          selectedCategory,
-          categories,
-          inline ? locale : undefined,
-        )
+      ? categoryLabel(selectedCategory)
       : unavailableCategoryLabels.get(categoryId));
   const selectedCurrency = currencies.find(
     (currency) => currency.code === selectedAccount?.currency,
@@ -207,11 +240,10 @@ export function TransactionFormDialog({
 
         const feedback = getTransactionProblemFeedback(
           error,
-          inline
-            ? copy.validation.failed
-            : `The ${kind} could not be recorded. Try again.`,
+          validationCopy.failed,
           {
-            ...(inline ? { locale } : {}),
+            locale,
+            ...(inline ? {} : { scope: "ordinary" as const }),
             ...(selectedAccountLabel === undefined
               ? {}
               : { accountLabel: selectedAccountLabel }),
@@ -232,7 +264,7 @@ export function TransactionFormDialog({
               accountId,
               selectedAccountLabel ??
                 selectedAccount?.name ??
-                (inline ? copy.selectedAccount : "Selected Account"),
+                localizeTermsText(createCopy.selectedAccount),
             );
             return next;
           });
@@ -244,7 +276,7 @@ export function TransactionFormDialog({
               categoryId,
               selectedCategoryLabel ??
                 selectedCategory?.name ??
-                (inline ? copy.selectedCategory : "Selected Category"),
+                localizeTermsText(createCopy.selectedCategory),
             );
             return next;
           });
@@ -288,7 +320,6 @@ export function TransactionFormDialog({
       !unavailableCategoryLabels.has(category.id),
   );
   const formId = inline ? "quick-entry" : `record-${kind}`;
-  const kindLabel = kind === "expense" ? "Expense" : "Income";
 
   const markEdited = create.edited;
   useEffect(() => {
@@ -314,58 +345,44 @@ export function TransactionFormDialog({
     const nextErrors: FormErrors = {};
     const trimmedNote = note.trim();
     if (!isStrictlyPositiveDecimal(amount)) {
-      nextErrors.amount = inline
-        ? copy.validation.positiveAmount
-        : "Enter a positive plain decimal amount.";
+      nextErrors.amount = validationCopy.positiveAmount;
     } else if (normalizedIntegerDigitCount(amount) > durableIntegerDigitsMax) {
-      nextErrors.amount = inline
-        ? copy.validation.integerDigits
-        : "Amount has too many integer digits.";
+      nextErrors.amount = validationCopy.integerDigits;
     } else if (!selectedCurrency) {
-      nextErrors.amount = inline
-        ? copy.validation.currencyUnavailable
-        : "Amount currency is unavailable for this Account.";
+      nextErrors.amount = validationCopy.currencyUnavailable;
     } else if (
       (amount.split(".")[1]?.length ?? 0) > selectedCurrency.minorUnit
     ) {
-      nextErrors.amount = inline
-        ? copy.validation.fractionDigits(
-            selectedCurrency.code,
-            selectedCurrency.minorUnit,
-          )
-        : selectedCurrency.minorUnit === 0
-          ? `${selectedCurrency.code} amounts cannot include fractional digits.`
-          : `${selectedCurrency.code} amounts support at most ${selectedCurrency.minorUnit} fractional digits.`;
+      nextErrors.amount = validationCopy.fractionDigits(
+        selectedCurrency.code,
+        selectedCurrency.minorUnit,
+      );
     }
-    if (!selectedAccount || selectedAccount.status !== "active") {
-      nextErrors.accountId = inline
-        ? copy.validation.activeAccount
-        : "Choose an active Account.";
+    if (
+      !selectedAccount ||
+      selectedAccount.status !== "active" ||
+      !activeAccounts.some((account) => account.id === accountId)
+    ) {
+      nextErrors.accountId = validationCopy.activeAccount;
     }
     if (
       categoryId &&
-      (!selectedCategory || selectedCategory.status !== "active")
+      (!selectedCategory ||
+        selectedCategory.status !== "active" ||
+        !activeCategories.some((category) => category.id === categoryId))
     ) {
-      nextErrors.categoryId = inline
-        ? copy.validation.activeCategory
-        : "Choose an active Category or explicit Uncategorized.";
+      nextErrors.categoryId = validationCopy.activeCategory;
     }
     if (!FinanceRequestDate.safeParse(effectiveDate).success) {
-      nextErrors.transactionDate = inline
-        ? copy.validation.validDate
-        : "Enter a valid Transaction Date.";
+      nextErrors.transactionDate = validationCopy.validDate;
     } else if (
       selectedAccount &&
       effectiveDate < selectedAccount.trackingStartDate
     ) {
-      nextErrors.transactionDate = inline
-        ? copy.validation.trackingDate
-        : "Choose a Transaction Date on or after the Account's Tracking Start Date.";
+      nextErrors.transactionDate = validationCopy.trackingDate;
     }
     if ([...trimmedNote].length > 500) {
-      nextErrors.note = inline
-        ? copy.validation.noteLength
-        : "Note must be 500 characters or fewer.";
+      nextErrors.note = validationCopy.noteLength;
     }
 
     setErrors(nextErrors);
@@ -421,13 +438,16 @@ export function TransactionFormDialog({
       });
   };
 
+  const errorNode = (message: string | undefined) =>
+    message ? (inline ? message : localizeTerms(message)) : "";
+
   const noteField = (
     <Field
       className={inline ? "min-w-40 flex-1 gap-1" : undefined}
       data-invalid={Boolean(errors.note)}
     >
       <FieldLabel htmlFor={`${formId}-note`}>
-        {inline ? copy.note : "Note"}
+        {inline ? copy.note : createCopy.note}
       </FieldLabel>
       {inline ? (
         <Input
@@ -453,13 +473,15 @@ export function TransactionFormDialog({
             setNote(event.target.value);
             clearFieldError("note");
           }}
-          placeholder="Optional"
+          placeholder={createCopy.optional}
           ref={noteRef}
           rows={3}
           value={note}
         />
       )}
-      <FieldError id={`${formId}-note-error`}>{errors.note}</FieldError>
+      <FieldError id={`${formId}-note-error`}>
+        {errorNode(errors.note)}
+      </FieldError>
     </Field>
   );
 
@@ -472,12 +494,15 @@ export function TransactionFormDialog({
           type="button"
           variant="ghost"
         >
-          Cancel
+          {createCopy.cancel}
         </Button>
       ) : null}
-      {create.unresolved && !create.integrityBlocked && !create.pending ? (
+      {create.unresolved &&
+      !create.integrityBlocked &&
+      !create.resourceRefreshFailed &&
+      !create.pending ? (
         <Button type="button" variant="outline" onClick={create.startAnother}>
-          {inline ? copy.startAnother : "Start a separate Transaction create"}
+          {copy.startAnother}
         </Button>
       ) : null}
       <Button
@@ -486,13 +511,7 @@ export function TransactionFormDialog({
         }
         type="submit"
       >
-        {inline
-          ? create.pending
-            ? copy.recording(kind)
-            : copy.record(kind)
-          : create.pending
-            ? `Recording ${kind}…`
-            : `Record ${kind}`}
+        {create.pending ? copy.recording(kind) : copy.record(kind)}
       </Button>
     </>
   );
@@ -501,8 +520,8 @@ export function TransactionFormDialog({
     <form
       aria-busy={create.pending}
       aria-describedby={inline ? "quick-entry-effective-date" : undefined}
-      aria-label={inline ? copy.title : `Record ${kind}`}
-      lang={inline ? locale : undefined}
+      aria-label={inline ? copy.title : createCopy.title(kind)}
+      lang={locale}
       className={inline ? "flex flex-col gap-2.5" : "flex flex-col gap-4"}
       noValidate
       onSubmit={handleSubmit}
@@ -547,7 +566,7 @@ export function TransactionFormDialog({
           data-invalid={Boolean(errors.amount)}
         >
           <FieldLabel htmlFor={`${formId}-amount`}>
-            {inline ? copy.amount : "Amount"}
+            {inline ? copy.amount : createCopy.amount}
           </FieldLabel>
           <Input
             aria-describedby={`${formId}-amount-description${inline ? " quick-entry-effective-date" : ""}`}
@@ -571,14 +590,11 @@ export function TransactionFormDialog({
               className={inline ? "text-xs leading-4" : undefined}
               id={`${formId}-amount-description`}
             >
-              {inline ? (
-                copy.amountCurrency(selectedAccount.currency)
-              ) : (
-                <>
-                  Amount currency: <span>{selectedAccount.currency}</span> from
-                  the selected Account.
-                </>
-              )}
+              {inline
+                ? copy.amountCurrency(selectedAccount.currency)
+                : localizeTerms(
+                    createCopy.amountCurrency(selectedAccount.currency),
+                  )}
             </FieldDescription>
           ) : (
             <FieldDescription
@@ -587,10 +603,12 @@ export function TransactionFormDialog({
             >
               {inline
                 ? copy.selectCurrencyAccount
-                : "Select an Account to establish currency."}
+                : localizeTerms(createCopy.selectCurrencyAccount)}
             </FieldDescription>
           )}
-          <FieldError id={`${formId}-amount-error`}>{errors.amount}</FieldError>
+          <FieldError id={`${formId}-amount-error`}>
+            {errorNode(errors.amount)}
+          </FieldError>
         </Field>
         <Field
           className={inline ? "gap-1" : undefined}
@@ -621,8 +639,7 @@ export function TransactionFormDialog({
                 nextAccount
                   ? {
                       id: nextAccount.id,
-                      label:
-                        accountLabels.get(nextAccount.id) ?? nextAccount.name,
+                      label: accountLabel(nextAccount),
                     }
                   : null,
               );
@@ -634,32 +651,36 @@ export function TransactionFormDialog({
             value={accountId}
           >
             <NativeSelectOption value="">
-              {inline ? copy.selectAccount : "Select an Account"}
+              {inline
+                ? copy.selectAccount
+                : localizeTermsText(createCopy.selectAccount)}
             </NativeSelectOption>
             {accountId &&
             !activeAccounts.some((account) => account.id === accountId) ? (
               <NativeSelectOption disabled value={accountId}>
-                {inline
-                  ? copy.unavailable(
-                      selectedAccountLabel ?? copy.selectedAccount,
-                    )
-                  : `${selectedAccountLabel ?? "Selected Account"} (unavailable)`}
+                {unavailableOptionLabel(
+                  selectedAccount
+                    ? accountLabel(selectedAccount)
+                    : (selectedAccountLabel ??
+                        localizeTermsText(createCopy.selectedAccount)),
+                  accountId,
+                  "Account",
+                )}
               </NativeSelectOption>
             ) : null}
             {activeAccounts.map((account) => (
               <NativeSelectOption key={account.id} value={account.id}>
-                {accountLabels.get(account.id)} · {account.currency}
+                {accountLabel(account)} · {account.currency}
               </NativeSelectOption>
             ))}
           </NativeSelect>
           {!inline ? (
             <FieldDescription id={`${formId}-account-description`}>
-              Only active Accounts can be selected. The selected Account
-              supplies currency.
+              {localizeTerms(createCopy.accountDescription)}
             </FieldDescription>
           ) : null}
           <FieldError id={`${formId}-account-error`}>
-            {errors.accountId}
+            {errorNode(errors.accountId)}
           </FieldError>
         </Field>
         <Field
@@ -705,11 +726,7 @@ export function TransactionFormDialog({
                 nextCategory
                   ? {
                       id: nextCategory.id,
-                      label: categoryWorkflowLabel(
-                        nextCategory,
-                        categories,
-                        inline ? locale : undefined,
-                      ),
+                      label: categoryLabel(nextCategory),
                     }
                   : null,
               );
@@ -719,40 +736,41 @@ export function TransactionFormDialog({
             value={categoryId}
           >
             <NativeSelectOption value="">
-              {inline ? copy.uncategorized : "Uncategorized"}
+              {inline ? copy.uncategorized : createCopy.uncategorized}
             </NativeSelectOption>
             {categoryId &&
             !activeCategories.some((category) => category.id === categoryId) ? (
               <NativeSelectOption disabled value={categoryId}>
-                {inline
-                  ? copy.unavailable(
-                      selectedCategoryLabel ?? copy.selectedCategory,
-                    )
-                  : `${selectedCategoryLabel ?? "Selected Category"} (unavailable)`}
+                {unavailableOptionLabel(
+                  selectedCategory
+                    ? categoryLabel(selectedCategory)
+                    : (selectedCategoryLabel ??
+                        localizeTermsText(createCopy.selectedCategory)),
+                  categoryId,
+                  "Category",
+                )}
               </NativeSelectOption>
             ) : null}
             {activeCategories.map((category) => (
               <NativeSelectOption key={category.id} value={category.id}>
-                {categoryWorkflowLabel(
-                  category,
-                  categories,
-                  inline ? locale : undefined,
-                )}
+                {categoryLabel(category)}
               </NativeSelectOption>
             ))}
           </NativeSelect>
           {!inline ? (
             <FieldDescription id={`${formId}-category-description`}>
-              Categories are optional; Uncategorized is a complete allocation.
+              {localizeTerms(createCopy.categoryDescription)}
             </FieldDescription>
           ) : null}
           <FieldError id={`${formId}-category-error`}>
-            {errors.categoryId}
+            {errorNode(errors.categoryId)}
           </FieldError>
         </Field>
         {!inline ? (
           <Field data-invalid={Boolean(errors.transactionDate)}>
-            <FieldLabel htmlFor={`${formId}-date`}>Transaction date</FieldLabel>
+            <FieldLabel htmlFor={`${formId}-date`}>
+              {localizeTerms(createCopy.date)}
+            </FieldLabel>
             <Input
               aria-errormessage={
                 errors.transactionDate ? `${formId}-date-error` : undefined
@@ -769,12 +787,12 @@ export function TransactionFormDialog({
               value={transactionDate}
             />
             <FieldError id={`${formId}-date-error`}>
-              {errors.transactionDate}
+              {errorNode(errors.transactionDate)}
             </FieldError>
           </Field>
         ) : errors.transactionDate ? (
           <p className="text-sm text-destructive" role="alert">
-            {errors.transactionDate}
+            {errorNode(errors.transactionDate)}
           </p>
         ) : null}
         {inline ? (
@@ -790,7 +808,7 @@ export function TransactionFormDialog({
       </FieldGroup>
       {serverError ? (
         <p className="text-sm text-destructive" role="alert">
-          {serverError}
+          {localizeTerms(serverError)}
         </p>
       ) : null}
       <div
@@ -817,14 +835,15 @@ export function TransactionFormDialog({
       <DialogContent
         aria-busy={create.pending}
         className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-md"
+        closeLabel={createCopy.close}
         finalFocus={false}
+        lang={locale}
         showCloseButton={!create.pending}
       >
         <DialogHeader>
-          <DialogTitle>Record {kind}</DialogTitle>
+          <DialogTitle>{createCopy.title(kind)}</DialogTitle>
           <DialogDescription>
-            Record a complete {kindLabel} in this Ledger. The selected Account
-            supplies currency, and the Transaction Date may be in the future.
+            {localizeTerms(createCopy.description(kind))}
           </DialogDescription>
         </DialogHeader>
         {dependencyRecovery}

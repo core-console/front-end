@@ -8,6 +8,7 @@ type TransactionListIdentityOptions = {
   activeSuffix?: string;
   archivedSuffix?: string;
   identitySuffix?: (resource: "Account" | "Category", id: string) => string;
+  unavailableSuffix?: string;
   /** User Category names that collide with the unclassified filter label. */
   unclassifiedLabels?: readonly string[];
 };
@@ -31,6 +32,7 @@ export function buildResourceReferenceLabels(
   const identitySuffix =
     options?.identitySuffix ??
     ((kind: "Account" | "Category", id: string) => ` (${kind} ID ${id})`);
+  const unavailableSuffix = options?.unavailableSuffix ?? " (unavailable)";
   const unclassifiedLabels = new Set(
     (options?.unclassifiedLabels ?? defaultUnclassifiedLabels).map((label) =>
       label.trim().toLowerCase(),
@@ -65,19 +67,32 @@ export function buildResourceReferenceLabels(
       resource,
     };
   };
+  const describe = (reference: Reference) => {
+    const label = parts(reference);
+    const statusSuffix =
+      label.archived && !label.name.endsWith(archivedSuffix)
+        ? archivedSuffix
+        : label.activeStatusCollision
+          ? activeSuffix
+          : "";
+    return {
+      base: `${label.name}${statusSuffix}`,
+      identityId: label.identityId,
+    };
+  };
   return {
     parts,
     text: (reference: Reference) => {
-      const label = parts(reference);
-      const statusSuffix =
-        label.archived && !label.name.endsWith(archivedSuffix)
-          ? archivedSuffix
-          : label.activeStatusCollision
-            ? activeSuffix
-            : "";
-      return `${label.name}${statusSuffix}${
+      const label = describe(reference);
+      return `${label.base}${
         label.identityId ? identitySuffix(resource, label.identityId) : ""
       }`;
+    },
+    unavailableText: (reference: Reference) => {
+      const label = describe(reference);
+      // An unavailable selected reference always carries its exact ID so it
+      // remains distinguishable even when the fresh list no longer includes it.
+      return `${label.base}${identitySuffix(resource, reference.id)}${unavailableSuffix}`;
     },
   };
 }

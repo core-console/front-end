@@ -279,10 +279,11 @@ export function submissionLabel(
   }
 }
 
-export function isQuickEntrySubmission(command: CreateSubmissionCommand) {
+export function isLocalizedTransactionSubmission(
+  command: CreateSubmissionCommand,
+) {
   return (
     command.operation === "createFinanceTransaction" &&
-    command.workflow === "quickEntry" &&
     command.body.kind !== "internalTransfer"
   );
 }
@@ -316,7 +317,8 @@ export function rejectionMessage(record: FinanceSubmission) {
       ? "The Advance preview is stale. The original action was rejected without financial effects. Refresh the preview and review current consequences before a new confirmation."
       : "The Advance was rejected without financial effects. Refresh dependencies and the preview before a new confirmation.";
   }
-  if (isQuickEntrySubmission(record)) return recoveryCopy.rejectedGuidance;
+  if (isLocalizedTransactionSubmission(record))
+    return recoveryCopy.rejectedGuidance;
   if (record.operation === "createBalanceAdjustment")
     return "The Balance Adjustment command was rejected. Review current Account context before creating a new submission.";
   if (record.operation === "createFinanceTransaction")

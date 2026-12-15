@@ -36,6 +36,38 @@ const entries = [
   { kind: "internalTransfer", origin: "overview" },
 ] as const;
 type Entry = (typeof entries)[number];
+const entryLocalized = (entry: Entry) => entry.kind !== "internalTransfer";
+const menuKindName = (entry: Entry) =>
+  entry.kind === "internalTransfer"
+    ? "Internal Transfer"
+    : entry.kind === "income"
+      ? entryLocalized(entry)
+        ? "收入"
+        : "Income"
+      : entryLocalized(entry)
+        ? "支出"
+        : "Expense";
+const dialogName = (entry: Entry) =>
+  entry.origin === "quick"
+    ? "快速记账"
+    : entryLocalized(entry)
+      ? entry.kind === "income"
+        ? "记录收入"
+        : "记录支出"
+      : "Record internal transfer";
+const amountLabel = (entry: Entry) =>
+  entryLocalized(entry) ? "金额" : "Amount";
+const dateLabel = (entry: Entry) =>
+  entryLocalized(entry) ? "Transaction 日期" : "Transaction date";
+const noteLabel = (entry: Entry) => (entryLocalized(entry) ? "备注" : "Note");
+const cancelLabel = (entry: Entry) =>
+  entryLocalized(entry) ? "取消" : "Cancel";
+const retryLabel = (entry: Entry) =>
+  entryLocalized(entry) ? "重试原始提交" : "Retry original submission";
+const acknowledgeLabel = (entry: Entry) =>
+  entryLocalized(entry) ? "确认结果" : "Acknowledge outcome";
+const createdStatus = (entry: Entry) =>
+  entryLocalized(entry) ? /^Transaction 已创建:/ : /^Transaction created:/;
 function errorsFor(page: Page) {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -169,31 +201,24 @@ async function create(page: Page, entry: Entry, expectUnknown = true) {
       .getByRole("button", {
         name:
           entry.origin === "transactions"
-            ? "Record transaction"
+            ? "记录 Transaction"
             : "其他 Transaction 操作",
       })
       .first()
       .click();
     await page
       .getByRole("menuitem", {
-        name:
-          entry.kind === "internalTransfer"
-            ? "Internal Transfer"
-            : entry.kind === "income"
-              ? "Income"
-              : "Expense",
+        name: menuKindName(entry),
       })
       .click();
   }
   const form =
     entry.origin === "quick"
       ? page.getByRole("form", { name: "快速记账" })
-      : page.getByRole("dialog");
+      : page.getByRole("dialog", { name: dialogName(entry) });
   if (entry.origin === "quick" && entry.kind === "income")
     await form.getByRole("button", { name: "收入" }).click();
-  await form
-    .getByLabel(entry.origin === "quick" ? "金额" : "Amount", { exact: true })
-    .fill(money.amount);
+  await form.getByLabel(amountLabel(entry), { exact: true }).fill(money.amount);
   if (entry.kind === "internalTransfer")
     await form.getByLabel("Destination Account").selectOption(accounts[1].id);
   else
@@ -201,9 +226,9 @@ async function create(page: Page, entry: Entry, expectUnknown = true) {
       .getByLabel("Category", { exact: true })
       .selectOption(categories[1].id);
   if (entry.origin !== "quick")
-    await form.getByLabel("Transaction date").fill(date);
+    await form.getByLabel(dateLabel(entry)).fill(date);
   await form
-    .getByLabel(entry.origin === "quick" ? "备注" : "Note", { exact: true })
+    .getByLabel(noteLabel(entry), { exact: true })
     .fill("Immutable note");
   await form
     .getByRole("button", {
@@ -211,17 +236,13 @@ async function create(page: Page, entry: Entry, expectUnknown = true) {
         entry.kind === "internalTransfer"
           ? "Record transfer"
           : entry.kind === "income"
-            ? entry.origin === "quick"
-              ? "记录收入"
-              : "Record income"
-            : entry.origin === "quick"
-              ? "记录支出"
-              : "Record expense",
+            ? "记录收入"
+            : "记录支出",
     })
     .click();
   if (expectUnknown)
     await expect(form.getByRole("alert")).toContainText(
-      entry.origin === "quick" ? "结果未知" : "outcome is unknown",
+      entryLocalized(entry) ? "结果未知" : "outcome is unknown",
     );
   return form;
 }
@@ -258,10 +279,10 @@ for (const entry of entries) {
       version: "1",
     });
     await form
-      .getByLabel(entry.origin === "quick" ? "备注" : "Note", { exact: true })
+      .getByLabel(noteLabel(entry), { exact: true })
       .fill("New transient note");
     if (entry.origin !== "quick")
-      await form.getByRole("button", { name: "Cancel" }).click();
+      await form.getByRole("button", { name: cancelLabel(entry) }).click();
     const violations = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
       .analyze();
@@ -280,26 +301,20 @@ for (const entry of entries) {
     api.allowRetry();
     await page
       .getByRole("button", {
-        name:
-          entry.origin === "quick"
-            ? "重试原始提交"
-            : "Retry original submission",
+        name: retryLabel(entry),
       })
       .focus();
     await page.keyboard.press("Enter");
     await expect(
       page.getByRole("status", {
-        name:
-          entry.origin === "quick"
-            ? /^Transaction 已创建:/
-            : /^Transaction created:/,
+        name: createdStatus(entry),
       }),
     ).toBeVisible();
     expect(api.posts).toHaveLength(2);
     expect(api.posts[1]).toEqual(api.posts[0]);
     await page
       .getByRole("button", {
-        name: entry.origin === "quick" ? "确认结果" : "Acknowledge outcome",
+        name: acknowledgeLabel(entry),
       })
       .click();
     await expect.poll(() => stored(page)).toEqual([]);
@@ -392,18 +407,12 @@ for (const entry of [entries[0]!, entries[3]!, entries[5]!]) {
       restarted.allowRetry();
       await next
         .getByRole("button", {
-          name:
-            entry.origin === "quick"
-              ? "重试原始提交"
-              : "Retry original submission",
+          name: retryLabel(entry),
         })
         .click();
       await expect(
         next.getByRole("status", {
-          name:
-            entry.origin === "quick"
-              ? /^Transaction 已创建:/
-              : /^Transaction created:/,
+          name: createdStatus(entry),
         }),
       ).toBeVisible();
       expect(restarted.posts[0]).toEqual(original);

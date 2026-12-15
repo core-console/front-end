@@ -134,6 +134,28 @@ function editActionName(
   return new RegExp(`^编辑：${label}`);
 }
 
+function editDialogName(kind: string) {
+  return kind === "Balance Adjustment"
+    ? "Edit Balance Adjustment"
+    : kind === "Income"
+      ? "编辑收入"
+      : kind === "Expense"
+        ? "编辑支出"
+        : "编辑 Internal Transfer";
+}
+
+function editAmountLabel(kind: string) {
+  return kind === "Balance Adjustment" ? "Target balance" : "金额";
+}
+
+function editNoteLabel(kind: string) {
+  return kind === "Balance Adjustment" ? "Note" : "备注";
+}
+
+function editSaveLabel(kind: string) {
+  return kind === "Balance Adjustment" ? "Save adjustment" : "保存更改";
+}
+
 function statusTextMatcher(text: string) {
   return (_: string, element: Element | null) =>
     element instanceof HTMLElement &&
@@ -281,15 +303,15 @@ describe("Finance Transaction detail", () => {
         ),
       );
       const dialog = await screen.findByRole("dialog", {
-        name: `Edit ${kind}`,
+        name: editDialogName(kind),
       });
       const amount = await within(dialog).findByLabelText(
-        kind === "Balance Adjustment" ? "Target balance" : "Amount",
+        editAmountLabel(kind),
       );
       await waitFor(() => expect(amount).toBeEnabled());
       await user.clear(amount);
       await user.type(amount, "42.25");
-      const note = within(dialog).getByLabelText("Note");
+      const note = within(dialog).getByLabelText(editNoteLabel(kind));
       await user.clear(note);
       await user.type(note, "Preserve edited draft");
       const key =
@@ -310,17 +332,20 @@ describe("Finance Transaction detail", () => {
       failed = false;
       hold = true;
       await user.click(retry);
-      await within(dialog).findByText(`正在重试加载${label}…`);
+      await within(dialog).findByText(
+        (_, element) => element?.textContent === `正在重试加载${label}…`,
+      );
       release();
-      await within(dialog).findByText(`${label}数据已恢复。`);
+      await within(dialog).findByText(
+        (_, element) => element?.textContent === `${label}数据已恢复。`,
+      );
       expect(retry).toHaveFocus();
       expect(amount).toHaveValue("42.25");
       expect(note).toHaveValue("Preserve edited draft");
       expect(requests).toEqual([...before, dependency]);
       expect(
         within(dialog).getByRole("button", {
-          name:
-            kind === "Balance Adjustment" ? "Save adjustment" : "Save changes",
+          name: editSaveLabel(kind),
         }),
       ).toBeEnabled();
     },
@@ -2516,14 +2541,14 @@ describe("Finance Transaction detail", () => {
       await screen.findByRole("button", { name: /^编辑：支出/ }),
     );
     expect(
-      await screen.findByRole("dialog", { name: "Edit Expense" }),
+      await screen.findByRole("dialog", { name: "编辑支出" }),
     ).toBeVisible();
-    expect(screen.getByRole("textbox", { name: "Amount" })).toHaveValue(
+    expect(screen.getByRole("textbox", { name: "金额" })).toHaveValue(
       money.amount,
     );
-    expect(
-      screen.getByText(/Expense is fixed for this Transaction/),
-    ).toBeVisible();
+    expect(screen.getByRole("dialog")).toHaveTextContent(
+      "此 Transaction 的类型固定，不能更改。请完整填写替换内容；原有已归档的引用只能保留在原角色中。",
+    );
   });
 
   it("replaces an Expense exactly while retaining its archived Account and choosing Uncategorized", async () => {
@@ -2552,12 +2577,16 @@ describe("Finance Transaction detail", () => {
     await user.click(
       await screen.findByRole("button", { name: /^编辑：支出/ }),
     );
-    const dialog = await screen.findByRole("dialog", { name: "Edit Expense" });
+    const dialog = await screen.findByRole("dialog", { name: "编辑支出" });
+    const accountChoice = within(dialog).getByRole("combobox", {
+      name: "Account",
+    });
+    expect(accountChoice).toHaveValue(account.id);
+    await waitFor(() => expect(accountChoice).toBeEnabled());
     expect(
-      within(dialog).getByRole("combobox", { name: "Account" }),
-    ).toHaveValue(account.id);
-    expect(
-      within(dialog).getByRole("option", { name: /Cash.*archived/ }),
+      within(dialog).getByRole("option", {
+        name: `Cash（已归档）（Account ID ${account.id}） · USD`,
+      }),
     ).toBeVisible();
     await waitFor(() =>
       expect(
@@ -2571,14 +2600,12 @@ describe("Finance Transaction detail", () => {
     expect(
       within(dialog).getByRole("combobox", { name: "Category" }),
     ).toHaveValue("");
-    await user.clear(within(dialog).getByRole("textbox", { name: "Note" }));
+    await user.clear(within(dialog).getByRole("textbox", { name: "备注" }));
     await user.type(
-      within(dialog).getByRole("textbox", { name: "Note" }),
+      within(dialog).getByRole("textbox", { name: "备注" }),
       "changed",
     );
-    await user.click(
-      within(dialog).getByRole("button", { name: "Save changes" }),
-    );
+    await user.click(within(dialog).getByRole("button", { name: "保存更改" }));
     await waitFor(() =>
       expect(submitted).toEqual({
         accountId: account.id,
@@ -2630,11 +2657,11 @@ describe("Finance Transaction detail", () => {
         }),
       );
       const dialog = await screen.findByRole("dialog", {
-        name: kind === "income" ? "Edit Income" : "Edit Internal Transfer",
+        name: kind === "income" ? "编辑收入" : "编辑 Internal Transfer",
       });
       await waitFor(() =>
         expect(
-          within(dialog).getByRole("button", { name: "Save changes" }),
+          within(dialog).getByRole("button", { name: "保存更改" }),
         ).toBeEnabled(),
       );
       if (kind === "income") {
@@ -2643,14 +2670,14 @@ describe("Finance Transaction detail", () => {
         ).toHaveValue("44444444-4444-4444-8444-444444444444");
       } else {
         expect(
-          within(dialog).getByRole("combobox", { name: "Source Account" }),
+          within(dialog).getByRole("combobox", { name: "转出 Account" }),
         ).toHaveValue(account.id);
         expect(
-          within(dialog).getByRole("combobox", { name: "Destination Account" }),
+          within(dialog).getByRole("combobox", { name: "转入 Account" }),
         ).toHaveValue(otherAccount.id);
       }
       await user.click(
-        within(dialog).getByRole("button", { name: "Save changes" }),
+        within(dialog).getByRole("button", { name: "保存更改" }),
       );
       await waitFor(() =>
         expect(submitted).toEqual(
@@ -2716,35 +2743,36 @@ describe("Finance Transaction detail", () => {
     await user.click(
       await screen.findByRole("button", { name: /^编辑：支出/ }),
     );
-    let dialog = await screen.findByRole("dialog", { name: "Edit Expense" });
+    let dialog = await screen.findByRole("dialog", { name: "编辑支出" });
     await waitFor(() =>
       expect(
-        within(dialog).getByRole("button", { name: "Save changes" }),
+        within(dialog).getByRole("button", { name: "保存更改" }),
       ).toBeEnabled(),
     );
-    await user.click(
-      within(dialog).getByRole("button", { name: "Save changes" }),
+    await user.click(within(dialog).getByRole("button", { name: "保存更改" }));
+    await waitFor(() =>
+      expect(
+        within(dialog).getByRole("combobox", { name: "Account" }),
+      ).toHaveAccessibleErrorMessage(
+        "所选 Account 已不可用。请选择其他 Account。",
+      ),
     );
-    expect(
-      await within(dialog).findByText(/selected Account.*no longer available/i),
-    ).toBeVisible();
-    expect(within(dialog).getByRole("textbox", { name: "Amount" })).toHaveValue(
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(
+      "所选 Account 已不可用。请选择其他 Account。",
+    );
+    expect(within(dialog).getByRole("textbox", { name: "金额" })).toHaveValue(
       money.amount,
     );
-    await user.click(
-      within(dialog).getByRole("button", { name: "Save changes" }),
-    );
-    dialog = screen.getByRole("dialog", { name: "Edit Expense" });
+    await user.click(within(dialog).getByRole("button", { name: "保存更改" }));
+    dialog = screen.getByRole("dialog", { name: "编辑支出" });
     await waitFor(() => expect(requests).toBe(2));
-    expect(
-      within(dialog).getByRole("button", { name: "Cancel" }),
-    ).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "取消" })).toBeDisabled();
     await user.keyboard("{Escape}");
-    expect(screen.getByRole("dialog", { name: "Edit Expense" })).toBeVisible();
+    expect(screen.getByRole("dialog", { name: "编辑支出" })).toBeVisible();
     finish?.();
     await waitFor(() =>
       expect(
-        screen.queryByRole("dialog", { name: "Edit Expense" }),
+        screen.queryByRole("dialog", { name: "编辑支出" }),
       ).not.toBeInTheDocument(),
     );
     expect(requests).toBe(2);
@@ -2782,14 +2810,14 @@ describe("Finance Transaction detail", () => {
       await user.click(
         await screen.findByRole("button", { name: /^编辑：收入/ }),
       );
-      let dialog = await screen.findByRole("dialog", { name: "Edit Income" });
+      let dialog = await screen.findByRole("dialog", { name: "编辑收入" });
       await waitFor(() =>
         expect(
-          within(dialog).getByRole("button", { name: "Save changes" }),
+          within(dialog).getByRole("button", { name: "保存更改" }),
         ).toBeEnabled(),
       );
       await user.click(
-        within(dialog).getByRole("button", { name: "Save changes" }),
+        within(dialog).getByRole("button", { name: "保存更改" }),
       );
       await waitFor(() => expect(requests).toEqual([transactionId]));
 
@@ -2801,14 +2829,14 @@ describe("Finance Transaction detail", () => {
       await user.click(
         await screen.findByRole("button", { name: /^编辑：收入/ }),
       );
-      dialog = await screen.findByRole("dialog", { name: "Edit Income" });
+      dialog = await screen.findByRole("dialog", { name: "编辑收入" });
       await waitFor(() =>
         expect(
-          within(dialog).getByRole("button", { name: "Save changes" }),
+          within(dialog).getByRole("button", { name: "保存更改" }),
         ).toBeEnabled(),
       );
       await user.click(
-        within(dialog).getByRole("button", { name: "Save changes" }),
+        within(dialog).getByRole("button", { name: "保存更改" }),
       );
       await waitFor(() =>
         expect(requests).toEqual([transactionId, duplicateTransactionId]),
@@ -2821,9 +2849,9 @@ describe("Finance Transaction detail", () => {
         await screen.findByRole("button", { name: /^编辑：收入/ }),
       );
       dialog = await screen.findByRole("dialog");
-      expect(dialog).toHaveTextContent(/replacement in progress/i);
+      expect(dialog).toHaveTextContent(/正在替换此 Transaction/);
       expect(
-        within(dialog).queryByRole("button", { name: "Save changes" }),
+        within(dialog).queryByRole("button", { name: "保存更改" }),
       ).not.toBeInTheDocument();
       await act(async () => {
         await router.navigate(1);
@@ -2835,16 +2863,16 @@ describe("Finance Transaction detail", () => {
         await screen.findByRole("button", { name: /^编辑：收入/ }),
       );
       expect(await screen.findByRole("dialog")).toHaveTextContent(
-        /replacement in progress/i,
+        /正在替换此 Transaction/,
       );
       expect(requests).toEqual([transactionId, duplicateTransactionId]);
 
       releaseFirst?.();
       await waitFor(() =>
         expect(
-          within(screen.getByRole("dialog", { name: "Edit Income" })).getByRole(
+          within(screen.getByRole("dialog", { name: "编辑收入" })).getByRole(
             "button",
-            { name: "Save changes" },
+            { name: "保存更改" },
           ),
         ).toBeEnabled(),
       );
@@ -2891,14 +2919,14 @@ describe("Finance Transaction detail", () => {
       await user.click(
         await screen.findByRole("button", { name: /^编辑：收入/ }),
       );
-      let dialog = await screen.findByRole("dialog", { name: "Edit Income" });
+      let dialog = await screen.findByRole("dialog", { name: "编辑收入" });
       await waitFor(() =>
         expect(
-          within(dialog).getByRole("button", { name: "Save changes" }),
+          within(dialog).getByRole("button", { name: "保存更改" }),
         ).toBeEnabled(),
       );
       await user.click(
-        within(dialog).getByRole("button", { name: "Save changes" }),
+        within(dialog).getByRole("button", { name: "保存更改" }),
       );
       await waitFor(() => expect(requests).toEqual([ledgerId]));
 
@@ -2910,14 +2938,14 @@ describe("Finance Transaction detail", () => {
       await user.click(
         await screen.findByRole("button", { name: /^编辑：收入/ }),
       );
-      dialog = await screen.findByRole("dialog", { name: "Edit Income" });
+      dialog = await screen.findByRole("dialog", { name: "编辑收入" });
       await waitFor(() =>
         expect(
-          within(dialog).getByRole("button", { name: "Save changes" }),
+          within(dialog).getByRole("button", { name: "保存更改" }),
         ).toBeEnabled(),
       );
       await user.click(
-        within(dialog).getByRole("button", { name: "Save changes" }),
+        within(dialog).getByRole("button", { name: "保存更改" }),
       );
       await waitFor(() => expect(requests).toEqual([ledgerId, otherLedgerId]));
     } finally {
@@ -2958,20 +2986,20 @@ describe("Finance Transaction detail", () => {
         await screen.findByRole("button", { name: /^编辑：支出/ }),
       );
       const dialog = await screen.findByRole("dialog", {
-        name: "Edit Expense",
+        name: "编辑支出",
       });
       await waitFor(() =>
         expect(
-          within(dialog).getByRole("button", { name: "Save changes" }),
+          within(dialog).getByRole("button", { name: "保存更改" }),
         ).toBeEnabled(),
       );
-      await user.clear(within(dialog).getByRole("textbox", { name: "Note" }));
+      await user.clear(within(dialog).getByRole("textbox", { name: "备注" }));
       await user.type(
-        within(dialog).getByRole("textbox", { name: "Note" }),
+        within(dialog).getByRole("textbox", { name: "备注" }),
         "keep draft",
       );
       await user.click(
-        within(dialog).getByRole("button", { name: "Save changes" }),
+        within(dialog).getByRole("button", { name: "保存更改" }),
       );
       const field = within(dialog).getByRole("combobox", { name: fieldName });
       await waitFor(() =>
@@ -2984,12 +3012,10 @@ describe("Finance Transaction detail", () => {
           : "edit-category-error",
       );
       expect(field).toHaveFocus();
-      expect(within(dialog).getByRole("textbox", { name: "Note" })).toHaveValue(
+      expect(within(dialog).getByRole("textbox", { name: "备注" })).toHaveValue(
         "keep draft",
       );
-      expect(
-        screen.getByRole("dialog", { name: "Edit Expense" }),
-      ).toBeVisible();
+      expect(screen.getByRole("dialog", { name: "编辑支出" })).toBeVisible();
     },
   );
 
@@ -3019,31 +3045,29 @@ describe("Finance Transaction detail", () => {
       await screen.findByRole("button", { name: /^编辑：Internal Transfer/ }),
     );
     const dialog = await screen.findByRole("dialog", {
-      name: "Edit Internal Transfer",
+      name: "编辑 Internal Transfer",
     });
     await waitFor(() =>
       expect(
-        within(dialog).getByRole("button", { name: "Save changes" }),
+        within(dialog).getByRole("button", { name: "保存更改" }),
       ).toBeEnabled(),
     );
-    await user.clear(within(dialog).getByRole("textbox", { name: "Note" }));
+    await user.clear(within(dialog).getByRole("textbox", { name: "备注" }));
     await user.type(
-      within(dialog).getByRole("textbox", { name: "Note" }),
+      within(dialog).getByRole("textbox", { name: "备注" }),
       "keep transfer draft",
     );
-    await user.click(
-      within(dialog).getByRole("button", { name: "Save changes" }),
-    );
+    await user.click(within(dialog).getByRole("button", { name: "保存更改" }));
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      /selected Account changed/i,
+      /所选 Account 已改变/,
     );
     expect(
-      within(dialog).getByRole("combobox", { name: "Source Account" }),
+      within(dialog).getByRole("combobox", { name: "转出 Account" }),
     ).not.toHaveAttribute("aria-invalid", "true");
     expect(
-      within(dialog).getByRole("combobox", { name: "Destination Account" }),
+      within(dialog).getByRole("combobox", { name: "转入 Account" }),
     ).not.toHaveAttribute("aria-invalid", "true");
-    expect(within(dialog).getByRole("textbox", { name: "Note" })).toHaveValue(
+    expect(within(dialog).getByRole("textbox", { name: "备注" })).toHaveValue(
       "keep transfer draft",
     );
   });
@@ -3073,15 +3097,13 @@ describe("Finance Transaction detail", () => {
     await user.click(
       await screen.findByRole("button", { name: /^编辑：收入/ }),
     );
-    const dialog = await screen.findByRole("dialog", { name: "Edit Income" });
+    const dialog = await screen.findByRole("dialog", { name: "编辑收入" });
     await waitFor(() =>
       expect(
-        within(dialog).getByRole("button", { name: "Save changes" }),
+        within(dialog).getByRole("button", { name: "保存更改" }),
       ).toBeEnabled(),
     );
-    await user.click(
-      within(dialog).getByRole("button", { name: "Save changes" }),
-    );
+    await user.click(within(dialog).getByRole("button", { name: "保存更改" }));
     expect(
       await screen.findByRole("heading", { name: "Transaction 不可用" }),
     ).toBeVisible();
@@ -3116,27 +3138,25 @@ describe("Finance Transaction detail", () => {
     await user.click(
       await screen.findByRole("button", { name: /^编辑：收入/ }),
     );
-    const dialog = await screen.findByRole("dialog", { name: "Edit Income" });
+    const dialog = await screen.findByRole("dialog", { name: "编辑收入" });
     await waitFor(() =>
       expect(
-        within(dialog).getByRole("button", { name: "Save changes" }),
+        within(dialog).getByRole("button", { name: "保存更改" }),
       ).toBeEnabled(),
     );
-    await user.clear(within(dialog).getByRole("textbox", { name: "Note" }));
+    await user.clear(within(dialog).getByRole("textbox", { name: "备注" }));
     await user.type(
-      within(dialog).getByRole("textbox", { name: "Note" }),
+      within(dialog).getByRole("textbox", { name: "备注" }),
       "keep this draft",
     );
-    await user.click(
-      within(dialog).getByRole("button", { name: "Save changes" }),
-    );
+    await user.click(within(dialog).getByRole("button", { name: "保存更改" }));
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      /kind changed/i,
+      /类型已改变/,
     );
-    expect(within(dialog).getByRole("textbox", { name: "Note" })).toHaveValue(
+    expect(within(dialog).getByRole("textbox", { name: "备注" })).toHaveValue(
       "keep this draft",
     );
-    expect(screen.getByRole("dialog", { name: "Edit Income" })).toBeVisible();
+    expect(screen.getByRole("dialog", { name: "编辑收入" })).toBeVisible();
   });
 
   it("opens Edit directly from filtered history and removes an item that no longer matches", async () => {
@@ -3174,7 +3194,7 @@ describe("Finance Transaction detail", () => {
       transactionId,
       "编辑",
     );
-    const dialog = await screen.findByRole("dialog", { name: "Edit Expense" });
+    const dialog = await screen.findByRole("dialog", { name: "编辑支出" });
     await waitFor(() =>
       expect(
         within(dialog).getByRole("combobox", { name: "Category" }),
@@ -3184,9 +3204,7 @@ describe("Finance Transaction detail", () => {
       within(dialog).getByRole("combobox", { name: "Category" }),
       "",
     );
-    await user.click(
-      within(dialog).getByRole("button", { name: "Save changes" }),
-    );
+    await user.click(within(dialog).getByRole("button", { name: "保存更改" }));
     expect(
       await screen.findByRole("heading", { name: "没有匹配的 Transaction" }),
     ).toBeVisible();
@@ -3226,22 +3244,20 @@ describe("Finance Transaction detail", () => {
     await user.click(
       await screen.findByRole("button", { name: /^编辑：收入/ }),
     );
-    const dialog = await screen.findByRole("dialog", { name: "Edit Income" });
+    const dialog = await screen.findByRole("dialog", { name: "编辑收入" });
     const accountChoice = within(dialog).getByRole("combobox", {
       name: "Account",
     });
     await waitFor(() => expect(accountChoice).toBeEnabled());
     await user.selectOptions(accountChoice, otherAccount.id);
-    await user.click(
-      within(dialog).getByRole("button", { name: "Save changes" }),
-    );
-    expect(
-      await within(dialog).findByText(
-        /Choose the existing Account or an active Account/,
+    await user.click(within(dialog).getByRole("button", { name: "保存更改" }));
+    await waitFor(() =>
+      expect(accountChoice).toHaveAccessibleErrorMessage(
+        "请选择原有 Account 或已启用的 Account。",
       ),
-    ).toBeVisible();
+    );
     expect(accountChoice).toHaveValue(otherAccount.id);
-    expect(within(dialog).getByRole("textbox", { name: "Amount" })).toHaveValue(
+    expect(within(dialog).getByRole("textbox", { name: "金额" })).toHaveValue(
       money.amount,
     );
     expect(puts).toBe(0);
@@ -3285,24 +3301,128 @@ describe("Finance Transaction detail", () => {
     await user.click(
       await screen.findByRole("button", { name: /^编辑：收入/ }),
     );
-    const dialog = await screen.findByRole("dialog", { name: "Edit Income" });
+    const dialog = await screen.findByRole("dialog", { name: "编辑收入" });
     const accountChoice = within(dialog).getByRole("combobox", {
       name: "Account",
     });
     await waitFor(() => expect(accountChoice).toBeEnabled());
     await user.selectOptions(accountChoice, otherAccount.id);
-    expect(within(dialog).getByText("Amount currency: USD.")).toBeVisible();
-    await user.click(
-      within(dialog).getByRole("button", { name: "Save changes" }),
+    expect(within(dialog).getByText("金额币种：USD。")).toBeVisible();
+    await user.click(within(dialog).getByRole("button", { name: "保存更改" }));
+    await waitFor(() =>
+      expect(accountChoice).toHaveAccessibleErrorMessage(
+        "所选 Account 的币种已改变。请重新选择后再保存。",
+      ),
     );
-    expect(
-      await within(dialog).findByText(/Account currency changed/),
-    ).toBeVisible();
     expect(accountChoice).toHaveValue(otherAccount.id);
-    expect(within(dialog).getByRole("textbox", { name: "Amount" })).toHaveValue(
+    expect(within(dialog).getByRole("textbox", { name: "金额" })).toHaveValue(
       money.amount,
     );
     expect(puts).toBe(0);
+  });
+
+  it("preserves entered values after a protected Transaction rejection", async () => {
+    const user = userEvent.setup();
+    mockLedger();
+    mockEditReferences();
+    server.use(
+      getGetFinanceTransactionMockHandler(transactions[0]!),
+      http.put(
+        "*/api/finance/ledgers/:ledgerId/transactions/:transactionId",
+        () =>
+          HttpResponse.json(
+            {
+              type: "about:blank",
+              title: "Conflict",
+              status: 409,
+              code: "finance_linked_record_protected",
+              detail: "Transaction belongs to a confirmed Advance.",
+            },
+            { status: 409 },
+          ),
+      ),
+    );
+    renderRoute(`/finance/transactions/${transactionId}?ledger=${ledgerId}`);
+    const editButton = await screen.findByRole("button", {
+      name: /^编辑：收入/,
+    });
+    await user.click(editButton);
+    const dialog = await screen.findByRole("dialog", { name: "编辑收入" });
+    await waitFor(() =>
+      expect(
+        within(dialog).getByRole("button", { name: "保存更改" }),
+      ).toBeEnabled(),
+    );
+    const note = within(dialog).getByRole("textbox", { name: "备注" });
+    await user.clear(note);
+    await user.type(note, "keep protected draft");
+    await user.click(within(dialog).getByRole("button", { name: "保存更改" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "此 Transaction 受已确认的关联记录保护，无法编辑。取消即可保持原记录不变。",
+    );
+    expect(note).toHaveValue("keep protected draft");
+    expect(dialog).toBeVisible();
+    expect(
+      screen.queryByRole("heading", { name: "Transaction 不可用" }),
+    ).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "取消" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    expect(editButton).toHaveFocus();
+  });
+
+  it("distinguishes an archived Category named 未分类 from explicit Uncategorized in edit", async () => {
+    const user = userEvent.setup();
+    const categoryId = "44444444-4444-4444-8444-444444444444";
+    const original = {
+      ...transactions[1]!,
+      categoryAllocations: [
+        {
+          amount: money,
+          category: {
+            id: categoryId,
+            name: "未分类",
+            status: "archived" as const,
+          },
+        },
+      ],
+    };
+    mockLedger();
+    mockEditReferences();
+    server.use(
+      getGetFinanceTransactionMockHandler(original),
+      getListFinanceCategoriesMockHandler([
+        { id: categoryId, name: "未分类", status: "archived" },
+        {
+          id: "77777777-7777-4777-8777-777777777777",
+          name: "餐饮",
+          status: "active",
+        },
+      ]),
+    );
+    renderRoute(`/finance/transactions/${transactionId}?ledger=${ledgerId}`);
+    await user.click(
+      await screen.findByRole("button", { name: /^编辑：支出/ }),
+    );
+    const dialog = await screen.findByRole("dialog", { name: "编辑支出" });
+    const category = within(dialog).getByRole("combobox", { name: "Category" });
+    await waitFor(() => expect(category).toBeEnabled());
+    expect(
+      within(category).getByRole("option", { name: "未分类" }),
+    ).toHaveValue("");
+    const archivedOption = within(category).getByRole("option", {
+      name: `未分类（已归档）（Category ID ${categoryId}）`,
+    });
+    expect(archivedOption).toHaveValue(categoryId);
+    expect(archivedOption).toBeEnabled();
+    expect(category).toHaveValue(categoryId);
+    expect(
+      within(category).getByRole("option", { name: "餐饮" }),
+    ).toBeInTheDocument();
+    expect(category).toHaveAccessibleDescription(
+      "原有已归档的 Category 可保留；其他选择必须是已启用的 Category 或未分类。 所选 Category 已归档。",
+    );
   });
 
   it.each(transactions)(
@@ -4156,11 +4276,11 @@ describe("Finance Transaction detail", () => {
       if (dialog === "edit") {
         await user.click(screen.getByRole("button", { name: /^编辑：收入/ }));
         const editDialog = await screen.findByRole("dialog", {
-          name: "Edit Income",
+          name: "编辑收入",
         });
         await waitFor(() =>
           expect(
-            within(editDialog).getByRole("button", { name: "Save changes" }),
+            within(editDialog).getByRole("button", { name: "保存更改" }),
           ).toBeEnabled(),
         );
         expect(reads).toBe(3);
@@ -4576,7 +4696,7 @@ describe("Finance Transaction detail", () => {
       await waitFor(() =>
         expect(
           within(dialog).getByRole("button", {
-            name: kind === "income" ? "Save changes" : "Save adjustment",
+            name: kind === "income" ? "保存更改" : "Save adjustment",
           }),
         ).toBeEnabled(),
       );

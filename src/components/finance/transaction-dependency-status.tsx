@@ -3,7 +3,7 @@ import { useId, useState } from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { locale, messages } from "@/lib/i18n";
+import { glossary, locale, localizeTerms, messages } from "@/lib/i18n";
 
 export function TransactionDependencyStatus({
   label,
@@ -23,20 +23,26 @@ export function TransactionDependencyStatus({
   if (!query.isPending && !query.isError && !retainRetryControl) return null;
 
   const failed = query.isError && !query.isFetching;
+  const dependencyLabel =
+    label === glossary.account
+      ? "{account}"
+      : label === glossary.category
+        ? "{category}"
+        : label;
   const message = query.isFetching
     ? manualRetryActive
-      ? copy.retrying(label)
-      : copy.loading(label)
+      ? copy.retrying(dependencyLabel)
+      : copy.loading(dependencyLabel)
     : failed
-      ? copy.failed(label)
+      ? copy.failed(dependencyLabel)
       : query.isPending
-        ? copy.loading(label)
-        : copy.recovered(label);
+        ? copy.loading(dependencyLabel)
+        : copy.recovered(dependencyLabel);
 
   return (
     <Alert lang={locale} role={failed ? "alert" : "status"}>
       <AlertDescription className="flex flex-col items-start gap-2">
-        <p id={descriptionId}>{message}</p>
+        <p id={descriptionId}>{localizeTerms(message)}</p>
         {query.isError || retainRetryControl ? (
           <Button
             aria-describedby={descriptionId}
@@ -54,7 +60,7 @@ export function TransactionDependencyStatus({
             type="button"
             variant="outline"
           >
-            {copy.retry(label)}
+            {localizeTerms(copy.retry(dependencyLabel))}
           </Button>
         ) : null}
       </AlertDescription>
