@@ -1307,11 +1307,11 @@ describe("Finance Overview", () => {
       name: /编辑：收入.*aaaaaaa1/,
     });
     await user.click(edit);
-    const dialog = await screen.findByRole("dialog", { name: "Edit Income" });
-    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    const dialog = await screen.findByRole("dialog", { name: "编辑收入" });
+    await user.click(within(dialog).getByRole("button", { name: "取消" }));
     await waitFor(() => expect(edit).toHaveFocus());
     expect(
-      screen.queryByRole("dialog", { name: "Edit Income" }),
+      screen.queryByRole("dialog", { name: "编辑收入" }),
     ).not.toBeInTheDocument();
   });
 
@@ -3233,21 +3233,19 @@ describe("Finance Overview", () => {
     await user.click(
       await screen.findByRole("button", { name: /编辑：收入.*aaaaaaa1/ }),
     );
-    const dialog = await screen.findByRole("dialog", { name: "Edit Income" });
+    const dialog = await screen.findByRole("dialog", { name: "编辑收入" });
     await waitFor(() =>
       expect(
-        within(dialog).getByRole("button", { name: "Save changes" }),
+        within(dialog).getByRole("button", { name: "保存更改" }),
       ).toBeEnabled(),
     );
-    const note = within(dialog).getByRole("textbox", { name: "Note" });
-    const date = within(dialog).getByLabelText("Transaction date");
+    const note = within(dialog).getByRole("textbox", { name: "备注" });
+    const date = within(dialog).getByLabelText("Transaction 日期");
     await user.clear(date);
     await user.type(date, "2026-08-17");
     await user.clear(note);
     await user.type(note, "Changed");
-    await user.click(
-      within(dialog).getByRole("button", { name: "Save changes" }),
-    );
+    await user.click(within(dialog).getByRole("button", { name: "保存更改" }));
     await waitFor(() => expect(saved).toBe(true));
     expect(dialog).toBeInTheDocument();
     expect(form).toBeInTheDocument();

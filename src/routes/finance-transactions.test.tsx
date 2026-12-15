@@ -3,7 +3,10 @@ import {
   type AdjustmentFixtureResult,
 } from "@/test/adjustment-handlers";
 import { transactionCreateHandler } from "@/test/transaction-handlers";
-import { submissionTestUser } from "@/test/submission-fixtures";
+import {
+  rejectedTransactionReceipt,
+  submissionTestUser,
+} from "@/test/submission-fixtures";
 import { getGetCurrentUserMockHandler } from "@/api/generated/core-console.msw";
 import {
   act,
@@ -551,8 +554,8 @@ describe("Finance Transactions destination", () => {
         name: `编辑：收入，2026-08-16，Transaction ID ${history.items[0]!.id}`,
       }),
     );
-    const dialog = await screen.findByRole("dialog", { name: "Edit Income" });
-    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    const dialog = await screen.findByRole("dialog", { name: "编辑收入" });
+    await user.click(within(dialog).getByRole("button", { name: "取消" }));
     await waitFor(() => expect(dialog).not.toBeInTheDocument());
     expect(trigger).toHaveFocus();
   });
@@ -601,7 +604,9 @@ describe("Finance Transactions destination", () => {
     expect(requests).toEqual([...before, "accounts"]);
     accountAvailable = true;
     await user.click(retry);
-    await screen.findByText("Account数据已恢复。");
+    await screen.findByText(
+      (_, element) => element?.textContent === "Account数据已恢复。",
+    );
     expect(screen.getByRole("alert")).toHaveTextContent("无法加载Category");
     expect(requests).toEqual([...before, "accounts", "accounts"]);
   });
@@ -620,15 +625,15 @@ describe("Finance Transactions destination", () => {
     );
     const trigger = await screen.findByRole(
       "button",
-      { name: "Record transaction" },
+      { name: "记录 Transaction" },
       { timeout: 5_000 },
     );
     await waitFor(() => expect(trigger).toBeEnabled());
     await user.click(trigger);
-    await user.click(await screen.findByRole("menuitem", { name: "Expense" }));
-    const dialog = screen.getByRole("dialog", { name: "Record expense" });
-    const amount = within(dialog).getByLabelText("Amount");
-    const note = within(dialog).getByLabelText("Note");
+    await user.click(await screen.findByRole("menuitem", { name: "支出" }));
+    const dialog = screen.getByRole("dialog", { name: "记录支出" });
+    const amount = within(dialog).getByLabelText("金额");
+    const note = within(dialog).getByLabelText("备注");
     await user.type(amount, "42.25");
     await user.selectOptions(
       within(dialog).getByLabelText("Category"),
@@ -661,10 +666,14 @@ describe("Finance Transactions destination", () => {
       }),
     );
     await user.click(retry);
-    await within(dialog).findByText("正在重试加载Category…");
+    await within(dialog).findByText(
+      (_, element) => element?.textContent === "正在重试加载Category…",
+    );
     await user.click(note);
     release();
-    await within(dialog).findByText("Category数据已恢复。");
+    await within(dialog).findByText(
+      (_, element) => element?.textContent === "Category数据已恢复。",
+    );
     expect(note).toHaveFocus();
     expect(note).toHaveValue("Keep this draft");
     expect(amount).toHaveValue("42.25");
@@ -732,13 +741,21 @@ describe("Finance Transactions destination", () => {
       const before = [...requests];
       fail = false;
       await user.click(retry);
-      expect(await screen.findByText(`正在重试加载${label}…`)).toBeVisible();
+      expect(
+        await screen.findByText(
+          (_, element) => element?.textContent === `正在重试加载${label}…`,
+        ),
+      ).toBeVisible();
       expect(retry).toHaveAttribute("aria-disabled", "true");
       expect(retry).toHaveFocus();
       await user.keyboard("{Enter}");
       expect(requests).toEqual([...before, path]);
       release();
-      expect(await screen.findByText(`${label}数据已恢复。`)).toBeVisible();
+      expect(
+        await screen.findByText(
+          (_, element) => element?.textContent === `${label}数据已恢复。`,
+        ),
+      ).toBeVisible();
       expect(retry).toHaveFocus();
       expect(screen.getByLabelText("起始日期")).toHaveValue("2026-08-03");
       expect(historyRows()).toHaveLength(2);
@@ -759,15 +776,25 @@ describe("Finance Transactions destination", () => {
       act(() => {
         background = queryClient.refetchQueries({ queryKey, exact: true });
       });
-      expect(await screen.findByText(`正在加载${label}…`)).toBeVisible();
       expect(
-        screen.queryByText(`正在重试加载${label}…`),
+        await screen.findByText(
+          (_, element) => element?.textContent === `正在加载${label}…`,
+        ),
+      ).toBeVisible();
+      expect(
+        screen.queryByText(
+          (_, element) => element?.textContent === `正在重试加载${label}…`,
+        ),
       ).not.toBeInTheDocument();
       expect(retry).toHaveFocus();
       expect(retry).toHaveAttribute("aria-disabled", "true");
       release();
       await act(async () => background);
-      expect(await screen.findByText(`${label}数据已恢复。`)).toBeVisible();
+      expect(
+        await screen.findByText(
+          (_, element) => element?.textContent === `${label}数据已恢复。`,
+        ),
+      ).toBeVisible();
       expect(retry).toHaveFocus();
       expect(screen.getByLabelText("起始日期")).toHaveValue("2026-08-03");
       expect(historyRows()).toHaveLength(2);
@@ -803,43 +830,43 @@ describe("Finance Transactions destination", () => {
 
     const trigger = await screen.findByRole(
       "button",
-      { name: "Record transaction" },
+      { name: "记录 Transaction" },
       { timeout: 5_000 },
     );
     await waitFor(() => expect(trigger).toBeEnabled());
     await user.click(trigger);
-    await user.click(await screen.findByRole("menuitem", { name: "Expense" }));
+    await user.click(await screen.findByRole("menuitem", { name: "支出" }));
 
-    const dialog = screen.getByRole("dialog", { name: "Record expense" });
+    const dialog = screen.getByRole("dialog", { name: "记录支出" });
     const account = within(dialog).getByRole("combobox", { name: "Account" });
     const category = within(dialog).getByRole("combobox", {
       name: "Category",
     });
     expect(
       within(account).getByRole("option", {
-        name: "Cash, active asset in USD, 1 of 2 · USD",
+        name: `Cash（Account ID ${accountId}） · USD`,
       }),
     ).toBeInTheDocument();
     expect(
       within(account).getByRole("option", {
-        name: "Cash, active asset in USD, 2 of 2 · USD",
+        name: `Cash（Account ID ${duplicateAccountId}） · USD`,
       }),
     ).toBeInTheDocument();
     expect(
       within(category).getByRole("option", {
-        name: `Groceries, Category ID ${activeCategoryId}`,
+        name: `Groceries（Category ID ${activeCategoryId}）`,
       }),
     ).toBeInTheDocument();
     expect(
       within(category).getByRole("option", {
-        name: `Groceries, Category ID ${duplicateCategoryId}`,
+        name: `Groceries（Category ID ${duplicateCategoryId}）`,
       }),
     ).toBeInTheDocument();
     expect(account).toHaveAccessibleDescription(
-      "Only active Accounts can be selected. The selected Account supplies currency.",
+      "仅可选择启用的 Account。所选 Account 决定金额币种。",
     );
     expect(category).toHaveAccessibleDescription(
-      "Categories are optional; Uncategorized is a complete allocation.",
+      "Category 可选；未分类即可完成分配。",
     );
   });
 
@@ -892,13 +919,13 @@ describe("Finance Transactions destination", () => {
 
     await findHistoryRow("income", "2026-08-16");
     const recordTransaction = screen.getByRole("button", {
-      name: "Record transaction",
+      name: "记录 Transaction",
     });
     await waitFor(() => expect(recordTransaction).toBeEnabled());
     await user.click(recordTransaction);
-    await user.click(await screen.findByRole("menuitem", { name: "Expense" }));
+    await user.click(await screen.findByRole("menuitem", { name: "支出" }));
 
-    const dialog = screen.getByRole("dialog", { name: "Record expense" });
+    const dialog = screen.getByRole("dialog", { name: "记录支出" });
     expect(
       within(dialog).queryByRole("combobox", { name: /kind/i }),
     ).not.toBeInTheDocument();
@@ -910,30 +937,30 @@ describe("Finance Transactions destination", () => {
     ).not.toBeInTheDocument();
 
     await user.type(
-      within(dialog).getByRole("textbox", { name: "Amount" }),
+      within(dialog).getByRole("textbox", { name: "金额" }),
       "9007199254740993.25",
     );
     await user.selectOptions(
       within(dialog).getByRole("combobox", { name: "Account" }),
       accountId,
     );
-    expect(within(dialog).getByText("USD", { exact: true })).toBeVisible();
+    expect(
+      within(dialog).getByRole("textbox", { name: "金额" }),
+    ).toHaveAccessibleDescription("金额币种：USD，由所选 Account 决定。");
     await user.selectOptions(
       within(dialog).getByRole("combobox", { name: "Category" }),
       activeCategoryId,
     );
-    await user.clear(within(dialog).getByLabelText("Transaction date"));
+    await user.clear(within(dialog).getByLabelText("Transaction 日期"));
     await user.type(
-      within(dialog).getByLabelText("Transaction date"),
+      within(dialog).getByLabelText("Transaction 日期"),
       "2027-01-02",
     );
     await user.type(
-      within(dialog).getByRole("textbox", { name: "Note" }),
+      within(dialog).getByRole("textbox", { name: "备注" }),
       "  Large exact purchase  ",
     );
-    await user.click(
-      within(dialog).getByRole("button", { name: "Record expense" }),
-    );
+    await user.click(within(dialog).getByRole("button", { name: "记录支出" }));
 
     await waitFor(() =>
       expect(submittedBody).toEqual({
@@ -955,11 +982,11 @@ describe("Finance Transactions destination", () => {
     );
     await waitFor(() =>
       expect(
-        screen.queryByRole("dialog", { name: "Record expense" }),
+        screen.queryByRole("dialog", { name: "记录支出" }),
       ).not.toBeInTheDocument(),
     );
     expect(screen.getByRole("status", { name: "" })).toHaveTextContent(
-      "Expense recorded.",
+      "已记录支出。",
     );
     expect(await findHistoryRow("expense", "2027-01-02")).toHaveTextContent(
       "9,007,199,254,740,993.25 USD",
@@ -1004,28 +1031,24 @@ describe("Finance Transactions destination", () => {
     renderRoute(`/finance/transactions?ledger=${ledger.id}`);
 
     const trigger = await screen.findByRole("button", {
-      name: "Record transaction",
+      name: "记录 Transaction",
     });
     await waitFor(() => expect(trigger).toBeEnabled());
     await user.click(trigger);
-    await user.click(await screen.findByRole("menuitem", { name: "Income" }));
+    await user.click(await screen.findByRole("menuitem", { name: "收入" }));
 
-    const dialog = screen.getByRole("dialog", { name: "Record income" });
-    const amount = within(dialog).getByRole("textbox", { name: "Amount" });
-    expect(within(dialog).getByLabelText("Transaction date")).toHaveValue(
+    const dialog = screen.getByRole("dialog", { name: "记录收入" });
+    const amount = within(dialog).getByRole("textbox", { name: "金额" });
+    expect(within(dialog).getByLabelText("Transaction 日期")).toHaveValue(
       localToday,
     );
     expect(
       within(dialog).getByRole("combobox", { name: "Category" }),
     ).toHaveValue("");
     await user.type(amount, "1.234");
-    await user.click(
-      within(dialog).getByRole("button", { name: "Record income" }),
-    );
+    await user.click(within(dialog).getByRole("button", { name: "记录收入" }));
     expect(
-      within(dialog).getByText(
-        "USD amounts support at most 2 fractional digits.",
-      ),
+      within(dialog).getByText("USD 金额最多支持 2 位小数。"),
     ).toBeVisible();
     expect(amount).toHaveFocus();
     expect(submittedBody).toBeUndefined();
@@ -1033,16 +1056,14 @@ describe("Finance Transactions destination", () => {
     await user.clear(amount);
     await user.type(amount, "12.5");
     await user.type(
-      within(dialog).getByRole("textbox", { name: "Note" }),
+      within(dialog).getByRole("textbox", { name: "备注" }),
       "   ",
     );
-    await user.click(
-      within(dialog).getByRole("button", { name: "Record income" }),
-    );
+    await user.click(within(dialog).getByRole("button", { name: "记录收入" }));
 
     await waitFor(() =>
       expect(
-        screen.queryByRole("dialog", { name: "Record income" }),
+        screen.queryByRole("dialog", { name: "记录收入" }),
       ).not.toBeInTheDocument(),
     );
     await waitFor(() =>
@@ -1061,8 +1082,236 @@ describe("Finance Transactions destination", () => {
       }),
     );
     expect(screen.getByRole("status", { name: "" })).toHaveTextContent(
-      "Income recorded.",
+      "已记录收入。",
     );
+  });
+
+  it("offers four localized workflows with unambiguous choices and local date defaults", async () => {
+    const user = userEvent.setup();
+    const today = new Date();
+    const localToday = [
+      today.getFullYear(),
+      String(today.getMonth() + 1).padStart(2, "0"),
+      String(today.getDate()).padStart(2, "0"),
+    ].join("-");
+    const collidingAccounts = [
+      { ...accounts[0], name: "Cash（已归档）" },
+      {
+        ...accounts[0],
+        id: duplicateAccountId,
+        name: "Cash（已归档）",
+      },
+    ];
+    const namedUncategorized = {
+      id: categoryId,
+      name: "未分类",
+      status: "active" as const,
+    };
+    server.use(
+      getListFinanceLedgersMockHandler([ledger]),
+      getListFinanceAccountsMockHandler(collidingAccounts),
+      getListFinanceCategoriesMockHandler([namedUncategorized]),
+      getListFinanceCurrenciesMockHandler([...currencies]),
+      getListFinanceTransactionsMockHandler(history),
+    );
+    renderRoute(`/finance/transactions?ledger=${ledger.id}`);
+
+    const trigger = await screen.findByRole(
+      "button",
+      { name: "记录 Transaction" },
+      { timeout: 5_000 },
+    );
+    await waitFor(() => expect(trigger).toBeEnabled());
+    expect(trigger).toHaveAttribute("lang", "zh-CN");
+    expect(within(trigger).getByText("Transaction")).toHaveAttribute(
+      "lang",
+      "en",
+    );
+    await user.click(trigger);
+    const menu = await screen.findByRole("menu");
+    expect(menu).toHaveAttribute("lang", "zh-CN");
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent),
+    ).toEqual(["支出", "收入", "Internal Transfer", "Balance Adjustment"]);
+    await user.click(within(menu).getByRole("menuitem", { name: "支出" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "记录支出" });
+    expect(dialog).toHaveAttribute("lang", "zh-CN");
+    expect(dialog).toHaveTextContent(
+      "在此 Ledger 中记录一笔完整的支出。所选 Account 决定币种，Transaction 日期可以晚于今天。",
+    );
+    expect(
+      within(dialog).getByRole("textbox", { name: "金额" }),
+    ).toHaveAccessibleDescription("金额币种：USD，由所选 Account 决定。");
+    expect(within(dialog).getByLabelText("Transaction 日期")).toHaveValue(
+      localToday,
+    );
+    expect(
+      within(dialog).queryByRole("combobox", { name: /kind|类型/i }),
+    ).not.toBeInTheDocument();
+    const account = within(dialog).getByRole("combobox", { name: "Account" });
+    expect(
+      within(account).getByRole("option", {
+        name: `Cash（已归档）（启用）（Account ID ${accountId}） · USD`,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      within(account).getByRole("option", {
+        name: `Cash（已归档）（启用）（Account ID ${duplicateAccountId}） · USD`,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      within(account).queryByRole("option", { name: /Old wallet/ }),
+    ).not.toBeInTheDocument();
+    const category = within(dialog).getByRole("combobox", {
+      name: "Category",
+    });
+    expect(
+      within(category).getByRole("option", { name: "未分类" }),
+    ).toHaveValue("");
+    expect(
+      within(category).getByRole("option", {
+        name: `未分类（Category ID ${categoryId}）`,
+      }),
+    ).toHaveValue(categoryId);
+  });
+
+  it("distinguishes archived-only and no-account guidance while recording stays unavailable", async () => {
+    let accountMode: "archived-only" | "none" = "archived-only";
+    server.use(
+      getListFinanceLedgersMockHandler([ledger]),
+      http.get("*/api/finance/ledgers/:ledgerId/accounts", () =>
+        HttpResponse.json(accountMode === "archived-only" ? [accounts[1]] : []),
+      ),
+      getListFinanceCategoriesMockHandler([...categories]),
+      getListFinanceCurrenciesMockHandler([...currencies]),
+      getListFinanceTransactionsMockHandler({ items: [], nextCursor: null }),
+    );
+    const { unmount } = renderRoute(
+      `/finance/transactions?ledger=${ledger.id}`,
+    );
+    expect(
+      await screen.findByText(
+        (_, element) =>
+          element?.textContent ===
+          "此 Ledger 只有已归档的 Account。请取消归档或新建 Account，再记录 Transaction。",
+      ),
+    ).toBeVisible();
+    expect(
+      screen.getAllByRole("button", { name: "记录 Transaction" }),
+    ).toSatisfy((buttons: HTMLElement[]) =>
+      buttons.every((button) => button.hasAttribute("disabled")),
+    );
+    expect(
+      screen.getByRole("button", { name: "管理 Accounts" }),
+    ).toHaveAttribute("href", `/finance/accounts?ledger=${ledger.id}`);
+    unmount();
+
+    accountMode = "none";
+    renderRoute(`/finance/transactions?ledger=${ledger.id}`);
+    expect(
+      await screen.findByText(
+        (_, element) =>
+          element?.textContent ===
+          "此 Ledger 尚无 Account。请先新建 Account，再记录 Transaction。",
+      ),
+    ).toBeVisible();
+    expect(screen.queryByText(/只有已归档的 Account/)).not.toBeInTheDocument();
+  });
+
+  it("keeps protected Account rejection distinct and preserves the ordinary draft", async () => {
+    const user = userEvent.setup();
+    let posts = 0;
+    const problem = {
+      type: "about:blank",
+      title: "Conflict",
+      status: 409,
+      code: "finance_linked_record_protected",
+      detail: "Account is linked to a confirmed Advance.",
+    };
+    server.use(
+      getListFinanceLedgersMockHandler([ledger]),
+      getListFinanceAccountsMockHandler([...accounts]),
+      getListFinanceCategoriesMockHandler([...categories]),
+      getListFinanceCurrenciesMockHandler([...currencies]),
+      getListFinanceTransactionsMockHandler(history),
+      http.post(
+        "*/api/finance/ledgers/:ledgerId/transactions",
+        ({ request }) => {
+          posts += 1;
+          return HttpResponse.json(
+            {
+              ...problem,
+              submissionReceipt: rejectedTransactionReceipt(
+                request.headers.get("Idempotency-Key")!,
+                ledger.id,
+                problem,
+              ),
+            },
+            { status: 409 },
+          );
+        },
+      ),
+    );
+    renderRoute(`/finance/transactions?ledger=${ledger.id}`);
+    const trigger = await screen.findByRole("button", {
+      name: "记录 Transaction",
+    });
+    await waitFor(() => expect(trigger).toBeEnabled());
+    await user.click(trigger);
+    await user.click(await screen.findByRole("menuitem", { name: "支出" }));
+    const dialog = screen.getByRole("dialog", { name: "记录支出" });
+    const account = within(dialog).getByRole("combobox", { name: "Account" });
+    await user.type(
+      within(dialog).getByRole("textbox", { name: "金额" }),
+      "42.00",
+    );
+    await user.selectOptions(
+      within(dialog).getByRole("combobox", { name: "Category" }),
+      activeCategoryId,
+    );
+    const date = within(dialog).getByLabelText("Transaction 日期");
+    await user.clear(date);
+    await user.type(date, "2027-02-01");
+    await user.type(
+      within(dialog).getByRole("textbox", { name: "备注" }),
+      "Keep protected draft",
+    );
+    await user.click(within(dialog).getByRole("button", { name: "记录支出" }));
+
+    const message =
+      "所选 Account Cash 受关联记录保护，不能用于普通 Transaction。请选择其他启用的 Account；其他输入已保留。";
+    await waitFor(() => expect(account).toHaveFocus());
+    expect(account).toHaveAccessibleErrorMessage(message);
+    expect(
+      within(account).getByRole("option", {
+        name: `Cash（Account ID ${accountId}）（不可用）`,
+      }),
+    ).toBeDisabled();
+    expect(within(dialog).getByRole("textbox", { name: "金额" })).toHaveValue(
+      "42.00",
+    );
+    expect(within(dialog).getByRole("textbox", { name: "备注" })).toHaveValue(
+      "Keep protected draft",
+    );
+    expect(posts).toBe(1);
+
+    await user.click(within(dialog).getByRole("button", { name: "记录支出" }));
+    await waitFor(() =>
+      expect(account).toHaveAccessibleErrorMessage("请选择启用的 Account。"),
+    );
+    expect(posts).toBe(1);
+    await user.click(within(dialog).getByRole("button", { name: "取消" }));
+    const rejected = await screen.findByRole("status", {
+      name: /^Transaction 创建被拒绝:/,
+    });
+    expect(rejected).toHaveTextContent("请检查草稿");
+    expect(rejected).toHaveAttribute("lang", "zh-CN");
+    expect(
+      screen.getByRole("button", { name: "确认结果" }),
+    ).toBeInTheDocument();
   });
 
   it("records one exact same-currency Internal Transfer and reconciles history", async () => {
@@ -1127,7 +1376,7 @@ describe("Finance Transactions destination", () => {
 
     const trigger = await screen.findByRole(
       "button",
-      { name: "Record transaction" },
+      { name: "记录 Transaction" },
       { timeout: 5_000 },
     );
     await waitFor(() => expect(trigger).toBeEnabled());
@@ -1190,7 +1439,7 @@ describe("Finance Transactions destination", () => {
       ).not.toBeInTheDocument(),
     );
     expect(screen.getByRole("status", { name: "" })).toHaveTextContent(
-      "Internal Transfer recorded.",
+      "已记录 Internal Transfer。",
     );
     expect(
       await findHistoryRow("internalTransfer", "2027-04-07"),
@@ -1251,7 +1500,7 @@ describe("Finance Transactions destination", () => {
 
     const trigger = await screen.findByRole(
       "button",
-      { name: "Record transaction" },
+      { name: "记录 Transaction" },
       { timeout: 5_000 },
     );
     await waitFor(() => expect(trigger).toBeEnabled());
@@ -1313,7 +1562,7 @@ describe("Finance Transactions destination", () => {
       ).not.toBeInTheDocument(),
     );
     expect(screen.getByRole("status", { name: "" })).toHaveTextContent(
-      "Balance Adjustment recorded.",
+      "已记录 Balance Adjustment。",
     );
     expect(
       await findHistoryRow("balanceAdjustment", "2027-04-10"),
@@ -1360,7 +1609,7 @@ describe("Finance Transactions destination", () => {
     renderRoute(`/finance/transactions?ledger=${ledger.id}`);
 
     const trigger = await screen.findByRole("button", {
-      name: "Record transaction",
+      name: "记录 Transaction",
     });
     await waitFor(() => expect(trigger).toBeEnabled());
     await user.click(trigger);
@@ -1398,7 +1647,7 @@ describe("Finance Transactions destination", () => {
       ).not.toBeInTheDocument(),
     );
     expect(screen.getByRole("status", { name: "" })).toHaveTextContent(
-      "Balance already matched the target. No Balance Adjustment was created.",
+      "余额已与目标一致，未创建 Balance Adjustment。",
     );
   });
 
@@ -1439,7 +1688,7 @@ describe("Finance Transactions destination", () => {
     renderRoute(`/finance/transactions?ledger=${ledger.id}`);
 
     const trigger = await screen.findByRole("button", {
-      name: "Record transaction",
+      name: "记录 Transaction",
     });
     await waitFor(() => expect(trigger).toBeEnabled());
     await user.click(trigger);
@@ -1573,7 +1822,7 @@ describe("Finance Transactions destination", () => {
 
       const trigger = await screen.findByRole(
         "button",
-        { name: "Record transaction" },
+        { name: "记录 Transaction" },
         { timeout: 5_000 },
       );
       await waitFor(() => expect(trigger).toBeEnabled());
@@ -1647,7 +1896,7 @@ describe("Finance Transactions destination", () => {
       ]);
       await waitFor(() =>
         expect(screen.getByRole("status", { name: "" })).toHaveTextContent(
-          "Balance already matched the target. No Balance Adjustment was created.",
+          "余额已与目标一致，未创建 Balance Adjustment。",
         ),
       );
     },
@@ -1716,7 +1965,7 @@ describe("Finance Transactions destination", () => {
     renderRoute(`/finance/transactions?ledger=${ledger.id}`);
 
     const trigger = await screen.findByRole("button", {
-      name: "Record transaction",
+      name: "记录 Transaction",
     });
     await waitFor(() => expect(trigger).toBeEnabled());
     await user.click(trigger);
@@ -1867,7 +2116,7 @@ describe("Finance Transactions destination", () => {
 
     const trigger = await screen.findByRole(
       "button",
-      { name: "Record transaction" },
+      { name: "记录 Transaction" },
       { timeout: 5_000 },
     );
     await waitFor(() => expect(trigger).toBeEnabled());
@@ -2013,7 +2262,7 @@ describe("Finance Transactions destination", () => {
 
     const trigger = await screen.findByRole(
       "button",
-      { name: "Record transaction" },
+      { name: "记录 Transaction" },
       { timeout: 5_000 },
     );
     await waitFor(() => expect(trigger).toBeEnabled());
@@ -2123,7 +2372,7 @@ describe("Finance Transactions destination", () => {
     renderRoute(`/finance/transactions?ledger=${ledger.id}`);
 
     const trigger = await screen.findByRole("button", {
-      name: "Record transaction",
+      name: "记录 Transaction",
     });
     await waitFor(() => expect(trigger).toBeEnabled());
     await user.click(trigger);
@@ -2204,7 +2453,7 @@ describe("Finance Transactions destination", () => {
     renderRoute(`/finance/transactions?ledger=${ledger.id}`);
 
     const trigger = await screen.findByRole("button", {
-      name: "Record transaction",
+      name: "记录 Transaction",
     });
     await waitFor(() => expect(trigger).toBeEnabled());
     await user.click(trigger);
@@ -2295,7 +2544,7 @@ describe("Finance Transactions destination", () => {
     const { router } = renderRoute(`/finance/transactions?ledger=${ledger.id}`);
 
     const trigger = await screen.findByRole("button", {
-      name: "Record transaction",
+      name: "记录 Transaction",
     });
     await waitFor(() => expect(trigger).toBeEnabled());
     await user.click(trigger);
@@ -2334,7 +2583,7 @@ describe("Finance Transactions destination", () => {
     });
     await screen.findByRole("heading", { level: 1, name: "Transactions" });
     const remountedTrigger = await screen.findByRole("button", {
-      name: "Record transaction",
+      name: "记录 Transaction",
     });
     expect(remountedTrigger).toBeDisabled();
     await waitFor(() => expect(requests).toBe(1));
@@ -2395,7 +2644,7 @@ describe("Finance Transactions destination", () => {
 
     const trigger = await screen.findByRole(
       "button",
-      { name: "Record transaction" },
+      { name: "记录 Transaction" },
       { timeout: 5_000 },
     );
     await waitFor(() => expect(trigger).toBeEnabled());
@@ -2512,7 +2761,7 @@ describe("Finance Transactions destination", () => {
 
     const trigger = await screen.findByRole(
       "button",
-      { name: "Record transaction" },
+      { name: "记录 Transaction" },
       { timeout: 5_000 },
     );
     await waitFor(() => expect(trigger).toBeEnabled());
@@ -2634,7 +2883,7 @@ describe("Finance Transactions destination", () => {
 
     const trigger = await screen.findByRole(
       "button",
-      { name: "Record transaction" },
+      { name: "记录 Transaction" },
       { timeout: 5_000 },
     );
     await waitFor(() => expect(trigger).toBeEnabled());
@@ -2740,7 +2989,7 @@ describe("Finance Transactions destination", () => {
 
     const trigger = await screen.findByRole(
       "button",
-      { name: "Record transaction" },
+      { name: "记录 Transaction" },
       { timeout: 5_000 },
     );
     await waitFor(() => expect(trigger).toBeEnabled());
@@ -2882,7 +3131,7 @@ describe("Finance Transactions destination", () => {
 
     const trigger = await screen.findByRole(
       "button",
-      { name: "Record transaction" },
+      { name: "记录 Transaction" },
       { timeout: 5_000 },
     );
     await waitFor(() => expect(trigger).toBeEnabled());
@@ -2967,17 +3216,19 @@ describe("Finance Transactions destination", () => {
 
     const trigger = await screen.findByRole(
       "button",
-      { name: "Record transaction" },
+      { name: "记录 Transaction" },
       { timeout: 5_000 },
     );
     await waitFor(() => expect(trigger).toBeEnabled());
     expect(
       screen.getByText(
-        "Internal Transfer is unavailable until this Ledger has two active Accounts in the same currency.",
+        (_, element) =>
+          element?.textContent ===
+          "Internal Transfer 需要两个不同的启用 Account，且币种相同。",
       ),
     ).toBeVisible();
     expect(
-      screen.getByRole("button", { name: "Manage Accounts" }),
+      screen.getByRole("button", { name: "管理 Accounts" }),
     ).toHaveAttribute("href", `/finance/accounts?ledger=${ledger.id}`);
     await user.click(trigger);
     expect(
@@ -3036,7 +3287,7 @@ describe("Finance Transactions destination", () => {
 
     const trigger = await screen.findByRole(
       "button",
-      { name: "Record transaction" },
+      { name: "记录 Transaction" },
       { timeout: 5_000 },
     );
     await waitFor(() => expect(trigger).toBeEnabled());
@@ -3083,7 +3334,7 @@ describe("Finance Transactions destination", () => {
     });
     await screen.findByRole("heading", { level: 1, name: "Transactions" });
     const remountedTrigger = await screen.findByRole("button", {
-      name: "Record transaction",
+      name: "记录 Transaction",
     });
     expect(remountedTrigger).toBeDisabled();
     await waitFor(() => expect(requests).toBe(1));
@@ -3162,61 +3413,56 @@ describe("Finance Transactions destination", () => {
     renderRoute(`/finance/transactions?ledger=${ledger.id}`);
 
     const trigger = await screen.findByRole("button", {
-      name: "Record transaction",
+      name: "记录 Transaction",
     });
     await waitFor(() => expect(trigger).toBeEnabled());
     await user.click(trigger);
-    await user.click(await screen.findByRole("menuitem", { name: "Expense" }));
-    const dialog = screen.getByRole("dialog", { name: "Record expense" });
+    await user.click(await screen.findByRole("menuitem", { name: "支出" }));
+    const dialog = screen.getByRole("dialog", { name: "记录支出" });
     await user.type(
-      within(dialog).getByRole("textbox", { name: "Amount" }),
+      within(dialog).getByRole("textbox", { name: "金额" }),
       "42.00",
     );
     const category = within(dialog).getByRole("combobox", {
       name: "Category",
     });
     await user.selectOptions(category, activeCategoryId);
-    const date = within(dialog).getByLabelText("Transaction date");
+    const date = within(dialog).getByLabelText("Transaction 日期");
     await user.clear(date);
     await user.type(date, "2027-03-04");
     await user.type(
-      within(dialog).getByRole("textbox", { name: "Note" }),
+      within(dialog).getByRole("textbox", { name: "备注" }),
       "Preserve this draft",
     );
-    await user.click(
-      within(dialog).getByRole("button", { name: "Record expense" }),
-    );
+    await user.click(within(dialog).getByRole("button", { name: "记录支出" }));
 
+    const message = `所选 Category Groceries（Category ID ${activeCategoryId}） 已归档。请选择其他启用的 Category 或未分类；其他输入已保留。`;
     expect(
-      await within(dialog).findByText(
-        `The selected Category — Groceries, Category ID ${activeCategoryId} — was archived. Choose another active Category or Uncategorized; your other values have been kept.`,
+      (await within(dialog).findAllByRole("alert")).some(
+        (alert) => alert.textContent === message,
       ),
-    ).toBeVisible();
+    ).toBe(true);
     await waitFor(() => expect(category).toHaveFocus());
-    expect(category).toHaveAccessibleErrorMessage(
-      `The selected Category — Groceries, Category ID ${activeCategoryId} — was archived. Choose another active Category or Uncategorized; your other values have been kept.`,
-    );
+    expect(category).toHaveAccessibleErrorMessage(message);
     expect(category).toHaveValue(activeCategoryId);
     expect(
       within(category).getByRole("option", {
-        name: `Groceries, Category ID ${activeCategoryId} (unavailable)`,
+        name: `Groceries（已归档）（Category ID ${activeCategoryId}）（不可用）`,
       }),
     ).toBeDisabled();
-    expect(within(dialog).getByRole("textbox", { name: "Amount" })).toHaveValue(
+    expect(within(dialog).getByRole("textbox", { name: "金额" })).toHaveValue(
       "42.00",
     );
     expect(date).toHaveValue("2027-03-04");
-    expect(within(dialog).getByRole("textbox", { name: "Note" })).toHaveValue(
+    expect(within(dialog).getByRole("textbox", { name: "备注" })).toHaveValue(
       "Preserve this draft",
     );
 
     await user.selectOptions(category, "");
-    await user.click(
-      within(dialog).getByRole("button", { name: "Record expense" }),
-    );
+    await user.click(within(dialog).getByRole("button", { name: "记录支出" }));
     await waitFor(() =>
       expect(
-        screen.queryByRole("dialog", { name: "Record expense" }),
+        screen.queryByRole("dialog", { name: "记录支出" }),
       ).not.toBeInTheDocument(),
     );
     expect(requests).toBe(2);
@@ -3257,33 +3503,34 @@ describe("Finance Transactions destination", () => {
     renderRoute(`/finance/transactions?ledger=${ledger.id}`);
 
     const trigger = await screen.findByRole("button", {
-      name: "Record transaction",
+      name: "记录 Transaction",
     });
     await waitFor(() => expect(trigger).toBeEnabled());
     await user.click(trigger);
-    await user.click(await screen.findByRole("menuitem", { name: "Income" }));
-    const dialog = screen.getByRole("dialog", { name: "Record income" });
+    await user.click(await screen.findByRole("menuitem", { name: "收入" }));
+    const dialog = screen.getByRole("dialog", { name: "记录收入" });
     const account = within(dialog).getByRole("combobox", { name: "Account" });
     await user.type(
-      within(dialog).getByRole("textbox", { name: "Amount" }),
+      within(dialog).getByRole("textbox", { name: "金额" }),
       "19.00",
     );
-    await user.click(
-      within(dialog).getByRole("button", { name: "Record income" }),
-    );
+    await user.click(within(dialog).getByRole("button", { name: "记录收入" }));
 
-    const message =
-      "The selected Account — Cash, active asset in USD, 1 of 2 — was archived. Choose another active Account; your other values have been kept.";
-    expect(await within(dialog).findByText(message)).toBeVisible();
+    const message = `所选 Account Cash（Account ID ${accountId}） 已归档。请选择其他启用的 Account；其他输入已保留。`;
+    expect(
+      (await within(dialog).findAllByRole("alert")).some(
+        (alert) => alert.textContent === message,
+      ),
+    ).toBe(true);
     await waitFor(() => expect(account).toHaveFocus());
     expect(account).toHaveAccessibleErrorMessage(message);
     expect(account).toHaveValue(accountId);
     expect(
       within(account).getByRole("option", {
-        name: "Cash, active asset in USD, 1 of 2 (unavailable)",
+        name: `Cash（已归档）（Account ID ${accountId}）（不可用）`,
       }),
     ).toBeDisabled();
-    expect(within(dialog).getByRole("textbox", { name: "Amount" })).toHaveValue(
+    expect(within(dialog).getByRole("textbox", { name: "金额" })).toHaveValue(
       "19.00",
     );
   });
@@ -3331,22 +3578,20 @@ describe("Finance Transactions destination", () => {
 
     const trigger = await screen.findByRole(
       "button",
-      { name: "Record transaction" },
+      { name: "记录 Transaction" },
       { timeout: 5_000 },
     );
     await waitFor(() => expect(trigger).toBeEnabled());
     await user.click(trigger);
-    await user.click(await screen.findByRole("menuitem", { name: "Income" }));
-    const dialog = screen.getByRole("dialog", { name: "Record income" });
+    await user.click(await screen.findByRole("menuitem", { name: "收入" }));
+    const dialog = screen.getByRole("dialog", { name: "记录收入" });
     const account = within(dialog).getByRole("combobox", { name: "Account" });
     await user.selectOptions(account, duplicateAccountId);
     await user.type(
-      within(dialog).getByRole("textbox", { name: "Amount" }),
+      within(dialog).getByRole("textbox", { name: "金额" }),
       "21.00",
     );
-    await user.click(
-      within(dialog).getByRole("button", { name: "Record income" }),
-    );
+    await user.click(within(dialog).getByRole("button", { name: "记录收入" }));
 
     referencesPresent = false;
     act(() => window.dispatchEvent(new Event("visibilitychange")));
@@ -3354,14 +3599,17 @@ describe("Finance Transactions destination", () => {
     expect(account).toHaveValue(duplicateAccountId);
     expect(
       within(account).getByRole("option", {
-        name: "Cash, active asset in USD, 2 of 2 (unavailable)",
+        name: `Cash（Account ID ${duplicateAccountId}）（不可用）`,
       }),
     ).toBeDisabled();
 
     releaseResponse();
-    const message =
-      "The selected Account — Cash, active asset in USD, 2 of 2 — is no longer available. Choose another active Account; your other values have been kept.";
-    expect(await within(dialog).findByText(message)).toBeVisible();
+    const message = `所选 Account Cash（Account ID ${duplicateAccountId}） 已不可用。请选择其他启用的 Account；其他输入已保留。`;
+    expect(
+      (await within(dialog).findAllByRole("alert")).some(
+        (alert) => alert.textContent === message,
+      ),
+    ).toBe(true);
     await waitFor(() => expect(account).toHaveFocus());
     expect(account).toHaveAccessibleErrorMessage(message);
   });
@@ -3409,24 +3657,22 @@ describe("Finance Transactions destination", () => {
 
     const trigger = await screen.findByRole(
       "button",
-      { name: "Record transaction" },
+      { name: "记录 Transaction" },
       { timeout: 5_000 },
     );
     await waitFor(() => expect(trigger).toBeEnabled());
     await user.click(trigger);
-    await user.click(await screen.findByRole("menuitem", { name: "Expense" }));
-    const dialog = screen.getByRole("dialog", { name: "Record expense" });
+    await user.click(await screen.findByRole("menuitem", { name: "支出" }));
+    const dialog = screen.getByRole("dialog", { name: "记录支出" });
     const category = within(dialog).getByRole("combobox", {
       name: "Category",
     });
     await user.selectOptions(category, duplicateCategoryId);
     await user.type(
-      within(dialog).getByRole("textbox", { name: "Amount" }),
+      within(dialog).getByRole("textbox", { name: "金额" }),
       "22.00",
     );
-    await user.click(
-      within(dialog).getByRole("button", { name: "Record expense" }),
-    );
+    await user.click(within(dialog).getByRole("button", { name: "记录支出" }));
 
     referencesPresent = false;
     act(() => window.dispatchEvent(new Event("visibilitychange")));
@@ -3434,13 +3680,17 @@ describe("Finance Transactions destination", () => {
     expect(category).toHaveValue(duplicateCategoryId);
     expect(
       within(category).getByRole("option", {
-        name: `Groceries, Category ID ${duplicateCategoryId} (unavailable)`,
+        name: `Groceries（Category ID ${duplicateCategoryId}）（不可用）`,
       }),
     ).toBeDisabled();
 
     releaseResponse();
-    const message = `The selected Category — Groceries, Category ID ${duplicateCategoryId} — is no longer available. Choose another active Category or Uncategorized; your other values have been kept.`;
-    expect(await within(dialog).findByText(message)).toBeVisible();
+    const message = `所选 Category Groceries（Category ID ${duplicateCategoryId}） 已不可用。请选择其他启用的 Category 或未分类；其他输入已保留。`;
+    expect(
+      (await within(dialog).findAllByRole("alert")).some(
+        (alert) => alert.textContent === message,
+      ),
+    ).toBe(true);
     await waitFor(() => expect(category).toHaveFocus());
     expect(category).toHaveAccessibleErrorMessage(message);
   });
@@ -3482,46 +3732,40 @@ describe("Finance Transactions destination", () => {
     renderRoute(`/finance/transactions?ledger=${ledger.id}`);
 
     const trigger = await screen.findByRole("button", {
-      name: "Record transaction",
+      name: "记录 Transaction",
     });
     await waitFor(() => expect(trigger).toBeEnabled());
     await user.click(trigger);
-    await user.click(await screen.findByRole("menuitem", { name: "Expense" }));
-    const dialog = screen.getByRole("dialog", { name: "Record expense" });
+    await user.click(await screen.findByRole("menuitem", { name: "支出" }));
+    const dialog = screen.getByRole("dialog", { name: "记录支出" });
     await user.type(
-      within(dialog).getByRole("textbox", { name: "Amount" }),
+      within(dialog).getByRole("textbox", { name: "金额" }),
       "8.00",
     );
-    const date = within(dialog).getByLabelText("Transaction date");
+    const date = within(dialog).getByLabelText("Transaction 日期");
     await user.clear(date);
     await user.type(date, "2027-03-05");
-    await user.click(
-      within(dialog).getByRole("button", { name: "Record expense" }),
-    );
+    await user.click(within(dialog).getByRole("button", { name: "记录支出" }));
 
     const pendingButton = await within(dialog).findByRole("button", {
-      name: "Recording expense…",
+      name: "正在记录支出…",
     });
     expect(pendingButton).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "取消" })).toBeDisabled();
     expect(
-      within(dialog).getByRole("button", { name: "Cancel" }),
+      within(dialog).getByRole("textbox", { name: "金额" }),
     ).toBeDisabled();
     expect(
-      within(dialog).getByRole("textbox", { name: "Amount" }),
-    ).toBeDisabled();
-    expect(
-      within(dialog).queryByRole("button", { name: "Close" }),
+      within(dialog).queryByRole("button", { name: "关闭" }),
     ).not.toBeInTheDocument();
     await user.keyboard("{Escape}");
-    expect(
-      screen.getByRole("dialog", { name: "Record expense" }),
-    ).toBeVisible();
+    expect(screen.getByRole("dialog", { name: "记录支出" })).toBeVisible();
     await waitFor(() => expect(requests).toBe(1));
 
     releaseRequest();
     await waitFor(() =>
       expect(
-        screen.queryByRole("dialog", { name: "Record expense" }),
+        screen.queryByRole("dialog", { name: "记录支出" }),
       ).not.toBeInTheDocument(),
     );
     await waitFor(() => expect(requests).toBe(1));
@@ -3572,35 +3816,33 @@ describe("Finance Transactions destination", () => {
 
     await waitFor(() =>
       expect(
-        screen.getAllByRole("button", { name: "Record transaction" }),
+        screen.getAllByRole("button", { name: "记录 Transaction" }),
       ).toHaveLength(2),
     );
     const triggers = screen.getAllByRole("button", {
-      name: "Record transaction",
+      name: "记录 Transaction",
     });
     expect(triggers[1]).toBeEnabled();
     const emptyStateTrigger = triggers[1]!;
     await user.click(emptyStateTrigger);
-    await user.click(await screen.findByRole("menuitem", { name: "Expense" }));
-    const dialog = screen.getByRole("dialog", { name: "Record expense" });
+    await user.click(await screen.findByRole("menuitem", { name: "支出" }));
+    const dialog = screen.getByRole("dialog", { name: "记录支出" });
     await user.type(
-      within(dialog).getByRole("textbox", { name: "Amount" }),
+      within(dialog).getByRole("textbox", { name: "金额" }),
       "6.00",
     );
-    const date = within(dialog).getByLabelText("Transaction date");
+    const date = within(dialog).getByLabelText("Transaction 日期");
     await user.clear(date);
     await user.type(date, "2027-03-06");
-    await user.click(
-      within(dialog).getByRole("button", { name: "Record expense" }),
-    );
+    await user.click(within(dialog).getByRole("button", { name: "记录支出" }));
 
     await waitFor(() =>
       expect(
-        screen.queryByRole("dialog", { name: "Record expense" }),
+        screen.queryByRole("dialog", { name: "记录支出" }),
       ).not.toBeInTheDocument(),
     );
     expect(emptyStateTrigger.isConnected).toBe(false);
-    const fallback = screen.getByRole("button", { name: "Record transaction" });
+    const fallback = screen.getByRole("button", { name: "记录 Transaction" });
     expect(fallback).toBeDisabled();
     expect(fallback).not.toHaveFocus();
 
@@ -3651,27 +3893,25 @@ describe("Finance Transactions destination", () => {
 
     const trigger = await screen.findByRole(
       "button",
-      { name: "Record transaction" },
+      { name: "记录 Transaction" },
       { timeout: 5_000 },
     );
     await waitFor(() => expect(trigger).toBeEnabled());
     await user.click(trigger);
-    await user.click(await screen.findByRole("menuitem", { name: "Expense" }));
-    const dialog = screen.getByRole("dialog", { name: "Record expense" });
+    await user.click(await screen.findByRole("menuitem", { name: "支出" }));
+    const dialog = screen.getByRole("dialog", { name: "记录支出" });
     await user.type(
-      within(dialog).getByRole("textbox", { name: "Amount" }),
+      within(dialog).getByRole("textbox", { name: "金额" }),
       "7.00",
     );
-    const date = within(dialog).getByLabelText("Transaction date");
+    const date = within(dialog).getByLabelText("Transaction 日期");
     await user.clear(date);
     await user.type(date, "2027-03-07");
-    await user.click(
-      within(dialog).getByRole("button", { name: "Record expense" }),
-    );
+    await user.click(within(dialog).getByRole("button", { name: "记录支出" }));
 
     await waitFor(() =>
       expect(
-        screen.queryByRole("dialog", { name: "Record expense" }),
+        screen.queryByRole("dialog", { name: "记录支出" }),
       ).not.toBeInTheDocument(),
     );
     expect(trigger.isConnected).toBe(true);
@@ -3680,7 +3920,9 @@ describe("Finance Transactions destination", () => {
 
     releaseRefresh();
     await screen.findByText(
-      "Record transaction is unavailable until this Ledger has an active Account.",
+      (_, element) =>
+        element?.textContent ===
+        "此 Ledger 尚无 Account。请先新建 Account，再记录 Transaction。",
     );
     expect(trigger).toBeDisabled();
     await waitFor(() =>
@@ -3729,32 +3971,32 @@ describe("Finance Transactions destination", () => {
     renderRoute(`/finance/transactions?ledger=${ledger.id}`);
 
     const trigger = await screen.findByRole("button", {
-      name: "Record transaction",
+      name: "记录 Transaction",
     });
     await waitFor(() => expect(trigger).toBeEnabled());
     await user.click(trigger);
-    await user.click(await screen.findByRole("menuitem", { name: "Income" }));
-    const dialog = screen.getByRole("dialog", { name: "Record income" });
-    const amount = within(dialog).getByRole("textbox", { name: "Amount" });
+    await user.click(await screen.findByRole("menuitem", { name: "收入" }));
+    const dialog = screen.getByRole("dialog", { name: "记录收入" });
+    const amount = within(dialog).getByRole("textbox", { name: "金额" });
     const category = within(dialog).getByRole("combobox", {
       name: "Category",
     });
-    const date = within(dialog).getByLabelText("Transaction date");
-    const note = within(dialog).getByRole("textbox", { name: "Note" });
+    const date = within(dialog).getByLabelText("Transaction 日期");
+    const note = within(dialog).getByRole("textbox", { name: "备注" });
     await user.type(amount, "25.00");
     await user.selectOptions(category, activeCategoryId);
     await user.clear(date);
     await user.type(date, "2027-04-05");
     await user.type(note, "Keep after every failure");
-    await user.click(
-      within(dialog).getByRole("button", { name: "Record income" }),
-    );
+    await user.click(within(dialog).getByRole("button", { name: "记录收入" }));
 
     expect(
-      await within(dialog).findByText(
-        "Choose a Transaction Date on or after the Account's Tracking Start Date.",
+      (await within(dialog).findAllByRole("alert")).some(
+        (alert) =>
+          alert.textContent ===
+          "请选择不早于 Account 跟踪起始日期的 Transaction 日期。",
       ),
-    ).toBeVisible();
+    ).toBe(true);
     await waitFor(() => expect(date).toHaveFocus());
     expect(amount).toHaveValue("25.00");
     expect(category).toHaveValue(activeCategoryId);
@@ -3762,14 +4004,12 @@ describe("Finance Transactions destination", () => {
 
     await user.clear(date);
     await user.type(date, "2027-04-06");
-    await user.click(
-      within(dialog).getByRole("button", { name: "Record income" }),
-    );
+    await user.click(within(dialog).getByRole("button", { name: "记录收入" }));
     expect(
       await within(dialog).findByRole("alert", {
         name: "",
       }),
-    ).toHaveTextContent("outcome is unknown");
+    ).toHaveTextContent("结果未知");
     expect(amount).toHaveValue("25.00");
     expect(category).toHaveValue(activeCategoryId);
     expect(date).toHaveValue("2027-04-06");
@@ -4103,7 +4343,7 @@ describe("Finance Transactions destination", () => {
       "全部 Transaction，按后端顺序显示。",
     );
     expect(
-      screen.getByRole("button", { name: "Record transaction" }),
+      screen.getByRole("button", { name: "记录 Transaction" }),
     ).toBeEnabled();
   });
 
@@ -4182,7 +4422,7 @@ describe("Finance Transactions destination", () => {
       }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Record transaction" }),
+      screen.getByRole("button", { name: "记录 Transaction" }),
     ).toBeEnabled();
 
     await user.selectOptions(account, firstCash.id);
@@ -4611,7 +4851,7 @@ describe("Finance Transactions destination", () => {
       await screen.findByRole("heading", { name: "尚无 Transaction" }),
     ).toBeVisible();
     expect(
-      screen.getAllByRole("button", { name: "Record transaction" }),
+      screen.getAllByRole("button", { name: "记录 Transaction" }),
     ).toSatisfy((buttons: HTMLElement[]) =>
       buttons.every((button) => button.hasAttribute("disabled")),
     );

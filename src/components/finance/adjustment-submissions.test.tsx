@@ -266,7 +266,7 @@ async function openAdjustment(
     {
       name:
         origin === "transactions"
-          ? "Record transaction"
+          ? "记录 Transaction"
           : "其他 Transaction 操作",
     },
     { timeout: 5000 },
@@ -334,7 +334,10 @@ it.each(["transactions", "overview"] as const)(
     } else {
       expect(
         await screen.findByText(
-          "Balance already matched the target. No Balance Adjustment was created.",
+          (_, element) =>
+            element?.getAttribute("role") === "status" &&
+            element.textContent ===
+              "余额已与目标一致，未创建 Balance Adjustment。",
         ),
       ).toBeVisible();
     }

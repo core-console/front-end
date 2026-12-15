@@ -676,7 +676,7 @@ test("applies unambiguous filters and preserves portable Ledger context", async 
   await expect(transactions.getByRole("table")).toBeVisible();
   await expect(filters).toBeVisible();
   await expect(
-    transactions.getByRole("button", { name: "Record transaction" }),
+    transactions.getByRole("button", { name: "记录 Transaction" }),
   ).toBeEnabled();
   await expect(applied).toContainText("全部 Transaction，按后端顺序显示。");
   for (const label of ["起始日期", "结束日期", "Account", "类型", "Category"]) {
@@ -1252,7 +1252,7 @@ test("keyboard menu activation restores the invoking row control after edit and 
   );
   await expect(editItem).toBeFocused();
   await page.keyboard.press("Enter");
-  const editDialog = page.getByRole("dialog", { name: "Edit Expense" });
+  const editDialog = page.getByRole("dialog", { name: "编辑支出" });
   await expect(editDialog).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(editDialog).not.toBeVisible();

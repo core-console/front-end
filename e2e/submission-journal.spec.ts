@@ -92,6 +92,16 @@ test("an incompatible database key schema fails closed before preparation", asyn
 });
 
 for (const entry of entries) {
+  const localized = entry.operation === "createFinanceTransaction";
+  const copy = {
+    region: localized ? "Finance 提交记录" : "Finance submission recovery",
+    retry: localized ? "重试原始提交" : "Retry original submission",
+    check: localized ? "查询结果" : "Check outcome",
+    acknowledge: localized ? "确认结果" : "Acknowledge outcome",
+    storageWriteFailed: localized
+      ? "浏览器存储写入失败"
+      : "Browser storage write failed",
+  };
   test(`${entry.operation}: legacy v1 command retries unchanged and acknowledgement survives reload`, async ({
     page,
     context,
@@ -100,18 +110,14 @@ for (const entry of entries) {
     const record = retained(entry);
     const api = await installApi(context, [record]);
     await seed(page, [record]);
-    await enter(page);
+    await enter(page, localized);
     await page.reload();
-    await expect(
-      page.getByRole("button", { name: "Retry original submission" }),
-    ).toBeEnabled();
+    await expect(page.getByRole("button", { name: copy.retry })).toBeEnabled();
     expect(api.posts).toEqual([]);
     expect(await stored(page)).toEqual([record]);
-    await page
-      .getByRole("button", { name: "Retry original submission" })
-      .click();
+    await page.getByRole("button", { name: copy.retry }).click();
     await expect(
-      page.getByRole("button", { name: "Acknowledge outcome" }),
+      page.getByRole("button", { name: copy.acknowledge }),
     ).toBeEnabled();
     expect(api.posts).toEqual([
       {
@@ -129,9 +135,9 @@ for (const entry of entries) {
         resolution: { kind: "receipt", receipt: receipt(record) },
       },
     ]);
-    await page.getByRole("button", { name: "Acknowledge outcome" }).click();
+    await page.getByRole("button", { name: copy.acknowledge }).click();
     await expect(
-      page.getByRole("button", { name: "Acknowledge outcome" }),
+      page.getByRole("button", { name: copy.acknowledge }),
     ).toHaveCount(0);
     await page.reload();
     await expect(
@@ -173,41 +179,37 @@ for (const entry of entries) {
       }
     });
     await seed(page, [record]);
-    await enter(page);
+    await enter(page, localized);
     const other = await context.newPage();
     const otherErrors = captureErrors(other);
-    await enter(other);
-    await page
-      .getByRole("button", { name: "Retry original submission" })
-      .click();
+    await enter(other, localized);
+    await page.getByRole("button", { name: copy.retry }).click();
     await firstEntered.promise;
-    await other
-      .getByRole("button", { name: "Retry original submission" })
-      .click();
+    await other.getByRole("button", { name: copy.retry }).click();
     await secondEntered.promise;
     firstResponse.release();
     await expect(
-      page.getByRole("button", { name: "Acknowledge outcome" }),
+      page.getByRole("button", { name: copy.acknowledge }),
     ).toBeEnabled();
     secondResponse.release();
     await lateDelivered.promise;
     await expect(
-      other.getByRole("button", { name: "Acknowledge outcome" }),
+      other.getByRole("button", { name: copy.acknowledge }),
     ).toBeEnabled();
-    await expect(
-      other.getByRole("button", { name: "Retry original submission" }),
-    ).toHaveCount(0);
+    await expect(other.getByRole("button", { name: copy.retry })).toHaveCount(
+      0,
+    );
     expect(api.posts[1]).toEqual(api.posts[0]);
     expect(api.posts).toHaveLength(2);
-    await page.getByRole("button", { name: "Acknowledge outcome" }).click();
+    await page.getByRole("button", { name: copy.acknowledge }).click();
     await expect(
-      page.getByRole("button", { name: "Acknowledge outcome" }),
+      page.getByRole("button", { name: copy.acknowledge }),
     ).toHaveCount(0);
     // With hints absent, normal recovery activation must reread the deletion.
     await other.bringToFront();
     await other.evaluate(() => window.dispatchEvent(new Event("focus")));
     await expect(
-      other.getByRole("button", { name: "Acknowledge outcome" }),
+      other.getByRole("button", { name: copy.acknowledge }),
     ).toHaveCount(0);
     expect(await stored(other)).toEqual([]);
     expect([...errors, ...otherErrors]).toEqual([]);
@@ -221,30 +223,26 @@ for (const entry of entries) {
     const record = retained(entry);
     const api = await installApi(context, [record]);
     await seed(page, [record]);
-    await enter(page);
+    await enter(page, localized);
     await abortJournalWrite(page, "put");
-    await page
-      .getByRole("button", { name: "Retry original submission" })
-      .click();
+    await page.getByRole("button", { name: copy.retry }).click();
     await waitForJournalAbort(page);
-    await expect(
-      page.getByRole("region", { name: "Finance submission recovery" }),
-    ).toContainText("Browser storage write failed");
-    await expect(
-      page.getByRole("button", { name: "Retry original submission" }),
-    ).toBeEnabled();
+    await expect(page.getByRole("region", { name: copy.region })).toContainText(
+      copy.storageWriteFailed,
+    );
+    await expect(page.getByRole("button", { name: copy.retry })).toBeEnabled();
     expect(await stored(page)).toEqual([record]);
     api.complete();
     await page.reload();
     await expect(
-      page.getByRole("button", { name: "Acknowledge outcome" }),
+      page.getByRole("button", { name: copy.acknowledge }),
     ).toBeEnabled();
     await abortJournalWrite(page, "delete");
-    await page.getByRole("button", { name: "Acknowledge outcome" }).click();
+    await page.getByRole("button", { name: copy.acknowledge }).click();
     await waitForJournalAbort(page);
-    await expect(
-      page.getByRole("region", { name: "Finance submission recovery" }),
-    ).toContainText("Browser storage write failed");
+    await expect(page.getByRole("region", { name: copy.region })).toContainText(
+      copy.storageWriteFailed,
+    );
     expect(await stored(page)).toEqual([
       {
         ...record,
@@ -254,11 +252,11 @@ for (const entry of entries) {
     ]);
     await page.reload();
     await expect(
-      page.getByRole("button", { name: "Acknowledge outcome" }),
+      page.getByRole("button", { name: copy.acknowledge }),
     ).toBeEnabled();
-    await page.getByRole("button", { name: "Acknowledge outcome" }).click();
+    await page.getByRole("button", { name: copy.acknowledge }).click();
     await expect(
-      page.getByRole("button", { name: "Acknowledge outcome" }),
+      page.getByRole("button", { name: copy.acknowledge }),
     ).toHaveCount(0);
     expect(await stored(page)).toEqual([]);
     expect(api.posts).toHaveLength(1);
@@ -278,10 +276,10 @@ for (const entry of entries) {
     const entered = barrier();
     const release = barrier();
     await seed(page, [record]);
-    await enter(page);
+    await enter(page, localized);
     const other = await context.newPage();
     const otherErrors = captureErrors(other);
-    await enter(other);
+    await enter(other, localized);
     // Hold the stale tab's transport while the other tab resolves and acknowledges.
     api.onPost(async (route, current) => {
       if (route.request().frame().page() === other) {
@@ -293,26 +291,22 @@ for (const entry of entries) {
         status: entry.operation === "createBalanceAdjustment" ? 200 : 201,
       });
     });
-    await other
-      .getByRole("button", { name: "Retry original submission" })
-      .click();
+    await other.getByRole("button", { name: copy.retry }).click();
     await entered.promise;
-    await page
-      .getByRole("button", { name: "Retry original submission" })
-      .click();
+    await page.getByRole("button", { name: copy.retry }).click();
     await expect(
-      page.getByRole("button", { name: "Acknowledge outcome" }),
+      page.getByRole("button", { name: copy.acknowledge }),
     ).toBeEnabled();
-    await page.getByRole("button", { name: "Acknowledge outcome" }).click();
+    await page.getByRole("button", { name: copy.acknowledge }).click();
     await expect(
-      page.getByRole("button", { name: "Acknowledge outcome" }),
+      page.getByRole("button", { name: copy.acknowledge }),
     ).toHaveCount(0);
     release.release();
+    await expect(other.getByRole("button", { name: copy.retry })).toHaveCount(
+      0,
+    );
     await expect(
-      other.getByRole("button", { name: "Retry original submission" }),
-    ).toHaveCount(0);
-    await expect(
-      other.getByRole("button", { name: "Acknowledge outcome" }),
+      other.getByRole("button", { name: copy.acknowledge }),
     ).toHaveCount(0);
     expect(await stored(other)).toEqual([]);
     expect(api.posts[1]).toEqual(api.posts[0]);

@@ -88,6 +88,40 @@ const command = (
   targetLedgerId: ledger.id,
   body: transactionTestBody(kind),
 });
+const entryLocalized = (entry: (typeof entries)[number]) =>
+  entry.kind !== "internalTransfer";
+const menuKindName = (entry: (typeof entries)[number]) =>
+  entry.kind === "internalTransfer"
+    ? "Internal Transfer"
+    : entry.kind === "income"
+      ? entryLocalized(entry)
+        ? "收入"
+        : "Income"
+      : entryLocalized(entry)
+        ? "支出"
+        : "Expense";
+const dialogName = (entry: (typeof entries)[number]) =>
+  entry.origin === "quick"
+    ? "快速记账"
+    : entryLocalized(entry)
+      ? entry.kind === "income"
+        ? "记录收入"
+        : "记录支出"
+      : "Record internal transfer";
+const amountLabel = (entry: (typeof entries)[number]) =>
+  entryLocalized(entry) ? "金额" : "Amount";
+const dateLabel = (entry: (typeof entries)[number]) =>
+  entryLocalized(entry) ? "Transaction 日期" : "Transaction date";
+const noteLabel = (entry: (typeof entries)[number]) =>
+  entryLocalized(entry) ? "备注" : "Note";
+const cancelLabel = (entry: (typeof entries)[number]) =>
+  entryLocalized(entry) ? "取消" : "Cancel";
+const retryLabel = (entry: (typeof entries)[number]) =>
+  entryLocalized(entry) ? "重试原始提交" : "Retry original submission";
+const checkLabel = (entry: (typeof entries)[number]) =>
+  entryLocalized(entry) ? "查询结果" : "Check outcome";
+const acknowledgeLabel = (entry: (typeof entries)[number]) =>
+  entryLocalized(entry) ? "确认结果" : "Acknowledge outcome";
 
 beforeEach(() => {
   localStorage.clear();
@@ -130,19 +164,14 @@ async function openEntry(entry: (typeof entries)[number]) {
   if (entry.origin === "transactions") {
     const trigger = await screen.findByRole(
       "button",
-      { name: "Record transaction" },
+      { name: "记录 Transaction" },
       { timeout: 5000 },
     );
     await waitFor(() => expect(trigger).toBeEnabled());
     await user.click(trigger);
     await user.click(
       await screen.findByRole("menuitem", {
-        name:
-          entry.kind === "internalTransfer"
-            ? "Internal Transfer"
-            : entry.kind === "income"
-              ? "Income"
-              : "Expense",
+        name: menuKindName(entry),
       }),
     );
   } else if (entry.origin === "overview") {
@@ -163,11 +192,11 @@ async function openEntry(entry: (typeof entries)[number]) {
           // Overview is lazy-loaded; wait for its public workflow to be ready.
           { timeout: 5000 },
         )
-      : await screen.findByRole("dialog");
+      : await screen.findByRole("dialog", { name: dialogName(entry) });
   if (entry.origin === "quick" && entry.kind === "income")
     await user.click(within(form).getByRole("button", { name: "收入" }));
   await user.type(
-    within(form).getByLabelText(entry.origin === "quick" ? "金额" : "Amount", {
+    within(form).getByLabelText(amountLabel(entry), {
       exact: true,
     }),
     money.amount,
@@ -183,11 +212,11 @@ async function openEntry(entry: (typeof entries)[number]) {
       categories[1].id,
     );
   if (entry.origin !== "quick")
-    fireEvent.change(within(form).getByLabelText("Transaction date"), {
+    fireEvent.change(within(form).getByLabelText(dateLabel(entry)), {
       target: { value: date },
     });
   await user.type(
-    within(form).getByLabelText(entry.origin === "quick" ? "备注" : "Note", {
+    within(form).getByLabelText(noteLabel(entry), {
       exact: true,
     }),
     "Immutable note",
@@ -198,6 +227,7 @@ function recordButton(
   form: HTMLElement,
   kind: (typeof transactionTestKinds)[number],
   quick = false,
+  localized = kind !== "internalTransfer",
 ) {
   return within(form).getByRole("button", {
     name: quick
@@ -206,7 +236,11 @@ function recordButton(
         : "记录支出"
       : kind === "internalTransfer"
         ? "Record transfer"
-        : `Record ${kind}`,
+        : localized
+          ? kind === "income"
+            ? "记录收入"
+            : "记录支出"
+          : `Record ${kind}`,
   });
 }
 
@@ -250,10 +284,9 @@ describe.each(entries)("$origin $kind submissions", (entry) => {
     );
     await waitFor(() =>
       expect(
-        within(form).getByLabelText(
-          entry.origin === "quick" ? "备注" : "Note",
-          { exact: true },
-        ),
+        within(form).getByLabelText(noteLabel(entry), {
+          exact: true,
+        }),
       ).toBeEnabled(),
     );
     expect(posts[0]).toMatchObject({
@@ -261,21 +294,19 @@ describe.each(entries)("$origin $kind submissions", (entry) => {
       owner: submissionTestUser.id,
       version: "1",
     });
-    const note = within(form).getByLabelText(
-      entry.origin === "quick" ? "备注" : "Note",
-      { exact: true },
-    );
+    const note = within(form).getByLabelText(noteLabel(entry), {
+      exact: true,
+    });
     await user.clear(note);
     await user.type(note, "New transient draft");
     replay = true;
     if (entry.origin !== "quick")
-      await user.click(within(form).getByRole("button", { name: "Cancel" }));
+      await user.click(
+        within(form).getByRole("button", { name: cancelLabel(entry) }),
+      );
     await user.click(
       screen.getByRole("button", {
-        name:
-          entry.origin === "quick"
-            ? "重试原始提交"
-            : "Retry original submission",
+        name: retryLabel(entry),
       }),
     );
     await waitFor(async () =>
@@ -301,24 +332,21 @@ describe.each(entries)("$origin $kind submissions", (entry) => {
       const trigger = screen.getAllByRole("button", {
         name:
           entry.origin === "transactions"
-            ? "Record transaction"
+            ? "记录 Transaction"
             : "其他 Transaction 操作",
       })[0]!;
       await waitFor(() => expect(trigger).toBeEnabled());
       await user.click(trigger);
       await user.click(
         await screen.findByRole("menuitem", {
-          name:
-            entry.kind === "internalTransfer"
-              ? "Internal Transfer"
-              : entry.kind === "income"
-                ? "Income"
-                : "Expense",
+          name: menuKindName(entry),
         }),
       );
-      const next = await screen.findByRole("dialog");
+      const next = await screen.findByRole("dialog", {
+        name: dialogName(entry),
+      });
       await user.type(
-        within(next).getByLabelText("Amount", { exact: true }),
+        within(next).getByLabelText(amountLabel(entry), { exact: true }),
         money.amount,
       );
       if (entry.kind === "internalTransfer")
@@ -331,11 +359,11 @@ describe.each(entries)("$origin $kind submissions", (entry) => {
           within(next).getByLabelText("Category", { exact: true }),
           categories[1].id,
         );
-      fireEvent.change(within(next).getByLabelText("Transaction date"), {
+      fireEvent.change(within(next).getByLabelText(dateLabel(entry)), {
         target: { value: date },
       });
       await user.type(
-        within(next).getByLabelText("Note", { exact: true }),
+        within(next).getByLabelText(noteLabel(entry), { exact: true }),
         "Immutable note",
       );
       await user.click(recordButton(next, entry.kind));
@@ -357,23 +385,25 @@ describe.each(entries)("$origin $kind submissions", (entry) => {
     await user.click(recordButton(form, entry.kind, entry.origin === "quick"));
     await waitFor(() =>
       expect(within(form).getByRole("alert")).toHaveTextContent(
-        entry.origin === "quick" ? "结果未知" : "outcome is unknown",
+        entryLocalized(entry) ? "结果未知" : "outcome is unknown",
       ),
     );
     expect(
       recordButton(form, entry.kind, entry.origin === "quick"),
     ).toBeDisabled();
     if (entry.origin !== "quick")
-      await user.click(within(form).getByRole("button", { name: "Cancel" }));
+      await user.click(
+        within(form).getByRole("button", { name: cancelLabel(entry) }),
+      );
     await user.click(
       screen.getByRole("button", {
-        name: entry.origin === "quick" ? "查询结果" : "Check outcome",
+        name: checkLabel(entry),
       }),
     );
     await waitFor(() =>
       expect(
         screen.getByRole("button", {
-          name: entry.origin === "quick" ? "查询结果" : "Check outcome",
+          name: checkLabel(entry),
         }),
       ).toBeEnabled(),
     );
@@ -384,7 +414,7 @@ describe.each(entries)("$origin $kind submissions", (entry) => {
     ).toBeDisabled();
     expect(
       screen.queryByRole("button", {
-        name: entry.origin === "quick" ? "确认结果" : "Acknowledge outcome",
+        name: acknowledgeLabel(entry),
       }),
     ).not.toBeInTheDocument();
   });
@@ -410,34 +440,38 @@ describe.each(entries)("$origin $kind submissions", (entry) => {
     await user.click(recordButton(form, entry.kind, entry.origin === "quick"));
     await waitFor(() =>
       expect(within(form).getByRole("alert")).toHaveTextContent(
-        entry.origin === "quick" ? "无法刷新" : "could not refresh",
+        entryLocalized(entry) ? "无法刷新" : "could not refresh",
       ),
     );
     expect(
       recordButton(form, entry.kind, entry.origin === "quick"),
     ).toBeDisabled();
     expect(
-      within(form).getByLabelText(
-        entry.origin === "quick" ? "金额" : "Amount",
-        { exact: true },
-      ),
+      within(form).getByLabelText(amountLabel(entry), {
+        exact: true,
+      }),
     ).toHaveValue(money.amount);
     expect(
       screen.queryByRole("button", {
-        name:
-          entry.origin === "quick"
-            ? "重试原始提交"
-            : "Retry original submission",
+        name: retryLabel(entry),
       }),
     ).not.toBeInTheDocument();
+    if (entry.kind !== "internalTransfer") {
+      expect(
+        screen.queryByRole("button", {
+          name: "另建一笔 Transaction",
+        }),
+      ).not.toBeInTheDocument();
+    }
     if (entry.origin !== "quick")
-      await user.click(within(form).getByRole("button", { name: "Cancel" }));
+      await user.click(
+        within(form).getByRole("button", { name: cancelLabel(entry) }),
+      );
     expect(
       screen.getByRole("button", {
-        name:
-          entry.origin === "quick"
-            ? "刷新 Transaction 列表"
-            : "Refresh Transaction list",
+        name: entryLocalized(entry)
+          ? "刷新 Transaction 列表"
+          : "Refresh Transaction list",
       }),
     ).toBeEnabled();
   });
@@ -547,7 +581,7 @@ describe.each(transactionTestKinds)("%s evidence", (kind) => {
       expect((await readSubmissions(namespace))[0]?.state).toBe("resolved"),
     );
     const acknowledgement = await screen.findByRole("button", {
-      name: "Acknowledge outcome",
+      name: kind === "internalTransfer" ? "Acknowledge outcome" : "确认结果",
     });
     await waitFor(() => expect(acknowledgement).toBeEnabled());
     await user.click(acknowledgement);
@@ -805,7 +839,7 @@ it.each(["user", "replacement", "deletion"] as const)(
     held.release();
     await waitFor(() =>
       expect(
-        screen.queryByRole("button", { name: "Check outcome" }),
+        screen.queryByRole("button", { name: /查询结果|Check outcome/ }),
       ).not.toBeInTheDocument(),
     );
     await waitFor(() =>
@@ -943,18 +977,18 @@ it("does not close or clear a reopened workflow after navigation abandons its pe
     router.navigate(`/finance/transactions?ledger=${ledger.id}`),
   );
   const trigger = await screen.findByRole("button", {
-    name: "Record transaction",
+    name: "记录 Transaction",
   });
   await waitFor(() => expect(trigger).toBeEnabled());
   await user.click(trigger);
-  await user.click(await screen.findByRole("menuitem", { name: "Expense" }));
-  const reopened = await screen.findByRole("dialog");
+  await user.click(await screen.findByRole("menuitem", { name: "支出" }));
+  const reopened = await screen.findByRole("dialog", { name: "记录支出" });
   await user.type(
-    within(reopened).getByLabelText("Note", { exact: true }),
+    within(reopened).getByLabelText("备注", { exact: true }),
     "New workflow",
   );
   expect(reopened).toBeVisible();
-  expect(within(reopened).getByLabelText("Note", { exact: true })).toHaveValue(
+  expect(within(reopened).getByLabelText("备注", { exact: true })).toHaveValue(
     "New workflow",
   );
 });

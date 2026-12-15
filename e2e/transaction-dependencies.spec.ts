@@ -128,12 +128,68 @@ async function installApi(
   };
 }
 
-for (const [kind, title, dependency, label] of [
-  ["income", "Income", "categories", "Category"],
-  ["expense", "Expense", "currencies", "币种"],
-  ["internalTransfer", "Internal Transfer", "accounts", "Account"],
-  ["balanceAdjustment", "Balance Adjustment", "currencies", "币种"],
-  ["balanceAdjustment", "Balance Adjustment", "accounts", "Account"],
+const editCopy = (kind: string) =>
+  kind === "balanceAdjustment"
+    ? {
+        dialogName: "Edit Balance Adjustment",
+        amountLabel: "Target balance",
+        noteLabel: "Note",
+        saveLabel: "Save adjustment",
+      }
+    : {
+        dialogName:
+          kind === "income"
+            ? "编辑收入"
+            : kind === "expense"
+              ? "编辑支出"
+              : "编辑 Internal Transfer",
+        amountLabel: "金额",
+        noteLabel: "备注",
+        saveLabel: "保存更改",
+      };
+const createCopy = (kind: string) =>
+  kind === "Expense"
+    ? {
+        menuName: "支出",
+        dialogName: "记录支出",
+        amountLabel: "金额",
+        dateLabel: "Transaction 日期",
+        noteLabel: "备注",
+        submitLabel: "记录支出",
+      }
+    : kind === "Income"
+      ? {
+          menuName: "收入",
+          dialogName: "记录收入",
+          amountLabel: "金额",
+          dateLabel: "Transaction 日期",
+          noteLabel: "备注",
+          submitLabel: "记录收入",
+        }
+      : kind === "Internal Transfer"
+        ? {
+            menuName: "Internal Transfer",
+            dialogName: "Record internal transfer",
+            amountLabel: "Amount",
+            dateLabel: "Transaction date",
+            noteLabel: "Note",
+            submitLabel: "Record transfer",
+          }
+        : {
+            menuName: "Balance Adjustment",
+            dialogName: "Record balance adjustment",
+            amountLabel: "Target balance",
+            dateLabel: "Transaction date",
+            noteLabel: "Note",
+            submitLabel: "Record adjustment",
+          };
+
+for (const [kind, dependency, label] of [
+  ["income", "categories", "Category"],
+  ["expense", "currencies", "币种"],
+  ["internalTransfer", "accounts", "Account"],
+  ["balanceAdjustment", "currencies", "币种"],
+  ["balanceAdjustment", "accounts", "Account"],
 ] as const) {
   test(`${kind} edit: recovers only failed ${dependency} and preserves the draft`, async ({
     page,
@@ -147,30 +203,40 @@ for (const [kind, title, dependency, label] of [
       .getByRole("button", {
         name: new RegExp(
           `^编辑：${
-            title === "Income" ? "收入" : title === "Expense" ? "支出" : title
+            kind === "income"
+              ? "收入"
+              : kind === "expense"
+                ? "支出"
+                : kind === "internalTransfer"
+                  ? "Internal Transfer"
+                  : "Balance Adjustment"
           }`,
         ),
       })
       .click();
-    const dialog = page.getByRole("dialog", { name: `Edit ${title}` });
-    const amount = dialog.getByLabel(
-      kind === "balanceAdjustment" ? "Target balance" : "Amount",
-      { exact: true },
-    );
+    const copy = editCopy(kind);
+    const dialog = page.getByRole("dialog", { name: copy.dialogName });
+    const amount = dialog.getByLabel(copy.amountLabel, { exact: true });
     await amount.fill("42.25");
-    await dialog.getByLabel("Note", { exact: true }).fill("Keep edited draft");
+    await dialog
+      .getByLabel(copy.noteLabel, { exact: true })
+      .fill("Keep edited draft");
     api.failed.add(dependency);
     await page.evaluate(() =>
       window.dispatchEvent(new Event("visibilitychange")),
     );
-    const retry = dialog.getByRole("button", { name: `重试加载${label}` });
+    const retry = dialog.getByRole("button", {
+      name: new RegExp(`重试加载\\s*${label}`),
+    });
     await expect(retry).toBeEnabled({ timeout: 15_000 });
     const save = dialog.getByRole("button", {
-      name: kind === "balanceAdjustment" ? "Save adjustment" : "Save changes",
+      name: copy.saveLabel,
       exact: true,
     });
     await expect(save).toBeDisabled();
-    await expect(dialog.getByLabel("Note", { exact: true })).toBeFocused();
+    await expect(
+      dialog.getByLabel(copy.noteLabel, { exact: true }),
+    ).toBeFocused();
     await accessible(page);
     const before = [...api.requests];
     api.failed.clear();
@@ -183,9 +249,9 @@ for (const [kind, title, dependency, label] of [
     await expect(dialog.getByText(`${label}数据已恢复。`)).toBeVisible();
     await expect(retry).toBeFocused();
     await expect(amount).toHaveValue("42.25");
-    await expect(dialog.getByLabel("Note", { exact: true })).toHaveValue(
-      "Keep edited draft",
-    );
+    await expect(
+      dialog.getByLabel(copy.noteLabel, { exact: true }),
+    ).toHaveValue("Keep edited draft");
     await expect(save).toBeEnabled();
     expect(api.requests.slice(before.length)).toEqual([
       expect.stringMatching(new RegExp(`^GET .*/${dependency}$`)),
@@ -229,7 +295,9 @@ for (const [dependency, label] of [
     const entry = `/finance/transactions?ledger=${ledger.id}&from=2026-10-01&to=2026-10-31&account_id=${accounts[0].id}&category_id=${categories[0].id}`;
     await page.goto(entry);
     await expect(page.getByText(`正在加载${label}…`)).toBeVisible();
-    const retry = page.getByRole("button", { name: `重试加载${label}` });
+    const retry = page.getByRole("button", {
+      name: new RegExp(`重试加载\\s*${label}`),
+    });
     await expect(retry).toBeEnabled({ timeout: 15_000 });
     await expect(page.getByRole("alert")).not.toContainText(
       "private database address",
@@ -307,41 +375,50 @@ for (const [dependency, label] of [
   });
 }
 
-for (const [kind, title, amountLabel] of [
-  ["Expense", "Record expense", "Amount"],
-  ["Income", "Record income", "Amount"],
-  ["Internal Transfer", "Record internal transfer", "Amount"],
-  ["Balance Adjustment", "Record balance adjustment", "Target balance"],
+for (const kind of [
+  "Expense",
+  "Income",
+  "Internal Transfer",
+  "Balance Adjustment",
 ] as const) {
   test(`${kind}: dependency recovery retains the open form and its work`, async ({
     page,
     context,
   }) => {
     const api = await installApi(context, page);
+    const copy = createCopy(kind);
     await page.goto(`/finance/transactions?ledger=${ledger.id}`);
-    await page.getByRole("button", { name: "Record transaction" }).click();
-    await page.getByRole("menuitem", { name: kind, exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: title });
-    await dialog.getByLabel(amountLabel, { exact: true }).fill("42.25");
-    await dialog.getByLabel("Transaction date").fill(date);
-    await dialog.getByLabel("Note", { exact: true }).fill("Keep this draft");
+    await page.getByRole("button", { name: "记录 Transaction" }).click();
+    await page
+      .getByRole("menuitem", { name: copy.menuName, exact: true })
+      .click();
+    const dialog = page.getByRole("dialog", { name: copy.dialogName });
+    await dialog.getByLabel(copy.amountLabel, { exact: true }).fill("42.25");
+    await dialog.getByLabel(copy.dateLabel).fill(date);
+    await dialog
+      .getByLabel(copy.noteLabel, { exact: true })
+      .fill("Keep this draft");
     if (kind === "Expense") {
       await dialog
-        .getByRole("button", { name: "Record expense", exact: true })
+        .getByRole("button", { name: copy.submitLabel, exact: true })
         .click();
-      await expect(dialog.getByRole("alert")).toContainText(
-        "outcome is unknown",
-      );
+      await expect(dialog.getByRole("alert")).toContainText("结果未知");
     }
     const retained = await stored(page);
-    await dialog.getByLabel("Note", { exact: true }).fill("Keep edited draft");
+    await dialog
+      .getByLabel(copy.noteLabel, { exact: true })
+      .fill("Keep edited draft");
     api.failed.add("accounts");
     await page.evaluate(() =>
       window.dispatchEvent(new Event("visibilitychange")),
     );
-    const retry = dialog.getByRole("button", { name: "重试加载Account" });
+    const retry = dialog.getByRole("button", {
+      name: /重试加载\s*Account/,
+    });
     await expect(retry).toBeEnabled({ timeout: 15_000 });
-    await expect(dialog.getByLabel("Note", { exact: true })).toBeFocused();
+    await expect(
+      dialog.getByLabel(copy.noteLabel, { exact: true }),
+    ).toBeFocused();
     await accessible(page);
     const before = [...api.requests];
     api.failed.clear();
@@ -349,26 +426,28 @@ for (const [kind, title, amountLabel] of [
     await retry.focus();
     await page.keyboard.press("Enter");
     await expect(dialog.getByText("正在重试加载Account…")).toBeVisible();
-    await dialog.getByLabel("Note", { exact: true }).focus();
+    await dialog.getByLabel(copy.noteLabel, { exact: true }).focus();
     api.release();
     await expect(dialog.getByText("Account数据已恢复。")).toBeVisible();
-    await expect(dialog.getByLabel("Note", { exact: true })).toBeFocused();
-    await expect(dialog.getByLabel("Note", { exact: true })).toHaveValue(
-      "Keep edited draft",
-    );
-    await expect(dialog.getByLabel(amountLabel, { exact: true })).toHaveValue(
-      "42.25",
-    );
-    await expect(dialog.getByLabel("Transaction date")).toHaveValue(date);
+    await expect(
+      dialog.getByLabel(copy.noteLabel, { exact: true }),
+    ).toBeFocused();
+    await expect(
+      dialog.getByLabel(copy.noteLabel, { exact: true }),
+    ).toHaveValue("Keep edited draft");
+    await expect(
+      dialog.getByLabel(copy.amountLabel, { exact: true }),
+    ).toHaveValue("42.25");
+    await expect(dialog.getByLabel(copy.dateLabel)).toHaveValue(date);
     expect(api.requests.slice(before.length)).toEqual([
       `GET /api/finance/ledgers/${ledger.id}/accounts`,
     ]);
     expect(await stored(page)).toEqual(retained);
     if (kind === "Expense") {
       expect(retained).toHaveLength(1);
-      await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+      await dialog.getByRole("button", { name: "取消", exact: true }).click();
       await expect(
-        page.getByRole("button", { name: "Retry original submission" }),
+        page.getByRole("button", { name: "重试原始提交" }),
       ).toBeEnabled();
       expect(
         api.requests.filter((request) => request.startsWith("POST ")),

@@ -303,10 +303,14 @@ export async function stored(page: Page) {
     databaseName,
   );
 }
-export async function enter(page: Page) {
+export async function enter(page: Page, localized = false) {
   await page.goto(`/finance/accounts?ledger=${ledger.id}`);
   await expect(
-    page.getByRole("button", { name: "Retry original submission" }).first(),
+    page
+      .getByRole("button", {
+        name: localized ? "重试原始提交" : "Retry original submission",
+      })
+      .first(),
   ).toBeEnabled();
 }
 

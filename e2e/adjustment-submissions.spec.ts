@@ -223,7 +223,7 @@ async function create(
     .getByRole("button", {
       name:
         origin === "transactions"
-          ? "Record transaction"
+          ? "记录 Transaction"
           : "其他 Transaction 操作",
     })
     .first()
