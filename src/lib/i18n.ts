@@ -63,7 +63,7 @@ export const messages = {
       loading: (label: string) => `正在加载${label}…`,
       retrying: (label: string) => `正在重试加载${label}…`,
       failed: (label: string) =>
-        `无法加载${label}。当前 Ledger、筛选条件和草稿已保留，请重试。`,
+        `无法加载${label}。当前 {ledger}、筛选条件和草稿已保留，请重试。`,
       recovered: (label: string) => `${label}数据已恢复。`,
       retry: (label: string) => `重试加载${label}`,
     },
@@ -214,6 +214,146 @@ export const messages = {
       },
     },
     transactions: {
+      formReference: {
+        unavailableSuffix: "（不可用）",
+      },
+      formValidation: {
+        positiveAmount: "请输入大于零的普通十进制金额。",
+        integerDigits: "金额的整数位数过多。",
+        currencyUnavailable: "此 {account} 的金额币种不可用。",
+        fractionDigits: (currency: string, minorUnit: number) =>
+          minorUnit === 0
+            ? `${currency} 金额不能包含小数。`
+            : `${currency} 金额最多支持 ${minorUnit} 位小数。`,
+        activeAccount: "请选择启用的 {account}。",
+        activeCategory: "请选择启用的 {category} 或未分类。",
+        validDate: "请输入有效的 {transaction} 日期。",
+        trackingDate:
+          "请选择不早于 {account} 跟踪起始日期的 {transaction} 日期。",
+        noteLength: "备注不能超过 500 个字符。",
+        fields: "请检查 {transaction} 字段后重试。",
+        failed: "无法记录此 {transaction}，请重试。",
+        unavailable: "{transactions} 暂时不可用，请稍后重试。",
+        accountArchived: (label?: string) =>
+          `${label ? `所选 {account} ${label}` : "此 {account}"} 已归档。请选择其他启用的 {account}；其他输入已保留。`,
+        accountMissing: (label?: string) =>
+          `${label ? `所选 {account} ${label}` : "此 {account}"} 已不可用。请选择其他启用的 {account}；其他输入已保留。`,
+        accountProtected: (label?: string) =>
+          `${label ? `所选 {account} ${label}` : "此 {account}"} 受关联记录保护，不能用于普通 {transaction}。请选择其他启用的 {account}；其他输入已保留。`,
+        categoryArchived: (label?: string) =>
+          `${label ? `所选 {category} ${label}` : "此 {category}"} 已归档。请选择其他启用的 {category} 或未分类；其他输入已保留。`,
+        categoryMissing: (label?: string) =>
+          `${label ? `所选 {category} ${label}` : "此 {category}"} 已不可用。请选择其他启用的 {category} 或未分类；其他输入已保留。`,
+      },
+      recording: {
+        actionsLabel: "{transaction} 历史操作",
+        trigger: "记录 {transaction}",
+        noAccountGuidance:
+          "此 {ledger} 尚无 {account}。请先新建 {account}，再记录 {transaction}。",
+        archivedOnlyGuidance:
+          "此 {ledger} 只有已归档的 {account}。请取消归档或新建 {account}，再记录 {transaction}。",
+        transferUnavailableGuidance:
+          "{internalTransfer} 需要两个不同的启用 {account}，且币种相同。",
+        manageAccounts: "管理 {accounts}",
+        create: {
+          title: (kind: "expense" | "income") =>
+            `记录${kind === "expense" ? "支出" : "收入"}`,
+          description: (kind: "expense" | "income") =>
+            `在此 {ledger} 中记录一笔完整的${kind === "expense" ? "支出" : "收入"}。所选 {account} 决定币种，{transaction} 日期可以晚于今天。`,
+          amount: "金额",
+          date: "{transaction} 日期",
+          note: "备注",
+          optional: "选填",
+          selectAccount: "请选择 {account}",
+          selectedAccount: "所选 {account}",
+          selectedCategory: "所选 {category}",
+          uncategorized: "未分类",
+          amountCurrency: (currency: string) =>
+            `金额币种：${currency}，由所选 {account} 决定。`,
+          selectCurrencyAccount: "请选择 {account} 以确定币种。",
+          accountDescription:
+            "仅可选择启用的 {account}。所选 {account} 决定金额币种。",
+          categoryDescription: "{category} 可选；未分类即可完成分配。",
+          cancel: "取消",
+          close: "关闭",
+        },
+      },
+      edit: {
+        loadingTitle: "编辑 {transaction}",
+        title: (kind: "expense" | "income" | "internalTransfer") =>
+          kind === "expense"
+            ? "编辑支出"
+            : kind === "income"
+              ? "编辑收入"
+              : "编辑 {internalTransfer}",
+        description:
+          "此 {transaction} 的类型固定，不能更改。请完整填写替换内容；原有已归档的引用只能保留在原角色中。",
+        loadingDescription: "正在加载当前 {transaction}，随后可进行编辑。",
+        replacementPending: "正在替换此 {transaction}，请等待完成后再编辑。",
+        refreshing: "正在刷新此前替换后的 {transaction}。",
+        loadError: "无法加载 {transaction}，请重试。",
+        adjustmentWorkflow: "{balanceAdjustment} 编辑使用其专用流程。",
+        retry: "重试",
+        cancel: "取消",
+        close: "关闭",
+        save: "保存更改",
+        saving: "正在保存…",
+        amount: "金额",
+        account: "{account}",
+        sourceAccount: "转出 {account}",
+        destinationAccount: "转入 {account}",
+        category: "{category}",
+        date: "{transaction} 日期",
+        note: "备注",
+        selectAccount: "请选择 {account}",
+        selectedAccount: "所选 {account}",
+        selectedCategory: "所选 {category}",
+        uncategorized: "未分类",
+        amountCurrency: (currency: string | undefined) =>
+          currency ? `金额币种：${currency}。` : "金额币种：请选择 {account}。",
+        accountDescription: (archived: boolean) =>
+          `原有已归档的 {account} 可保留在此角色中；其他选择必须是已启用的 {account}。${archived ? " 所选 {account} 已归档。" : ""}`,
+        categoryDescription: (archived: boolean) =>
+          `原有已归档的 {category} 可保留；其他选择必须是已启用的 {category} 或未分类。${archived ? " 所选 {category} 已归档。" : ""}`,
+        errors: {
+          replacementInProgress:
+            "正在替换此 {transaction}。请等待完成后再编辑。",
+          referencesRefreshFailed: "无法刷新引用数据。请先重试再保存。",
+          accountCurrencyChanged:
+            "所选 {account} 的币种已改变。请重新选择后再保存。",
+          accountNotSelectable: "请选择原有 {account} 或已启用的 {account}。",
+          categoryNotSelectable:
+            "请选择原有 {category}、已启用的 {category} 或未分类。",
+          sourceCurrencyChanged:
+            "转出 {account} 的币种已改变。请重新选择后再保存。",
+          destinationCurrencyChanged:
+            "转入 {account} 的币种已改变。请重新选择后再保存。",
+          sourceNotSelectable:
+            "请选择原有转出 {account} 或已启用的 {account}。",
+          destinationNotSelectable: "请选择不同的原有或启用转入 {account}。",
+          destinationCurrencyMismatch:
+            "请选择与转出 {account} 币种相同的转入 {account}。",
+          checkAmountCurrency: "请根据所选 {account} 的币种检查金额。",
+          reviewReferences: "请检查所选引用后重试。",
+          kindImmutable:
+            "{transaction} 类型已改变或不能在此编辑。请重新加载 {transaction} 明细。",
+          protected:
+            "此 {transaction} 受已确认的关联记录保护，无法编辑。取消即可保持原记录不变。",
+          accountArchived:
+            "所选 {account} 已归档。请选择已启用的 {account}，或保留此 {transaction} 原有的 {account}。",
+          accountMissing: "所选 {account} 已不可用。请选择其他 {account}。",
+          categoryArchived:
+            "所选 {category} 已归档。请选择已启用的 {category}，或保留此 {transaction} 原有的 {category}。",
+          categoryMissing:
+            "所选 {category} 已不可用。请选择其他 {category} 或未分类。",
+          transferAccountChanged:
+            "所选 {account} 已改变。请检查转出与转入 {account} 后重试。",
+          validation: "请检查 {transaction} 字段后重试。",
+          replaceFailed: "无法替换此 {transaction}，请重试。",
+          uncertain:
+            "替换可能已成功，但无法验证结果。请先重新加载 {transaction} 明细，再决定是否编辑。",
+        },
+      },
       filters: {
         formLabel: "筛选 {transaction}",
         from: "起始日期",
@@ -410,21 +550,23 @@ export const messages = {
           `${label ? `所选 Account（${label}）` : "此 Account"}已归档。请选择其他启用的 Account；其他输入已保留。`,
         accountMissing: (label?: string) =>
           `${label ? `所选 Account（${label}）` : "此 Account"}已不可用。请选择其他启用的 Account；其他输入已保留。`,
+        accountProtected: (label?: string) =>
+          `${label ? `所选 Account（${label}）` : "此 Account"}受关联记录保护，不能用于普通 Transaction。请选择其他启用的 Account；其他输入已保留。`,
         categoryArchived: (label?: string) =>
           `${label ? `所选 Category（${label}）` : "此 Category"}已归档。请选择其他启用的 Category 或未分类；其他输入已保留。`,
         categoryMissing: (label?: string) =>
           `${label ? `所选 Category（${label}）` : "此 Category"}已不可用。请选择其他启用的 Category 或未分类；其他输入已保留。`,
       },
       recovery: {
-        heading: "Finance 提交记录",
+        heading: "{finance} 提交记录",
         userUnavailable:
-          "当前用户不可用或正在加载。Finance 创建与恢复需要启用的用户。",
+          "当前用户不可用或正在加载。{finance} 创建与恢复需要启用的用户。",
         storageTitle: "浏览器恢复不可用",
         reload: "重新加载恢复记录",
         notAdmitted: "命令未被接收",
-        created: "Transaction 已创建",
-        rejected: "Transaction 创建被拒绝",
-        unknown: "Transaction 结果未知",
+        created: "{transaction} 已创建",
+        rejected: "{transaction} 创建被拒绝",
+        unknown: "{transaction} 结果未知",
         description: (
           kind: "expense" | "income",
           amount: string,
@@ -435,44 +577,45 @@ export const messages = {
         titleDescription: (title: string, description: string) =>
           `${title}: ${description}`,
         saved: "结果已保存。确认结果后可移除此浏览器恢复记录。",
-        retained: "原始命令已保存在此浏览器中。查询结果不会创建 Transaction。",
-        originalLedger: (name: string) => `原始 Ledger：${name}`,
+        retained:
+          "原始命令已保存在此浏览器中。查询结果不会创建 {transaction}。",
+        originalLedger: (name: string) => `原始 {ledger}：${name}`,
         check: "查询结果",
         retry: "重试原始提交",
-        open: "打开 Transactions",
-        refresh: "刷新 Transaction 列表",
+        open: "打开 {transactions}",
+        refresh: "刷新 {transaction} 列表",
         acknowledge: "确认结果",
         rejectedGuidance:
-          "Transaction 命令被拒绝。请检查草稿；修改内容后需要新建提交。",
+          "{transaction} 命令被拒绝。请检查草稿；修改内容后需要新建提交。",
         notAdmittedGuidance: "此命令未被接收。请修正草稿后新建提交。",
         unknownGuidance:
-          "Transaction 结果未知。请查询结果或重试原始提交，不要再次提交草稿。",
+          "{transaction} 结果未知。请查询结果或重试原始提交，不要再次提交草稿。",
         confirmed:
-          "已确认 Transaction 创建成功。可在 Transactions 查看当前状态。",
+          "已确认 {transaction} 创建成功。可在 {transactions} 查看当前状态。",
         resourceUnavailable:
-          "已确认 Transaction 创建成功。此 Transaction 当前不可用，不会重新创建。",
+          "已确认 {transaction} 创建成功。此 {transaction} 当前不可用，不会重新创建。",
         refreshFailed:
-          "已确认 Transaction 创建成功。无法刷新 Transaction 列表，请重试刷新，不要再次创建。",
+          "已确认 {transaction} 创建成功。无法刷新 {transaction} 列表，请重试刷新，不要再次创建。",
         conflict:
           "提交标识与另一命令冲突，恢复已阻止。请勿重试或创建替代提交。",
-        update: "请先更新 Core Console 再恢复此提交。原始命令与版本已保留。",
+        update: "请先更新 {coreConsole} 再恢复此提交。原始命令与版本已保留。",
         access: "当前无访问权限。请返回原始启用用户以恢复此提交。",
         unfinished: "原始提交尚未完成，请主动重试原始提交以继续。",
         failed: "无法完成恢复。请再次查询结果，原始提交已保留。",
         preparationFailed:
           "浏览器准备失败，未发送任何请求。请重新加载恢复记录后重试。",
         storageUnavailable:
-          "浏览器存储不可用。请启用 IndexedDB 后再在 Finance 中创建。",
+          "浏览器存储不可用。请启用 IndexedDB 后再在 {finance} 中创建。",
         storageBlocked:
-          "浏览器存储升级被阻止。请关闭其他 Core Console 标签页后重新加载，并保留已有提交记录。",
+          "浏览器存储升级被阻止。请关闭其他 {coreConsole} 标签页后重新加载，并保留已有提交记录。",
         storageOpenFailed:
           "无法打开浏览器存储。请重新加载页面，勿清除站点数据。",
         storageIncompatible:
-          "浏览器恢复存储不兼容。请更新或重新加载 Core Console，勿清除站点数据。",
+          "浏览器恢复存储不兼容。请更新或重新加载 {coreConsole}，勿清除站点数据。",
         storageWriteFailed:
           "浏览器存储写入失败。已提交命令仍可恢复，请重新加载页面，勿清除站点数据。",
         damaged:
-          "保留的提交不兼容或已损坏，恢复已阻止。请更新或重新加载 Core Console，勿清除站点数据。",
+          "保留的提交不兼容或已损坏，恢复已阻止。请更新或重新加载 {coreConsole}，勿清除站点数据。",
         commandChanged: "保留的命令已改变，恢复已阻止。",
         evidenceMismatch: "提交证据不匹配，恢复已阻止。",
         conflictingEvidence: "结果证据冲突，恢复已阻止。",
@@ -484,7 +627,7 @@ export const messages = {
         responseMismatch: "响应证据与此提交不匹配。请查询结果，勿再次创建。",
         outcomeMismatch: "结果证据与原始命令不匹配，恢复已阻止。",
         lookupMismatch: "查询证据与原始命令不匹配，恢复已阻止。",
-        userRequired: "Finance 创建需要启用的用户及可用的浏览器存储。",
+        userRequired: "{finance} 创建需要启用的用户及可用的浏览器存储。",
       },
     },
   },

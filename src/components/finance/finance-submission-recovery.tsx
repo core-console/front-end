@@ -2,9 +2,9 @@ import {
   submissionLabel,
   submissionDescription,
   rejectionMessage,
-  isQuickEntrySubmission,
+  isLocalizedTransactionSubmission,
 } from "./submission-journal";
-import { locale, messages } from "@/lib/i18n";
+import { locale, localizeTerms, localizeTermsText, messages } from "@/lib/i18n";
 
 import { Link, useLocation } from "react-router";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -24,32 +24,45 @@ export function FinanceSubmissionRecovery({
   const overview =
     location.pathname === "/finance/overview" &&
     ledgers.some((ledger) => ledger.id === ledgerId);
-  const hasQuickEntry = journal.records.some(isQuickEntrySubmission);
+  const transactionsSurface =
+    location.pathname === "/finance/transactions" ||
+    location.pathname.startsWith("/finance/transactions/");
+  const hasLocalizedTransaction = journal.records.some(
+    isLocalizedTransactionSubmission,
+  );
+  const localizedContent = transactionsSurface || hasLocalizedTransaction;
+  const localizedStatus = localizedContent || overview;
   return (
     <section
-      aria-label="Finance submission recovery"
-      lang="en"
+      aria-label={
+        localizedContent
+          ? localizeTermsText(copy.heading)
+          : "Finance submission recovery"
+      }
+      lang={localizedContent ? locale : "en"}
       className="flex flex-col gap-3"
     >
       {!journal.ready && !journal.storageError ? (
         <p
           role="status"
           className="text-sm text-muted-foreground"
-          lang={overview ? locale : "en"}
+          lang={localizedStatus ? locale : "en"}
         >
-          {overview
-            ? copy.userUnavailable
+          {localizedStatus
+            ? localizeTerms(copy.userUnavailable)
             : "Current User is unavailable or loading. Finance creation and recovery require an active user."}
         </p>
       ) : null}
       {journal.storageError ? (
-        <Alert variant="destructive" lang={overview ? locale : "en"}>
+        <Alert variant="destructive" lang={localizedStatus ? locale : "en"}>
           <AlertTitle>
-            {overview ? copy.storageTitle : "Browser recovery unavailable"}
+            {localizedStatus
+              ? localizeTerms(copy.storageTitle)
+              : "Browser recovery unavailable"}
           </AlertTitle>
           <AlertDescription>
-            {overview
-              ? journal.storageError.localizedMessage
+            {localizedStatus
+              ? localizeTerms(journal.storageError.localizedMessage)
               : journal.storageError.message}
           </AlertDescription>
           <Button
@@ -57,16 +70,18 @@ export function FinanceSubmissionRecovery({
             size="sm"
             variant="outline"
           >
-            {overview ? copy.reload : "Reload recovery"}
+            {localizedStatus ? localizeTerms(copy.reload) : "Reload recovery"}
           </Button>
         </Alert>
       ) : null}
       {journal.records.length ? (
         <h2
           className="text-base font-semibold"
-          lang={hasQuickEntry ? locale : "en"}
+          lang={localizedContent ? locale : "en"}
         >
-          {hasQuickEntry ? copy.heading : "Finance submissions"}
+          {localizedContent
+            ? localizeTerms(copy.heading)
+            : "Finance submissions"}
         </h2>
       ) : null}
       {journal.records.map((record) => {
@@ -81,7 +96,7 @@ export function FinanceSubmissionRecovery({
           record.state === "resolved" ? record.resolution : null;
         const outcome =
           resolution?.kind === "receipt" ? resolution.receipt.outcome : null;
-        const localized = isQuickEntrySubmission(record);
+        const localized = isLocalizedTransactionSubmission(record);
         const label = submissionLabel(record);
         const description =
           localized &&
@@ -118,37 +133,42 @@ export function FinanceSubmissionRecovery({
         const accessibleTitle = localized
           ? copy.titleDescription(title, description)
           : `${title}: ${description}`;
+        const storeMessage = journal.messages[record.submissionId];
+        const descriptionCopy = storeMessage
+          ? localized
+            ? localizeTerms(storeMessage)
+            : storeMessage
+          : record.integrityBlocked
+            ? localized
+              ? localizeTerms(copy.conflict)
+              : "Submission identity conflict. Recovery is blocked; do not create a replacement."
+            : resolution
+              ? outcome?.kind === "rejected"
+                ? localized
+                  ? localizeTerms(copy.rejectedGuidance)
+                  : `${rejectionMessage(record)} Corrected content needs a new submission.`
+                : localized
+                  ? localizeTerms(copy.saved)
+                  : "The outcome is saved. Acknowledge it to remove this browser recovery record."
+              : localized
+                ? localizeTerms(copy.retained)
+                : `The original command is saved in this browser. Checking its outcome does not create a ${label}.`;
         return (
           <Alert
             key={record.submissionId}
             lang={localized ? locale : "en"}
             role="status"
-            aria-label={accessibleTitle}
+            aria-label={
+              localized ? localizeTermsText(accessibleTitle) : accessibleTitle
+            }
           >
             <AlertTitle>
               <span className="[overflow-wrap:anywhere]">
-                {accessibleTitle}
+                {localized ? localizeTerms(accessibleTitle) : accessibleTitle}
               </span>
             </AlertTitle>
             <AlertDescription>
-              <p>
-                {journal.messages[record.submissionId] ??
-                  (record.integrityBlocked
-                    ? localized
-                      ? copy.conflict
-                      : "Submission identity conflict. Recovery is blocked; do not create a replacement."
-                    : resolution
-                      ? outcome?.kind === "rejected"
-                        ? localized
-                          ? copy.rejectedGuidance
-                          : `${rejectionMessage(record)} Corrected content needs a new submission.`
-                        : localized
-                          ? copy.saved
-                          : "The outcome is saved. Acknowledge it to remove this browser recovery record."
-                      : localized
-                        ? copy.retained
-                        : `The original command is saved in this browser. Checking its outcome does not create a ${label}.`)}
-              </p>
+              <p>{descriptionCopy}</p>
               {record.operation === "createFinanceAccount" ? (
                 <p className="[overflow-wrap:anywhere]">
                   Opening balance: {record.body.openingBalance.amount}{" "}
@@ -167,8 +187,10 @@ export function FinanceSubmissionRecovery({
               {record.targetLedgerId ? (
                 <p className="[overflow-wrap:anywhere]">
                   {localized ? (
-                    copy.originalLedger(
-                      originalLedger?.name ?? record.targetLedgerId,
+                    localizeTerms(
+                      copy.originalLedger(
+                        originalLedger?.name ?? record.targetLedgerId,
+                      ),
                     )
                   ) : (
                     <>
@@ -222,7 +244,7 @@ export function FinanceSubmissionRecovery({
                           }
                         >
                           {localized ? (
-                            copy.open
+                            localizeTerms(copy.open)
                           ) : (
                             <>
                               Open{" "}
@@ -259,7 +281,7 @@ export function FinanceSubmissionRecovery({
                         variant="outline"
                       >
                         {localized
-                          ? copy.refresh
+                          ? localizeTerms(copy.refresh)
                           : record.operation === "createBalanceAdjustment"
                             ? "Refresh Finance resources"
                             : record.operation === "createFinanceSettlement"

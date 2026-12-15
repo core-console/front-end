@@ -37,15 +37,20 @@ import {
   type FinanceTransactionResponseOutput,
   type TransactionHistoryPageResponseOutput,
 } from "@/api/generated/schemas";
-import { buildAccountWorkflowLabels } from "@/components/finance/account-identity";
-import { categoryWorkflowLabel } from "@/components/finance/category-identity";
 import {
   getTransactionDeletion,
   useTransactionDeletion,
 } from "@/components/finance/transaction-deletion";
 import { reconcileOrdinaryReplacementHistories } from "@/components/finance/transaction-history-cache";
 import { TransactionDependencyStatus } from "@/components/finance/transaction-dependency-status";
-import { glossary, messages } from "@/lib/i18n";
+import { buildWorkflowReferenceLabels } from "@/components/finance/transaction-form-identity";
+import {
+  glossary,
+  locale,
+  localizeTerms,
+  localizeTermsText,
+  messages,
+} from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -82,11 +87,8 @@ type FieldName =
   | "transactionDate"
   | "note";
 type Reference = { id: string; name: string; status: "active" | "archived" };
-const label = {
-  income: "Income",
-  expense: "Expense",
-  internalTransfer: "Internal Transfer",
-} as const;
+const editCopy = messages.finance.transactions.edit;
+const validationCopy = messages.finance.transactions.formValidation;
 const decimal = /^\d+(?:\.\d+)?$/;
 
 // A replacement owns its identity from preflight through cache reconciliation,
@@ -287,6 +289,8 @@ export function TransactionEditDialog({
         showCloseButton={!busy}
         aria-busy={busy}
         className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-md"
+        closeLabel={editCopy.close}
+        lang={locale}
       >
         {editTransaction && (!replacementPending || pending.current) ? (
           <EditForm
@@ -301,26 +305,26 @@ export function TransactionEditDialog({
         ) : (
           <>
             <DialogHeader>
-              <DialogTitle>Edit transaction</DialogTitle>
+              <DialogTitle>{localizeTerms(editCopy.loadingTitle)}</DialogTitle>
               <DialogDescription>
-                {replacementPending
-                  ? "Replacement in progress. Wait for it to finish before editing this Transaction."
-                  : needsFreshDetail
-                    ? "Refreshing the Transaction after its earlier replacement."
-                    : "Loading the current Transaction before editing."}
+                {localizeTerms(
+                  replacementPending
+                    ? editCopy.replacementPending
+                    : needsFreshDetail
+                      ? editCopy.refreshing
+                      : editCopy.loadingDescription,
+                )}
               </DialogDescription>
             </DialogHeader>
             {refreshFailed || (query.isError && status(query.error) !== 404) ? (
-              <p role="alert">Transaction could not be loaded. Try again.</p>
+              <p role="alert">{localizeTerms(editCopy.loadError)}</p>
             ) : null}
             {ready && query.data?.kind === "balanceAdjustment" ? (
-              <p role="alert">
-                Balance Adjustment editing uses its own workflow.
-              </p>
+              <p role="alert">{localizeTerms(editCopy.adjustmentWorkflow)}</p>
             ) : null}
             <DialogFooter>
               <Button onClick={onClose} type="button" variant="outline">
-                Cancel
+                {editCopy.cancel}
               </Button>
               {refreshFailed ||
               (query.isError && status(query.error) !== 404) ? (
@@ -331,7 +335,7 @@ export function TransactionEditDialog({
                   }}
                   type="button"
                 >
-                  Retry
+                  {editCopy.retry}
                 </Button>
               ) : null}
             </DialogFooter>
@@ -410,6 +414,9 @@ function EditForm({
     transaction.transactionDate,
   );
   const [note, setNote] = useState(transaction.note ?? "");
+  const [rememberedReferences, setRememberedReferences] = useState<
+    Partial<Record<FieldName, Reference>>
+  >({});
   const [errors, setErrors] = useState<Partial<Record<FieldName, string>>>({});
   const [serverFieldToFocus, setServerFieldToFocus] = useState<
     "accountId" | "categoryId" | null
@@ -438,7 +445,6 @@ function EditForm({
 
   const accounts = accountsQuery.data ?? [];
   const categories = categoriesQuery.data ?? [];
-  const accountLabels = buildAccountWorkflowLabels(accounts);
   const originalAccount =
     transaction.kind === "internalTransfer" ? null : transaction.account;
   const originalSource =
@@ -451,6 +457,88 @@ function EditForm({
     transaction.kind === "internalTransfer"
       ? null
       : (transaction.categoryAllocations[0]?.category ?? null);
+  const rememberedAccounts = [
+    rememberedReferences.accountId,
+    rememberedReferences.sourceAccountId,
+    rememberedReferences.destinationAccountId,
+  ].filter((reference): reference is Reference => reference !== undefined);
+  const rememberCategoryReference = rememberedReferences.categoryId;
+  const accountReferences: Reference[] = [...accounts];
+  for (const reference of [
+    originalAccount,
+    originalSource,
+    originalDestination,
+    ...rememberedAccounts,
+  ]) {
+    if (
+      reference &&
+      !accountReferences.some((item) => item.id === reference.id)
+    )
+      accountReferences.push(reference);
+  }
+  const categoryReferences: Reference[] = [...categories];
+  for (const reference of [originalCategory, rememberCategoryReference]) {
+    if (
+      reference &&
+      !categoryReferences.some((item) => item.id === reference.id)
+    )
+      categoryReferences.push(reference);
+  }
+  const accountLabels = buildWorkflowReferenceLabels(
+    accountReferences,
+    "Account",
+  );
+  const categoryLabels = buildWorkflowReferenceLabels(
+    categoryReferences,
+    "Category",
+  );
+  const rememberReference = (role: FieldName, reference: Reference | null) => {
+    setRememberedReferences((current) => {
+      const existing = current[role];
+      if (!reference)
+        return existing ? { ...current, [role]: undefined } : current;
+      if (
+        existing &&
+        existing.id === reference.id &&
+        existing.name === reference.name &&
+        existing.status === reference.status
+      )
+        return current;
+      return {
+        ...current,
+        [role]: {
+          id: reference.id,
+          name: reference.name,
+          status: reference.status,
+        },
+      };
+    });
+  };
+  const rememberAccount = (role: FieldName, id: string) => {
+    const account = accounts.find((item) => item.id === id);
+    rememberReference(
+      role,
+      account
+        ? { id: account.id, name: account.name, status: account.status }
+        : null,
+    );
+  };
+  const rememberCategory = (id: string) => {
+    const category = categories.find((item) => item.id === id);
+    rememberReference(
+      "categoryId",
+      category
+        ? { id: category.id, name: category.name, status: category.status }
+        : null,
+    );
+  };
+  const originalReference = (
+    original: Reference | null,
+    list: ReadonlyArray<Reference>,
+  ): Reference | null => {
+    if (!original) return null;
+    return list.find((item) => item.id === original.id) ?? original;
+  };
   const currencyCode =
     transaction.kind === "internalTransfer" ? sourceCurrency : accountCurrency;
   const currency = currenciesQuery.data?.find(
@@ -463,19 +551,10 @@ function EditForm({
       (categoriesQuery.isSuccess && !categoriesQuery.isRefetchError)) &&
     currenciesQuery.isSuccess &&
     !currenciesQuery.isRefetchError;
-
-  const referenceLabel = (reference: Reference | null, id: string) => {
-    if (!reference) return "Selected reference";
-    const account = accounts.find((item) => item.id === id);
-    const duplicate =
-      accounts.filter((item) => item.name === reference.name).length > 1;
-    const name = account
-      ? (accountLabels.get(id) ?? reference.name)
-      : duplicate
-        ? `${reference.name}, Account ID ${id}`
-        : reference.name;
-    return `${name}${reference.status === "archived" || account?.status === "archived" ? " (archived)" : ""}`;
-  };
+  const unavailableAccountOption = (reference: Reference) =>
+    accountLabels.unavailableText(reference);
+  const unavailableCategoryOption = (reference: Reference) =>
+    categoryLabels.unavailableText(reference);
   const selectableAccount = (
     id: string,
     original: Reference | null,
@@ -576,24 +655,24 @@ function EditForm({
     if (locked.current || uncertainResult) return;
     const lockKey = replacementKey(ledgerId, transaction.id);
     if (isReplacementPending(lockKey)) {
-      setServerError(
-        "Replacement in progress. Wait for it to finish before editing this Transaction.",
-      );
+      setServerError(editCopy.errors.replacementInProgress);
       return;
     }
     const next: Partial<Record<FieldName, string>> = {};
     const trimmedNote = note.trim();
     if (!decimal.test(amount) || !/[1-9]/.test(amount))
-      next.amount = "Enter a positive plain decimal amount.";
+      next.amount = validationCopy.positiveAmount;
     else if (amount.split(".", 1)[0]!.replace(/^0+/, "").length > 131_072)
-      next.amount = "Amount has too many integer digits.";
-    else if (!currency) next.amount = "Amount currency is unavailable.";
+      next.amount = validationCopy.integerDigits;
+    else if (!currency) next.amount = validationCopy.currencyUnavailable;
     else if ((amount.split(".")[1]?.length ?? 0) > currency.minorUnit)
-      next.amount = `${currency.code} amounts support at most ${currency.minorUnit} fractional digits.`;
+      next.amount = validationCopy.fractionDigits(
+        currency.code,
+        currency.minorUnit,
+      );
     if (!FinanceRequestDate.safeParse(transactionDate).success)
-      next.transactionDate = "Enter a valid Transaction Date.";
-    if ([...trimmedNote].length > 500)
-      next.note = "Note must be 500 characters or fewer.";
+      next.transactionDate = validationCopy.validDate;
+    if ([...trimmedNote].length > 500) next.note = validationCopy.noteLength;
     setErrors(next);
     if (Object.keys(next).length) {
       focusError(next);
@@ -605,9 +684,7 @@ function EditForm({
     if (!claimReplacement(lockKey)) {
       locked.current = false;
       pending.current = false;
-      setServerError(
-        "Replacement in progress. Wait for it to finish before editing this Transaction.",
-      );
+      setServerError(editCopy.errors.replacementInProgress);
       return;
     }
     onBusyChange(true);
@@ -634,9 +711,7 @@ function EditForm({
         currencyResult.isRefetchError
       ) {
         if (mounted.current)
-          setServerError(
-            "References could not be refreshed. Retry before saving.",
-          );
+          setServerError(editCopy.errors.referencesRefreshFailed);
         return;
       }
       const freshAccounts = accountResult.data;
@@ -657,10 +732,9 @@ function EditForm({
       if (transaction.kind === "internalTransfer") {
         if (freshCurrencyCode !== sourceCurrency)
           referenceErrors.sourceAccountId =
-            "The Source Account currency changed. Select it again before saving.";
+            editCopy.errors.sourceCurrencyChanged;
         if (!selectableAccount(sourceAccountId, originalSource, freshAccounts))
-          referenceErrors.sourceAccountId =
-            "Choose the existing Source Account or an active Account.";
+          referenceErrors.sourceAccountId = editCopy.errors.sourceNotSelectable;
         if (
           !selectableAccount(
             destinationAccountId,
@@ -670,7 +744,7 @@ function EditForm({
           destinationAccountId === sourceAccountId
         )
           referenceErrors.destinationAccountId =
-            "Choose a distinct existing or active Destination Account.";
+            editCopy.errors.destinationNotSelectable;
         const freshDestinationCurrency =
           destinationAccountId === originalDestination?.id
             ? originalCurrency
@@ -678,17 +752,15 @@ function EditForm({
                 ?.currency;
         if (freshDestinationCurrency !== destinationCurrency)
           referenceErrors.destinationAccountId =
-            "The Destination Account currency changed. Select it again before saving.";
+            editCopy.errors.destinationCurrencyChanged;
         else if (freshDestinationCurrency !== freshCurrencyCode)
           referenceErrors.destinationAccountId =
-            "Choose a Destination Account in the Source Account currency.";
+            editCopy.errors.destinationCurrencyMismatch;
       } else {
         if (freshCurrencyCode !== accountCurrency)
-          referenceErrors.accountId =
-            "The Account currency changed. Select it again before saving.";
+          referenceErrors.accountId = editCopy.errors.accountCurrencyChanged;
         if (!selectableAccount(accountId, originalAccount, freshAccounts))
-          referenceErrors.accountId =
-            "Choose the existing Account or an active Account.";
+          referenceErrors.accountId = editCopy.errors.accountNotSelectable;
         if (
           categoryId &&
           categoryId !== originalCategory?.id &&
@@ -696,15 +768,13 @@ function EditForm({
             (item) => item.id === categoryId && item.status === "active",
           )
         )
-          referenceErrors.categoryId =
-            "Choose the existing Category, an active Category, or Uncategorized.";
+          referenceErrors.categoryId = editCopy.errors.categoryNotSelectable;
       }
       if (
         !freshCurrency ||
         (amount.split(".")[1]?.length ?? 0) > freshCurrency.minorUnit
       )
-        referenceErrors.amount =
-          "Check the amount against the selected Account currency.";
+        referenceErrors.amount = editCopy.errors.checkAmountCurrency;
       const relevant =
         transaction.kind === "internalTransfer"
           ? [sourceAccountId, destinationAccountId]
@@ -715,12 +785,11 @@ function EditForm({
           return account && transactionDate < account.trackingStartDate;
         })
       )
-        referenceErrors.transactionDate =
-          "Choose a Transaction Date on or after the Account Tracking Start Date.";
+        referenceErrors.transactionDate = validationCopy.trackingDate;
       if (Object.keys(referenceErrors).length) {
         if (mounted.current) {
           setErrors(referenceErrors);
-          setServerError("Review the selected references and try again.");
+          setServerError(editCopy.errors.reviewReferences);
           focusError(referenceErrors);
         }
         return;
@@ -776,15 +845,13 @@ function EditForm({
       }
       if (responseReceived) {
         setUncertainResult(true);
-        setServerError(
-          "Replacement may have succeeded, but the result could not be verified. Reload Transaction detail before editing again.",
-        );
+        setServerError(editCopy.errors.uncertain);
         return;
       }
-      if (code === "finance_transaction_kind_immutable")
-        setServerError(
-          "Transaction kind changed or cannot be edited here. Reload Transaction detail.",
-        );
+      if (code === "finance_linked_record_protected")
+        setServerError(editCopy.errors.protected);
+      else if (code === "finance_transaction_kind_immutable")
+        setServerError(editCopy.errors.kindImmutable);
       else if (
         transaction.kind !== "internalTransfer" &&
         (code === "finance_account_archived" ||
@@ -793,11 +860,12 @@ function EditForm({
         const next = {
           accountId:
             code === "finance_account_archived"
-              ? "The selected Account is archived. Choose an active Account or retain this Transaction's original Account."
-              : "The selected Account is no longer available. Choose another Account.",
+              ? editCopy.errors.accountArchived
+              : editCopy.errors.accountMissing,
         };
         setErrors(next);
         setServerFieldToFocus("accountId");
+        void accountsQuery.refetch();
       } else if (
         transaction.kind !== "internalTransfer" &&
         (code === "finance_category_archived" ||
@@ -806,21 +874,20 @@ function EditForm({
         const next = {
           categoryId:
             code === "finance_category_archived"
-              ? "The selected Category is archived. Choose an active Category or retain this Transaction's original Category."
-              : "The selected Category is no longer available. Choose another Category or Uncategorized.",
+              ? editCopy.errors.categoryArchived
+              : editCopy.errors.categoryMissing,
         };
         setErrors(next);
         setServerFieldToFocus("categoryId");
+        void categoriesQuery.refetch();
       } else if (
         code === "finance_account_archived" ||
         code === "finance_account_not_found"
       )
-        setServerError(
-          "A selected Account changed. Review the Source and Destination Accounts, then retry.",
-        );
+        setServerError(editCopy.errors.transferAccountChanged);
       else if (code === "validation_error")
-        setServerError("Check the Transaction fields and try again.");
-      else setServerError("Transaction could not be replaced. Try again.");
+        setServerError(editCopy.errors.validation);
+      else setServerError(editCopy.errors.replaceFailed);
     } finally {
       releaseReplacement(lockKey);
       locked.current = false;
@@ -839,14 +906,30 @@ function EditForm({
     currencyFilter?: string,
   ) {
     const selected = accounts.find((item) => item.id === value);
-    const originalId = original?.id;
+    const originalCurrent = originalReference(original, accounts);
     const originalOption =
-      original &&
+      originalCurrent &&
       !accounts.some(
-        (item) => item.id === originalId && item.status === "active",
+        (item) => item.id === originalCurrent.id && item.status === "active",
       )
-        ? original
+        ? originalCurrent
         : null;
+    const remembered =
+      rememberedReferences[role]?.id === value
+        ? rememberedReferences[role]
+        : undefined;
+    const selectedReference: Reference | null =
+      selected ??
+      remembered ??
+      (originalCurrent?.id === value
+        ? originalCurrent
+        : value
+          ? {
+              id: value,
+              name: localizeTermsText(editCopy.selectedAccount),
+              status: "active",
+            }
+          : null);
     const choices = accounts.filter(
       (item) =>
         item.status === "active" &&
@@ -857,10 +940,10 @@ function EditForm({
       <Field data-invalid={Boolean(errors[role])} key={role}>
         <FieldLabel htmlFor={`edit-${role}`}>
           {role === "accountId"
-            ? "Account"
+            ? localizeTerms(editCopy.account)
             : role === "sourceAccountId"
-              ? "Source Account"
-              : "Destination Account"}
+              ? localizeTerms(editCopy.sourceAccount)
+              : localizeTerms(editCopy.destinationAccount)}
         </FieldLabel>
         <NativeSelect
           id={`edit-${role}`}
@@ -871,19 +954,22 @@ function EditForm({
                 ? sourceRef
                 : destinationRef
           }
+          aria-describedby={`edit-${role}-description`}
           aria-invalid={Boolean(errors[role])}
           aria-errormessage={errors[role] ? `edit-${role}-error` : undefined}
           disabled={busy || !currentReferences}
           value={value}
           onChange={(event) => {
             const next = event.target.value;
-            if (role === "accountId") setAccountId(next);
-            if (role === "accountId")
+            rememberAccount(role, next);
+            if (role === "accountId") {
+              setAccountId(next);
               setAccountCurrency(
                 next === originalAccount?.id
                   ? originalCurrency
                   : accounts.find((item) => item.id === next)?.currency,
               );
+            }
             if (role === "sourceAccountId") {
               setSourceAccountId(next);
               setSourceCurrency(
@@ -903,50 +989,82 @@ function EditForm({
             clear(role);
           }}
         >
-          <NativeSelectOption value="">Select an Account</NativeSelectOption>
+          <NativeSelectOption value="">
+            {localizeTermsText(editCopy.selectAccount)}
+          </NativeSelectOption>
           {originalOption ? (
             <NativeSelectOption value={originalOption.id}>
-              {referenceLabel(originalOption, originalOption.id)} ·{" "}
-              {originalCurrency}
+              {accountLabels.text(originalOption)} · {originalCurrency}
             </NativeSelectOption>
           ) : null}
           {value &&
           value !== originalOption?.id &&
-          !choices.some((item) => item.id === value) ? (
+          !choices.some((item) => item.id === value) &&
+          selectedReference ? (
             <NativeSelectOption disabled value={value}>
-              {selected ? accountLabels.get(value) : "Selected Account"}{" "}
-              (unavailable in this role), Account ID {value}
+              {unavailableAccountOption(selectedReference)}
             </NativeSelectOption>
           ) : null}
           {choices.map((item) => (
             <NativeSelectOption key={item.id} value={item.id}>
-              {accountLabels.get(item.id)} · {item.currency}
+              {accountLabels.text(item)} · {item.currency}
             </NativeSelectOption>
           ))}
         </NativeSelect>
-        <FieldDescription>
-          Existing archived Account may stay in this role. Other choices must be
-          active.
-          {selected?.status === "archived"
-            ? " Selected Account is archived."
-            : ""}
+        <FieldDescription id={`edit-${role}-description`}>
+          {localizeTerms(
+            editCopy.accountDescription(
+              selectedReference?.status === "archived",
+            ),
+          )}
         </FieldDescription>
-        <FieldError id={`edit-${role}-error`}>{errors[role]}</FieldError>
+        <FieldError id={`edit-${role}-error`}>
+          {localizeTerms(errors[role] ?? "")}
+        </FieldError>
       </Field>
     );
   }
 
+  const originalCategoryCurrent = originalReference(
+    originalCategory,
+    categories,
+  );
+  const originalCategoryOption =
+    originalCategoryCurrent &&
+    !categories.some(
+      (item) =>
+        item.id === originalCategoryCurrent.id && item.status === "active",
+    )
+      ? originalCategoryCurrent
+      : null;
+  const rememberedCategory =
+    rememberedReferences.categoryId?.id === categoryId
+      ? rememberedReferences.categoryId
+      : undefined;
+  const selectedCategoryReference: Reference | null = categoryId
+    ? (categories.find((item) => item.id === categoryId) ??
+      rememberedCategory ??
+      (originalCategoryCurrent?.id === categoryId
+        ? originalCategoryCurrent
+        : {
+            id: categoryId,
+            name: localizeTermsText(editCopy.selectedCategory),
+            status: "active",
+          }))
+    : null;
+
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Edit {label[transaction.kind]}</DialogTitle>
+        <DialogTitle>
+          {localizeTerms(editCopy.title(transaction.kind))}
+        </DialogTitle>
         <DialogDescription>
-          {label[transaction.kind]} is fixed for this Transaction. Replace every
-          field; existing archived references may stay in their original roles.
+          {localizeTerms(editCopy.description)}
         </DialogDescription>
       </DialogHeader>
       <form
-        aria-label={`Edit ${label[transaction.kind]}`}
+        aria-label={localizeTermsText(editCopy.title(transaction.kind))}
         className="flex flex-col gap-4"
         noValidate
         onSubmit={(event) => void submit(event)}
@@ -970,9 +1088,10 @@ function EditForm({
             accountOptions("accountId", accountId, originalAccount)
           )}
           <Field data-invalid={Boolean(errors.amount)}>
-            <FieldLabel htmlFor="edit-amount">Amount</FieldLabel>
+            <FieldLabel htmlFor="edit-amount">{editCopy.amount}</FieldLabel>
             <Input
               id="edit-amount"
+              aria-describedby="edit-amount-description"
               aria-invalid={Boolean(errors.amount)}
               aria-errormessage={
                 errors.amount ? "edit-amount-error" : undefined
@@ -986,17 +1105,22 @@ function EditForm({
                 clear("amount");
               }}
             />
-            <FieldDescription>
-              Amount currency: {currencyCode ?? "select an Account"}.
+            <FieldDescription id="edit-amount-description">
+              {localizeTerms(editCopy.amountCurrency(currencyCode))}
             </FieldDescription>
-            <FieldError id="edit-amount-error">{errors.amount}</FieldError>
+            <FieldError id="edit-amount-error">
+              {localizeTerms(errors.amount ?? "")}
+            </FieldError>
           </Field>
           {transaction.kind !== "internalTransfer" ? (
             <Field data-invalid={Boolean(errors.categoryId)}>
-              <FieldLabel htmlFor="edit-category">Category</FieldLabel>
+              <FieldLabel htmlFor="edit-category">
+                {localizeTerms(editCopy.category)}
+              </FieldLabel>
               <NativeSelect
                 id="edit-category"
                 ref={categoryRef}
+                aria-describedby="edit-category-description"
                 aria-invalid={Boolean(errors.categoryId)}
                 aria-errormessage={
                   errors.categoryId ? "edit-category-error" : undefined
@@ -1004,51 +1128,54 @@ function EditForm({
                 disabled={busy || !currentReferences}
                 value={categoryId}
                 onChange={(event) => {
+                  rememberCategory(event.target.value);
                   setCategoryId(event.target.value);
                   clear("categoryId");
                 }}
               >
-                <NativeSelectOption value="">Uncategorized</NativeSelectOption>
-                {originalCategory &&
-                !categories.some(
-                  (item) =>
-                    item.id === originalCategory.id && item.status === "active",
-                ) ? (
-                  <NativeSelectOption value={originalCategory.id}>
-                    {categoryWorkflowLabel(originalCategory, categories)}{" "}
-                    (archived), Category ID {originalCategory.id}
+                <NativeSelectOption value="">
+                  {editCopy.uncategorized}
+                </NativeSelectOption>
+                {originalCategoryOption ? (
+                  <NativeSelectOption value={originalCategoryOption.id}>
+                    {categoryLabels.text(originalCategoryOption)}
                   </NativeSelectOption>
                 ) : null}
                 {categoryId &&
-                categoryId !== originalCategory?.id &&
+                categoryId !== originalCategoryOption?.id &&
+                categoryId !== originalCategoryCurrent?.id &&
                 !categories.some(
                   (item) => item.id === categoryId && item.status === "active",
-                ) ? (
+                ) &&
+                selectedCategoryReference ? (
                   <NativeSelectOption disabled value={categoryId}>
-                    {categories.find((item) => item.id === categoryId)?.name ??
-                      "Selected Category"}{" "}
-                    (unavailable), Category ID {categoryId}
+                    {unavailableCategoryOption(selectedCategoryReference)}
                   </NativeSelectOption>
                 ) : null}
                 {categories
                   .filter((item) => item.status === "active")
                   .map((item) => (
                     <NativeSelectOption key={item.id} value={item.id}>
-                      {categoryWorkflowLabel(item, categories)}
+                      {categoryLabels.text(item)}
                     </NativeSelectOption>
                   ))}
               </NativeSelect>
-              <FieldDescription>
-                Existing archived Category may stay; alternatives are active or
-                Uncategorized.
+              <FieldDescription id="edit-category-description">
+                {localizeTerms(
+                  editCopy.categoryDescription(
+                    selectedCategoryReference?.status === "archived",
+                  ),
+                )}
               </FieldDescription>
               <FieldError id="edit-category-error">
-                {errors.categoryId}
+                {localizeTerms(errors.categoryId ?? "")}
               </FieldError>
             </Field>
           ) : null}
           <Field data-invalid={Boolean(errors.transactionDate)}>
-            <FieldLabel htmlFor="edit-date">Transaction date</FieldLabel>
+            <FieldLabel htmlFor="edit-date">
+              {localizeTerms(editCopy.date)}
+            </FieldLabel>
             <Input
               id="edit-date"
               ref={dateRef}
@@ -1065,11 +1192,11 @@ function EditForm({
               }}
             />
             <FieldError id="edit-date-error">
-              {errors.transactionDate}
+              {localizeTerms(errors.transactionDate ?? "")}
             </FieldError>
           </Field>
           <Field data-invalid={Boolean(errors.note)}>
-            <FieldLabel htmlFor="edit-note">Note</FieldLabel>
+            <FieldLabel htmlFor="edit-note">{editCopy.note}</FieldLabel>
             <Textarea
               id="edit-note"
               ref={noteRef}
@@ -1083,7 +1210,9 @@ function EditForm({
                 clear("note");
               }}
             />
-            <FieldError id="edit-note-error">{errors.note}</FieldError>
+            <FieldError id="edit-note-error">
+              {localizeTerms(errors.note ?? "")}
+            </FieldError>
           </Field>
         </FieldGroup>
         <TransactionDependencyStatus
@@ -1102,7 +1231,7 @@ function EditForm({
         />
         {serverError ? (
           <p role="alert" className="text-destructive">
-            {serverError}
+            {localizeTerms(serverError)}
           </p>
         ) : null}
         <DialogFooter>
@@ -1114,13 +1243,13 @@ function EditForm({
               if (!locked.current) onClose();
             }}
           >
-            Cancel
+            {editCopy.cancel}
           </Button>
           <Button
             type="submit"
             disabled={busy || uncertainResult || !currentReferences}
           >
-            {busy ? "Saving…" : "Save changes"}
+            {busy ? editCopy.saving : editCopy.save}
           </Button>
         </DialogFooter>
       </form>
