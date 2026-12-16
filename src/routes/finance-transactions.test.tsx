@@ -1386,13 +1386,13 @@ describe("Finance Transactions destination", () => {
     );
 
     const dialog = screen.getByRole("dialog", {
-      name: "Record internal transfer",
+      name: "记录 Internal Transfer",
     });
     const source = within(dialog).getByRole("combobox", {
-      name: "Source Account",
+      name: "转出 Account",
     });
     const destination = within(dialog).getByRole("combobox", {
-      name: "Destination Account",
+      name: "转入 Account",
     });
     expect(source).toHaveValue(accountId);
     expect(
@@ -1406,21 +1406,23 @@ describe("Finance Transactions destination", () => {
     ).toBeInTheDocument();
     await user.selectOptions(destination, destinationAccountId);
     await user.type(
-      within(dialog).getByRole("textbox", { name: "Amount" }),
+      within(dialog).getByRole("textbox", { name: "金额" }),
       "9007199254740993.25",
     );
-    expect(within(dialog).getByText("USD", { exact: true })).toBeVisible();
-    await user.clear(within(dialog).getByLabelText("Transaction date"));
+    expect(
+      within(dialog).getByRole("textbox", { name: "金额" }),
+    ).toHaveAccessibleDescription("金额币种：USD，由转出 Account 决定。");
+    await user.clear(within(dialog).getByLabelText("Transaction 日期"));
     await user.type(
-      within(dialog).getByLabelText("Transaction date"),
+      within(dialog).getByLabelText("Transaction 日期"),
       "2027-04-07",
     );
     await user.type(
-      within(dialog).getByRole("textbox", { name: "Note" }),
+      within(dialog).getByRole("textbox", { name: "备注" }),
       "  Move exact reserve  ",
     );
     await user.click(
-      within(dialog).getByRole("button", { name: "Record transfer" }),
+      within(dialog).getByRole("button", { name: "记录 Internal Transfer" }),
     );
 
     await waitFor(() =>
@@ -1435,7 +1437,7 @@ describe("Finance Transactions destination", () => {
     );
     await waitFor(() =>
       expect(
-        screen.queryByRole("dialog", { name: "Record internal transfer" }),
+        screen.queryByRole("dialog", { name: "记录 Internal Transfer" }),
       ).not.toBeInTheDocument(),
     );
     expect(screen.getByRole("status", { name: "" })).toHaveTextContent(
@@ -1444,6 +1446,395 @@ describe("Finance Transactions destination", () => {
     expect(
       await findHistoryRow("internalTransfer", "2027-04-07"),
     ).toHaveTextContent("9,007,199,254,740,993.25 USD");
+  });
+
+  it("validates compatible transfer roles, exact Money, date and note with localized errors", async () => {
+    const user = userEvent.setup();
+    let created = false;
+    let submittedBody: unknown;
+    const cnyReserveId = "22222222-2222-4222-8222-222222222226";
+    const transferAccounts = [
+      accounts[0],
+      {
+        ...accounts[0],
+        id: destinationAccountId,
+        name: "Savings",
+        trackingStartDate: "2027-05-01",
+      },
+      {
+        ...accounts[0],
+        currency: "CNY",
+        currentBalance: { amount: "50.00", currency: "CNY" },
+        id: cnyAccountId,
+        name: "CNY wallet",
+        openingBalance: { amount: "0.00", currency: "CNY" },
+      },
+      {
+        ...accounts[0],
+        currency: "CNY",
+        currentBalance: { amount: "60.00", currency: "CNY" },
+        id: cnyReserveId,
+        name: "CNY reserve",
+        openingBalance: { amount: "0.00", currency: "CNY" },
+      },
+      accounts[1],
+    ] as const;
+    const createdTransfer = {
+      destinationAccount: {
+        id: destinationAccountId,
+        name: "Savings",
+        status: "active",
+      },
+      destinationAmount: { amount: "12.50", currency: "USD" },
+      id: "99999999-9999-4999-8999-999999999994",
+      kind: "internalTransfer",
+      ledgerId: ledger.id,
+      note: "Valid note",
+      sourceAccount: { id: accountId, name: "Cash", status: "active" },
+      sourceAmount: { amount: "12.50", currency: "USD" },
+      transactionDate: "2027-05-02",
+    } satisfies TransactionHistoryPageResponse["items"][number];
+    server.use(
+      getListFinanceLedgersMockHandler([ledger]),
+      getListFinanceAccountsMockHandler([...transferAccounts]),
+      getListFinanceCategoriesMockHandler([...categories]),
+      getListFinanceCurrenciesMockHandler([...currencies]),
+      getListFinanceTransactionsMockHandler(() => ({
+        items: created ? [createdTransfer, ...history.items] : history.items,
+        nextCursor: null,
+      })),
+      transactionCreateHandler(async ({ request }) => {
+        submittedBody = await request.json();
+        created = true;
+        return HttpResponse.json(createdTransfer, { status: 201 });
+      }),
+    );
+    renderRoute(`/finance/transactions?ledger=${ledger.id}`);
+    const trigger = await screen.findByRole(
+      "button",
+      { name: "记录 Transaction" },
+      { timeout: 5_000 },
+    );
+    await waitFor(() => expect(trigger).toBeEnabled());
+    await user.click(trigger);
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Internal Transfer" }),
+    );
+    const dialog = screen.getByRole("dialog", {
+      name: "记录 Internal Transfer",
+    });
+    expect(dialog).toHaveAttribute("lang", "zh-CN");
+    const heading = within(dialog).getByRole("heading", {
+      name: "记录 Internal Transfer",
+    });
+    expect(
+      within(heading).getByText("Internal Transfer", { exact: true }),
+    ).toHaveAttribute("lang", "en");
+    expect(
+      within(dialog).queryByRole("combobox", { name: /Category/ }),
+    ).not.toBeInTheDocument();
+    expect(dialog).not.toHaveTextContent(/余额不足|资金不足/);
+    const source = within(dialog).getByRole("combobox", {
+      name: "转出 Account",
+    });
+    const destination = within(dialog).getByRole("combobox", {
+      name: "转入 Account",
+    });
+    const amount = within(dialog).getByRole("textbox", { name: "金额" });
+    const date = within(dialog).getByLabelText("Transaction 日期");
+    const note = within(dialog).getByRole("textbox", { name: "备注" });
+    expect(
+      within(source).getByRole("option", { name: "Cash · USD" }),
+    ).toBeInTheDocument();
+    expect(
+      within(source).getByRole("option", { name: "CNY wallet · CNY" }),
+    ).toBeInTheDocument();
+    expect(
+      within(source).queryByRole("option", { name: /Old wallet/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(destination).queryByRole("option", { name: /CNY wallet/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(destination).getByRole("option", { name: "Savings · USD" }),
+    ).toBeInTheDocument();
+
+    await user.selectOptions(source, cnyAccountId);
+    expect(amount).toHaveAccessibleDescription(
+      "金额币种：CNY，由转出 Account 决定。",
+    );
+    expect(
+      within(destination).getByRole("option", { name: "CNY reserve · CNY" }),
+    ).toBeInTheDocument();
+    await user.selectOptions(source, accountId);
+    expect(amount).toHaveAccessibleDescription(
+      "金额币种：USD，由转出 Account 决定。",
+    );
+
+    const submit = within(dialog).getByRole("button", {
+      name: "记录 Internal Transfer",
+    });
+    await user.click(submit);
+    await waitFor(() => expect(destination).toHaveFocus());
+    expect(destination).toHaveAccessibleErrorMessage(
+      "请选择不同的、同币种的启用转入 Account。",
+    );
+    await user.selectOptions(destination, destinationAccountId);
+    await user.click(submit);
+    await waitFor(() => expect(amount).toHaveFocus());
+    expect(amount).toHaveAccessibleErrorMessage(
+      "请输入大于零的普通十进制金额。",
+    );
+    await user.type(amount, "0");
+    await user.click(submit);
+    expect(amount).toHaveAccessibleErrorMessage(
+      "请输入大于零的普通十进制金额。",
+    );
+    await user.clear(amount);
+    await user.type(amount, "1.234");
+    await user.click(submit);
+    expect(amount).toHaveAccessibleErrorMessage("USD 金额最多支持 2 位小数。");
+    await user.clear(amount);
+    await user.type(amount, "12.50");
+    await user.clear(date);
+    await user.type(date, "2027-04-01");
+    await user.click(submit);
+    await waitFor(() => expect(date).toHaveFocus());
+    expect(date).toHaveAccessibleErrorMessage(
+      "请选择不早于转入 Account 跟踪起始日期的 Transaction 日期。",
+    );
+    await user.clear(date);
+    await user.type(date, "2027-05-02");
+    await user.type(note, "x".repeat(501));
+    await user.click(submit);
+    await waitFor(() => expect(note).toHaveFocus());
+    expect(note).toHaveAccessibleErrorMessage("备注不能超过 500 个字符。");
+    expect(amount).toHaveValue("12.50");
+    expect(date).toHaveValue("2027-05-02");
+    expect(submittedBody).toBeUndefined();
+
+    await user.clear(note);
+    await user.type(note, "  Valid note  ");
+    await user.click(submit);
+    await waitFor(() =>
+      expect(submittedBody).toEqual({
+        amount: { amount: "12.50", currency: "USD" },
+        destinationAccountId,
+        kind: "internalTransfer",
+        note: "Valid note",
+        sourceAccountId: accountId,
+        transactionDate: "2027-05-02",
+      }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "记录 Internal Transfer" }),
+      ).not.toBeInTheDocument(),
+    );
+  });
+
+  it("requires explicit account reselection after a protected Internal Transfer rejection", async () => {
+    const user = userEvent.setup();
+    let posts = 0;
+    let submittedBody: unknown;
+    const alternativeDestinationId = "22222222-2222-4222-8222-222222222226";
+    const transferAccounts = [
+      accounts[0],
+      { ...accounts[0], id: destinationAccountId, name: "Savings" },
+      {
+        ...accounts[0],
+        id: alternativeDestinationId,
+        name: "Other savings",
+      },
+    ] as const;
+    const createdTransfer = {
+      destinationAccount: {
+        id: alternativeDestinationId,
+        name: "Other savings",
+        status: "active",
+      },
+      destinationAmount: { amount: "42.00", currency: "USD" },
+      id: "99999999-9999-4999-8999-999999999995",
+      kind: "internalTransfer",
+      ledgerId: ledger.id,
+      note: "Protected draft",
+      sourceAccount: { id: accountId, name: "Cash", status: "active" },
+      sourceAmount: { amount: "42.00", currency: "USD" },
+      transactionDate: "2027-06-01",
+    } satisfies TransactionHistoryPageResponse["items"][number];
+    const problem = {
+      type: "about:blank",
+      title: "Conflict",
+      status: 409,
+      code: "finance_linked_record_protected",
+      detail: "Account is linked to a confirmed Advance.",
+    };
+    server.use(
+      getListFinanceLedgersMockHandler([ledger]),
+      getListFinanceAccountsMockHandler([...transferAccounts]),
+      getListFinanceCategoriesMockHandler([]),
+      getListFinanceCurrenciesMockHandler([...currencies]),
+      getListFinanceTransactionsMockHandler(() => ({
+        items: posts > 1 ? [createdTransfer, ...history.items] : history.items,
+        nextCursor: null,
+      })),
+      transactionCreateHandler(async ({ request }) => {
+        posts += 1;
+        if (posts === 1) return HttpResponse.json(problem, { status: 409 });
+        submittedBody = await request.json();
+        return HttpResponse.json(createdTransfer, { status: 201 });
+      }),
+    );
+    renderRoute(`/finance/transactions?ledger=${ledger.id}`);
+    const trigger = await screen.findByRole(
+      "button",
+      { name: "记录 Transaction" },
+      { timeout: 5_000 },
+    );
+    await waitFor(() => expect(trigger).toBeEnabled());
+    await user.click(trigger);
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Internal Transfer" }),
+    );
+    const dialog = screen.getByRole("dialog", {
+      name: "记录 Internal Transfer",
+    });
+    const source = within(dialog).getByRole("combobox", {
+      name: "转出 Account",
+    });
+    const destination = within(dialog).getByRole("combobox", {
+      name: "转入 Account",
+    });
+    const amount = within(dialog).getByRole("textbox", { name: "金额" });
+    const date = within(dialog).getByLabelText("Transaction 日期");
+    const note = within(dialog).getByRole("textbox", { name: "备注" });
+    await user.selectOptions(destination, destinationAccountId);
+    await user.type(amount, "42.00");
+    await user.clear(date);
+    await user.type(date, "2027-06-01");
+    await user.type(note, "Protected draft");
+    const submit = within(dialog).getByRole("button", {
+      name: "记录 Internal Transfer",
+    });
+    await user.click(submit);
+
+    const message =
+      "所选转出或转入 Account 受已确认的关联记录保护，无法用于 Internal Transfer。请选择其他启用的 Account；其他输入已保留。";
+    await waitFor(() => expect(source).toHaveFocus());
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(message);
+    expect(source).not.toHaveAttribute("aria-invalid", "true");
+    expect(destination).not.toHaveAttribute("aria-invalid", "true");
+    expect(source).toHaveValue(accountId);
+    expect(destination).toHaveValue(destinationAccountId);
+    expect(amount).toHaveValue("42.00");
+    expect(date).toHaveValue("2027-06-01");
+    expect(note).toHaveValue("Protected draft");
+    expect(posts).toBe(1);
+
+    await user.clear(note);
+    await user.type(note, "Protected draft revised");
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(message);
+    await user.click(submit);
+    expect(posts).toBe(1);
+    expect(destination).toHaveValue(destinationAccountId);
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(message);
+
+    await user.selectOptions(destination, alternativeDestinationId);
+    expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
+    expect(source).not.toHaveAttribute("aria-invalid", "true");
+    expect(destination).not.toHaveAttribute("aria-invalid", "true");
+    expect(source).toHaveValue(accountId);
+    expect(destination).toHaveValue(alternativeDestinationId);
+    expect(amount).toHaveValue("42.00");
+    expect(date).toHaveValue("2027-06-01");
+    expect(note).toHaveValue("Protected draft revised");
+    await user.click(submit);
+    await waitFor(() =>
+      expect(submittedBody).toEqual({
+        amount: { amount: "42.00", currency: "USD" },
+        destinationAccountId: alternativeDestinationId,
+        kind: "internalTransfer",
+        note: "Protected draft revised",
+        sourceAccountId: accountId,
+        transactionDate: "2027-06-01",
+      }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "记录 Internal Transfer" }),
+      ).not.toBeInTheDocument(),
+    );
+  });
+
+  it("explains inside the transfer dialog when refresh leaves no compatible Account pair", async () => {
+    const user = userEvent.setup();
+    let paired = true;
+    const transferAccounts = [
+      accounts[0],
+      { ...accounts[0], id: destinationAccountId, name: "Savings" },
+    ] as const;
+    server.use(
+      getListFinanceLedgersMockHandler([ledger]),
+      http.get("*/api/finance/ledgers/:ledgerId/accounts", () =>
+        HttpResponse.json(paired ? transferAccounts : [transferAccounts[0]]),
+      ),
+      getListFinanceCategoriesMockHandler([]),
+      getListFinanceCurrenciesMockHandler([...currencies]),
+      getListFinanceTransactionsMockHandler(history),
+    );
+    renderRoute(`/finance/transactions?ledger=${ledger.id}`);
+    const trigger = await screen.findByRole(
+      "button",
+      { name: "记录 Transaction" },
+      { timeout: 5_000 },
+    );
+    await waitFor(() => expect(trigger).toBeEnabled());
+    await user.click(trigger);
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Internal Transfer" }),
+    );
+    const dialog = screen.getByRole("dialog", {
+      name: "记录 Internal Transfer",
+    });
+    const destination = within(dialog).getByRole("combobox", {
+      name: "转入 Account",
+    });
+    const amount = within(dialog).getByRole("textbox", { name: "金额" });
+    const date = within(dialog).getByLabelText("Transaction 日期");
+    const note = within(dialog).getByRole("textbox", { name: "备注" });
+    await user.selectOptions(destination, destinationAccountId);
+    await user.type(amount, "10.00");
+    await user.clear(date);
+    await user.type(date, "2027-04-07");
+    await user.type(note, "Keep no-pair draft");
+
+    paired = false;
+    act(() => window.dispatchEvent(new Event("visibilitychange")));
+    expect(
+      await screen.findByText(
+        (_, element) => element?.textContent === "无法完成 Internal Transfer",
+      ),
+    ).toBeVisible();
+    expect(
+      screen.getByText(
+        (_, element) =>
+          element?.textContent ===
+          "Internal Transfer 需要两个不同的启用 Account，且币种相同。请前往 Accounts 新建或取消归档 Account。",
+      ),
+    ).toBeVisible();
+    expect(
+      within(dialog).getByRole("button", { name: "管理 Accounts" }),
+    ).toHaveAttribute("href", `/finance/accounts?ledger=${ledger.id}`);
+    expect(
+      within(dialog).getByRole("combobox", { name: "转出 Account" }),
+    ).toBeDisabled();
+    expect(destination).toBeDisabled();
+    expect(
+      within(dialog).getByRole("button", { name: "记录 Internal Transfer" }),
+    ).toBeDisabled();
+    expect(amount).toHaveValue("10.00");
+    expect(date).toHaveValue("2027-04-07");
+    expect(note).toHaveValue("Keep no-pair draft");
   });
 
   it("records a Balance Adjustment from reviewed authoritative context", async () => {
@@ -2653,24 +3044,24 @@ describe("Finance Transactions destination", () => {
       await screen.findByRole("menuitem", { name: "Internal Transfer" }),
     );
     const dialog = screen.getByRole("dialog", {
-      name: "Record internal transfer",
+      name: "记录 Internal Transfer",
     });
     const source = within(dialog).getByRole("combobox", {
-      name: "Source Account",
+      name: "转出 Account",
     });
     const destination = within(dialog).getByRole("combobox", {
-      name: "Destination Account",
+      name: "转入 Account",
     });
-    const amount = within(dialog).getByRole("textbox", { name: "Amount" });
-    const date = within(dialog).getByLabelText("Transaction date");
-    const note = within(dialog).getByRole("textbox", { name: "Note" });
+    const amount = within(dialog).getByRole("textbox", { name: "金额" });
+    const date = within(dialog).getByLabelText("Transaction 日期");
+    const note = within(dialog).getByRole("textbox", { name: "备注" });
     await user.selectOptions(destination, duplicateAccountId);
     await user.type(amount, "27.50");
     await user.clear(date);
     await user.type(date, "2027-04-08");
     await user.type(note, "Keep transfer draft");
     await user.click(
-      within(dialog).getByRole("button", { name: "Record transfer" }),
+      within(dialog).getByRole("button", { name: "记录 Internal Transfer" }),
     );
 
     referencesPresent = false;
@@ -2679,13 +3070,13 @@ describe("Finance Transactions destination", () => {
     expect(source).toHaveValue(accountId);
     expect(
       within(source).getByRole("option", {
-        name: "Cash, active asset in USD, 1 of 2 · USD",
+        name: `Cash（Account ID ${accountId}） · USD`,
       }),
     ).not.toHaveAttribute("disabled");
     expect(destination).toHaveValue(duplicateAccountId);
     expect(
       within(destination).getByRole("option", {
-        name: "Cash, active asset in USD, 2 of 2 (unavailable)",
+        name: `Cash（Account ID ${duplicateAccountId}）（不可用）`,
       }),
     ).toBeDisabled();
     expect(amount).toHaveValue("27.50");
@@ -2693,14 +3084,162 @@ describe("Finance Transactions destination", () => {
     expect(note).toHaveValue("Keep transfer draft");
 
     releaseResponse();
-    const message =
-      "The selected Destination Account — Cash, active asset in USD, 2 of 2 — is no longer available. Choose another compatible active Account; your other values have been kept.";
-    expect(await within(dialog).findByText(message)).toBeVisible();
+    const message = `所选转入 Account Cash（Account ID ${duplicateAccountId}） 已不可用。请选择其他兼容的启用转入 Account；其他输入已保留。`;
+    await waitFor(() =>
+      expect(destination).toHaveAccessibleErrorMessage(message),
+    );
+    expect(
+      within(dialog).getByText(
+        (_, element) => element?.textContent === message,
+      ),
+    ).toBeVisible();
     await waitFor(() => expect(destination).toHaveFocus());
-    expect(destination).toHaveAccessibleErrorMessage(message);
     expect(amount).toHaveValue("27.50");
     expect(date).toHaveValue("2027-04-08");
     expect(note).toHaveValue("Keep transfer draft");
+  });
+
+  it("refreshes Accounts and requires explicit source reselection when the source disappears", async () => {
+    const user = userEvent.setup();
+    const alternateSourceId = "22222222-2222-4222-8222-222222222226";
+    let created = false;
+    let accountRequests = 0;
+    let postRequests = 0;
+    let submittedBody: unknown;
+    const transferAccounts = [
+      accounts[0],
+      {
+        ...accounts[0],
+        id: alternateSourceId,
+        name: "Other source",
+      },
+      {
+        ...accounts[0],
+        id: destinationAccountId,
+        name: "Savings",
+      },
+    ] as const;
+    const createdTransfer = {
+      destinationAccount: {
+        id: destinationAccountId,
+        name: "Savings",
+        status: "active",
+      },
+      destinationAmount: { amount: "17.25", currency: "USD" },
+      id: "99999999-9999-4999-8999-999999999996",
+      kind: "internalTransfer",
+      ledgerId: ledger.id,
+      note: "Keep source missing draft",
+      sourceAccount: {
+        id: alternateSourceId,
+        name: "Other source",
+        status: "active",
+      },
+      sourceAmount: { amount: "17.25", currency: "USD" },
+      transactionDate: "2027-04-04",
+    } satisfies TransactionHistoryPageResponse["items"][number];
+    server.use(
+      getListFinanceLedgersMockHandler([ledger]),
+      http.get("*/api/finance/ledgers/:ledgerId/accounts", () => {
+        accountRequests += 1;
+        return HttpResponse.json(
+          accountRequests === 1
+            ? transferAccounts
+            : [transferAccounts[1], transferAccounts[2]],
+        );
+      }),
+      getListFinanceCategoriesMockHandler([]),
+      getListFinanceCurrenciesMockHandler([...currencies]),
+      getListFinanceTransactionsMockHandler(() => ({
+        items: created ? [createdTransfer, ...history.items] : history.items,
+        nextCursor: null,
+      })),
+      transactionCreateHandler(async ({ request }) => {
+        postRequests += 1;
+        if (postRequests === 1)
+          return HttpResponse.json(
+            {
+              type: "about:blank",
+              title: "Not Found",
+              status: 404,
+              code: "finance_account_not_found",
+              detail: "Account was not found.",
+            },
+            { status: 404 },
+          );
+        submittedBody = await request.json();
+        created = true;
+        return HttpResponse.json(createdTransfer, { status: 201 });
+      }),
+    );
+    renderRoute(`/finance/transactions?ledger=${ledger.id}`);
+    const trigger = await screen.findByRole(
+      "button",
+      { name: "记录 Transaction" },
+      { timeout: 5_000 },
+    );
+    await waitFor(() => expect(trigger).toBeEnabled());
+    await user.click(trigger);
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Internal Transfer" }),
+    );
+    const dialog = screen.getByRole("dialog", {
+      name: "记录 Internal Transfer",
+    });
+    const source = within(dialog).getByRole("combobox", {
+      name: "转出 Account",
+    });
+    const destination = within(dialog).getByRole("combobox", {
+      name: "转入 Account",
+    });
+    const amount = within(dialog).getByRole("textbox", { name: "金额" });
+    const date = within(dialog).getByLabelText("Transaction 日期");
+    const note = within(dialog).getByRole("textbox", { name: "备注" });
+    await user.selectOptions(destination, destinationAccountId);
+    await user.type(amount, "17.25");
+    await user.clear(date);
+    await user.type(date, "2027-04-04");
+    await user.type(note, "Keep source missing draft");
+    await user.click(
+      within(dialog).getByRole("button", { name: "记录 Internal Transfer" }),
+    );
+    const message =
+      "所选转出 Account Cash 已不可用。请选择其他启用的转出 Account；其他输入已保留。";
+    await waitFor(() => expect(source).toHaveAccessibleErrorMessage(message));
+    await waitFor(() => expect(source).toHaveFocus());
+    expect(source).toHaveValue(accountId);
+    expect(
+      within(source).getByRole("option", {
+        name: `Cash（Account ID ${accountId}）（不可用）`,
+      }),
+    ).toBeDisabled();
+    expect(destination).toHaveValue(destinationAccountId);
+    expect(amount).toHaveValue("17.25");
+    expect(date).toHaveValue("2027-04-04");
+    expect(note).toHaveValue("Keep source missing draft");
+    expect(postRequests).toBe(1);
+    await user.selectOptions(source, alternateSourceId);
+    expect(source).not.toHaveAttribute("aria-invalid", "true");
+    expect(source).toHaveValue(alternateSourceId);
+    expect(destination).toHaveValue(destinationAccountId);
+    await user.click(
+      within(dialog).getByRole("button", { name: "记录 Internal Transfer" }),
+    );
+    await waitFor(() =>
+      expect(submittedBody).toEqual({
+        amount: { amount: "17.25", currency: "USD" },
+        destinationAccountId,
+        kind: "internalTransfer",
+        note: "Keep source missing draft",
+        sourceAccountId: alternateSourceId,
+        transactionDate: "2027-04-04",
+      }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "记录 Internal Transfer" }),
+      ).not.toBeInTheDocument(),
+    );
   });
 
   it("refreshes Accounts and requires source re-selection after its currency changes", async () => {
@@ -2770,51 +3309,56 @@ describe("Finance Transactions destination", () => {
       await screen.findByRole("menuitem", { name: "Internal Transfer" }),
     );
     const dialog = screen.getByRole("dialog", {
-      name: "Record internal transfer",
+      name: "记录 Internal Transfer",
     });
     const source = within(dialog).getByRole("combobox", {
-      name: "Source Account",
+      name: "转出 Account",
     });
     const destination = within(dialog).getByRole("combobox", {
-      name: "Destination Account",
+      name: "转入 Account",
     });
-    const amount = within(dialog).getByRole("textbox", { name: "Amount" });
-    const date = within(dialog).getByLabelText("Transaction date");
-    const note = within(dialog).getByRole("textbox", { name: "Note" });
+    const amount = within(dialog).getByRole("textbox", { name: "金额" });
+    const date = within(dialog).getByLabelText("Transaction 日期");
+    const note = within(dialog).getByRole("textbox", { name: "备注" });
     await user.selectOptions(destination, duplicateAccountId);
     await user.type(amount, "27.50");
     await user.clear(date);
     await user.type(date, "2027-04-10");
     await user.type(note, "Keep source currency draft");
     await user.click(
-      within(dialog).getByRole("button", { name: "Record transfer" }),
+      within(dialog).getByRole("button", { name: "记录 Internal Transfer" }),
     );
 
-    const message =
-      "The selected Source Account — Cash, active asset in USD, 1 of 2 — changed currency. Choose a valid Source Account again; your other values have been kept.";
-    expect(await within(dialog).findByText(message)).toBeVisible();
+    const message = `所选转出 Account Cash（Account ID ${accountId}） 的币种已改变。请重新选择有效的转出 Account；其他输入已保留。`;
+    await waitFor(() => expect(source).toHaveAccessibleErrorMessage(message));
+    expect(
+      within(dialog).getByText(
+        (_, element) => element?.textContent === message,
+      ),
+    ).toBeVisible();
     await waitFor(() => expect(accountRequests).toBeGreaterThan(1));
     await waitFor(() => expect(source).toHaveFocus());
-    expect(source).toHaveAccessibleErrorMessage(message);
     expect(source).toHaveValue(accountId);
     expect(
       within(source).getByRole("option", {
-        name: "Cash, active asset in USD, 1 of 2 · CNY",
+        name: `Cash（Account ID ${accountId}） · CNY`,
       }),
     ).not.toBeDisabled();
     expect(destination).toHaveValue(duplicateAccountId);
     expect(
       within(destination).getByRole("option", {
-        name: "Cash, active asset in USD, 2 of 2 (unavailable)",
+        name: `Cash（Account ID ${duplicateAccountId}）（不可用）`,
       }),
     ).toBeDisabled();
     expect(amount).toHaveValue("27.50");
     expect(date).toHaveValue("2027-04-10");
     expect(note).toHaveValue("Keep source currency draft");
-    expect(within(dialog).getByText("CNY", { exact: true })).toBeVisible();
+    expect(
+      within(dialog).getByRole("textbox", { name: "金额" }),
+    ).toHaveAccessibleDescription("金额币种：CNY，由转出 Account 决定。");
 
     await user.click(
-      within(dialog).getByRole("button", { name: "Record transfer" }),
+      within(dialog).getByRole("button", { name: "记录 Internal Transfer" }),
     );
     expect(transactionRequests).toBe(1);
     expect(source).toHaveValue(accountId);
@@ -2822,7 +3366,11 @@ describe("Finance Transactions destination", () => {
     await user.selectOptions(source, cnyAccountId);
     expect(source).toHaveValue(cnyAccountId);
     expect(destination).toHaveValue("");
-    expect(within(dialog).queryByText(message)).not.toBeInTheDocument();
+    expect(
+      within(dialog).queryByText(
+        (_, element) => element?.textContent === message,
+      ),
+    ).not.toBeInTheDocument();
     expect(amount).toHaveValue("27.50");
     expect(date).toHaveValue("2027-04-10");
     expect(note).toHaveValue("Keep source currency draft");
@@ -2892,51 +3440,62 @@ describe("Finance Transactions destination", () => {
       await screen.findByRole("menuitem", { name: "Internal Transfer" }),
     );
     const dialog = screen.getByRole("dialog", {
-      name: "Record internal transfer",
+      name: "记录 Internal Transfer",
     });
     const source = within(dialog).getByRole("combobox", {
-      name: "Source Account",
+      name: "转出 Account",
     });
     const destination = within(dialog).getByRole("combobox", {
-      name: "Destination Account",
+      name: "转入 Account",
     });
-    const amount = within(dialog).getByRole("textbox", { name: "Amount" });
-    const date = within(dialog).getByLabelText("Transaction date");
-    const note = within(dialog).getByRole("textbox", { name: "Note" });
+    const amount = within(dialog).getByRole("textbox", { name: "金额" });
+    const date = within(dialog).getByLabelText("Transaction 日期");
+    const note = within(dialog).getByRole("textbox", { name: "备注" });
     await user.selectOptions(destination, duplicateAccountId);
     await user.type(amount, "63.25");
     await user.clear(date);
     await user.type(date, "2027-04-11");
     await user.type(note, "Keep destination currency draft");
     await user.click(
-      within(dialog).getByRole("button", { name: "Record transfer" }),
+      within(dialog).getByRole("button", { name: "记录 Internal Transfer" }),
     );
 
-    const message =
-      "The selected Destination Account — Cash, active asset in USD, 2 of 2 — changed currency. Choose a compatible Destination Account again; your other values have been kept.";
-    expect(await within(dialog).findByText(message)).toBeVisible();
+    const message = `所选转入 Account Cash（Account ID ${duplicateAccountId}） 的币种已改变。请重新选择兼容的转入 Account；其他输入已保留。`;
+    await waitFor(() =>
+      expect(destination).toHaveAccessibleErrorMessage(message),
+    );
+    expect(
+      within(dialog).getByText(
+        (_, element) => element?.textContent === message,
+      ),
+    ).toBeVisible();
     await waitFor(() => expect(accountRequests).toBeGreaterThan(1));
     await waitFor(() => expect(destination).toHaveFocus());
-    expect(destination).toHaveAccessibleErrorMessage(message);
     expect(source).toHaveValue(accountId);
     expect(destination).toHaveValue(duplicateAccountId);
     expect(
       within(destination).getByRole("option", {
-        name: "Cash, active asset in USD, 2 of 2 (unavailable)",
+        name: `Cash（Account ID ${duplicateAccountId}）（不可用）`,
       }),
     ).toBeDisabled();
     expect(amount).toHaveValue("63.25");
     expect(date).toHaveValue("2027-04-11");
     expect(note).toHaveValue("Keep destination currency draft");
-    expect(within(dialog).getByText("USD", { exact: true })).toBeVisible();
+    expect(
+      within(dialog).getByRole("textbox", { name: "金额" }),
+    ).toHaveAccessibleDescription("金额币种：USD，由转出 Account 决定。");
 
     await user.click(
-      within(dialog).getByRole("button", { name: "Record transfer" }),
+      within(dialog).getByRole("button", { name: "记录 Internal Transfer" }),
     );
     expect(transactionRequests).toBe(1);
     await user.selectOptions(destination, destinationAccountId);
     expect(destination).toHaveValue(destinationAccountId);
-    expect(within(dialog).queryByText(message)).not.toBeInTheDocument();
+    expect(
+      within(dialog).queryByText(
+        (_, element) => element?.textContent === message,
+      ),
+    ).not.toBeInTheDocument();
     expect(amount).toHaveValue("63.25");
     expect(date).toHaveValue("2027-04-11");
     expect(note).toHaveValue("Keep destination currency draft");
@@ -2998,42 +3557,42 @@ describe("Finance Transactions destination", () => {
       await screen.findByRole("menuitem", { name: "Internal Transfer" }),
     );
     const dialog = screen.getByRole("dialog", {
-      name: "Record internal transfer",
+      name: "记录 Internal Transfer",
     });
     const source = within(dialog).getByRole("combobox", {
-      name: "Source Account",
+      name: "转出 Account",
     });
     const destination = within(dialog).getByRole("combobox", {
-      name: "Destination Account",
+      name: "转入 Account",
     });
-    const amount = within(dialog).getByRole("textbox", { name: "Amount" });
-    const date = within(dialog).getByLabelText("Transaction date");
-    const note = within(dialog).getByRole("textbox", { name: "Note" });
+    const amount = within(dialog).getByRole("textbox", { name: "金额" });
+    const date = within(dialog).getByLabelText("Transaction 日期");
+    const note = within(dialog).getByRole("textbox", { name: "备注" });
     await user.selectOptions(destination, duplicateAccountId);
     await user.type(amount, "71.25");
     await user.clear(date);
     await user.type(date, "2027-04-12");
     await user.type(note, "Keep failed refresh draft");
     await user.click(
-      within(dialog).getByRole("button", { name: "Record transfer" }),
+      within(dialog).getByRole("button", { name: "记录 Internal Transfer" }),
     );
 
     await within(dialog).findByRole("button", {
-      name: "Retry Account refresh",
+      name: "重试 Account 刷新",
     });
     const recoveryAlert = within(dialog)
       .getAllByRole("alert")
       .find((alert) =>
-        within(alert).queryByRole("button", { name: "Retry Account refresh" }),
+        within(alert).queryByRole("button", { name: "重试 Account 刷新" }),
       )!;
     expect(recoveryAlert).toHaveTextContent(
-      "Accounts could not be refreshed. Retry Account refresh before submitting this transfer.",
+      "无法刷新 Account。请先重试 Account 刷新后再提交此 Internal Transfer。",
     );
     expect(
-      within(dialog).getByRole("button", { name: "Retry Account refresh" }),
+      within(dialog).getByRole("button", { name: "重试 Account 刷新" }),
     ).toBeEnabled();
     expect(
-      within(dialog).getByRole("button", { name: "Record transfer" }),
+      within(dialog).getByRole("button", { name: "记录 Internal Transfer" }),
     ).toBeDisabled();
     expect(accountRequests).toBe(2);
     expect(transactionRequests).toBe(1);
@@ -3041,12 +3600,12 @@ describe("Finance Transactions destination", () => {
     expect(destination).toHaveValue(duplicateAccountId);
     expect(
       within(source).getByRole("option", {
-        name: "Cash, active asset in USD, 1 of 2 · USD",
+        name: `Cash（Account ID ${accountId}） · USD`,
       }),
     ).not.toBeDisabled();
     expect(
       within(destination).getByRole("option", {
-        name: "Cash, active asset in USD, 2 of 2 · USD",
+        name: `Cash（Account ID ${duplicateAccountId}） · USD`,
       }),
     ).not.toBeDisabled();
     expect(amount).toHaveValue("71.25");
@@ -3055,13 +3614,13 @@ describe("Finance Transactions destination", () => {
     await user.type(note, " revised");
     expect(note).toHaveValue("Keep failed refresh draft revised");
     expect(recoveryAlert).toHaveTextContent(
-      "Accounts could not be refreshed. Retry Account refresh before submitting this transfer.",
+      "无法刷新 Account。请先重试 Account 刷新后再提交此 Internal Transfer。",
     );
     expect(
-      within(dialog).getByRole("button", { name: "Retry Account refresh" }),
+      within(dialog).getByRole("button", { name: "重试 Account 刷新" }),
     ).toBeEnabled();
     expect(
-      within(dialog).getByRole("button", { name: "Record transfer" }),
+      within(dialog).getByRole("button", { name: "记录 Internal Transfer" }),
     ).toBeDisabled();
     expect(source).toHaveValue(accountId);
     expect(destination).toHaveValue(duplicateAccountId);
@@ -3140,52 +3699,58 @@ describe("Finance Transactions destination", () => {
       await screen.findByRole("menuitem", { name: "Internal Transfer" }),
     );
     const dialog = screen.getByRole("dialog", {
-      name: "Record internal transfer",
+      name: "记录 Internal Transfer",
     });
     const source = within(dialog).getByRole("combobox", {
-      name: "Source Account",
+      name: "转出 Account",
     });
     const destination = within(dialog).getByRole("combobox", {
-      name: "Destination Account",
+      name: "转入 Account",
     });
-    const amount = within(dialog).getByRole("textbox", { name: "Amount" });
-    const date = within(dialog).getByLabelText("Transaction date");
-    const note = within(dialog).getByRole("textbox", { name: "Note" });
+    const amount = within(dialog).getByRole("textbox", { name: "金额" });
+    const date = within(dialog).getByLabelText("Transaction 日期");
+    const note = within(dialog).getByRole("textbox", { name: "备注" });
     await user.selectOptions(destination, duplicateAccountId);
     await user.type(amount, "82.75");
     await user.clear(date);
     await user.type(date, "2027-04-13");
     await user.type(note, "Keep retry recovery draft");
     await user.click(
-      within(dialog).getByRole("button", { name: "Record transfer" }),
+      within(dialog).getByRole("button", { name: "记录 Internal Transfer" }),
     );
 
     const retry = await within(dialog).findByRole("button", {
-      name: "Retry Account refresh",
+      name: "重试 Account 刷新",
     });
     expect(
-      within(dialog).getByRole("button", { name: "Record transfer" }),
+      within(dialog).getByRole("button", { name: "记录 Internal Transfer" }),
     ).toBeDisabled();
     await user.click(retry);
 
-    const message =
-      "The selected Destination Account — Cash, active asset in USD, 2 of 2 — changed currency. Choose a compatible Destination Account again; your other values have been kept.";
-    expect(await within(dialog).findByText(message)).toBeVisible();
+    const message = `所选转入 Account Cash（Account ID ${duplicateAccountId}） 的币种已改变。请重新选择兼容的转入 Account；其他输入已保留。`;
+    await waitFor(() =>
+      expect(destination).toHaveAccessibleErrorMessage(message),
+    );
+    expect(
+      within(dialog).getByText(
+        (_, element) => element?.textContent === message,
+      ),
+    ).toBeVisible();
     await waitFor(() => expect(destination).toHaveFocus());
     expect(accountRequests).toBe(3);
     expect(transactionRequests).toBe(1);
     expect(
-      within(dialog).queryByRole("button", { name: "Retry Account refresh" }),
+      within(dialog).queryByRole("button", { name: "重试 Account 刷新" }),
     ).not.toBeInTheDocument();
     const recordTransfer = within(dialog).getByRole("button", {
-      name: "Record transfer",
+      name: "记录 Internal Transfer",
     });
     expect(recordTransfer).toBeEnabled();
     expect(source).toHaveValue(accountId);
     expect(destination).toHaveValue(duplicateAccountId);
     expect(
       within(destination).getByRole("option", {
-        name: "Cash, active asset in USD, 2 of 2 (unavailable)",
+        name: `Cash（Account ID ${duplicateAccountId}）（不可用）`,
       }),
     ).toBeDisabled();
     expect(amount).toHaveValue("82.75");
@@ -3197,7 +3762,11 @@ describe("Finance Transactions destination", () => {
     expect(destination).toHaveAccessibleErrorMessage(message);
     await user.selectOptions(destination, destinationAccountId);
     expect(destination).toHaveValue(destinationAccountId);
-    expect(within(dialog).queryByText(message)).not.toBeInTheDocument();
+    expect(
+      within(dialog).queryByText(
+        (_, element) => element?.textContent === message,
+      ),
+    ).not.toBeInTheDocument();
     expect(amount).toHaveValue("82.75");
     expect(date).toHaveValue("2027-04-13");
     expect(note).toHaveValue("Keep retry recovery draft");
@@ -3296,31 +3865,29 @@ describe("Finance Transactions destination", () => {
       await screen.findByRole("menuitem", { name: "Internal Transfer" }),
     );
     const dialog = screen.getByRole("dialog", {
-      name: "Record internal transfer",
+      name: "记录 Internal Transfer",
     });
     await user.selectOptions(
-      within(dialog).getByRole("combobox", { name: "Destination Account" }),
+      within(dialog).getByRole("combobox", { name: "转入 Account" }),
       destinationAccountId,
     );
     await user.type(
-      within(dialog).getByRole("textbox", { name: "Amount" }),
+      within(dialog).getByRole("textbox", { name: "金额" }),
       "31.00",
     );
-    const date = within(dialog).getByLabelText("Transaction date");
+    const date = within(dialog).getByLabelText("Transaction 日期");
     await user.clear(date);
     await user.type(date, "2027-04-09");
     await user.click(
-      within(dialog).getByRole("button", { name: "Record transfer" }),
+      within(dialog).getByRole("button", { name: "记录 Internal Transfer" }),
     );
 
     expect(
       await within(dialog).findByRole("button", {
-        name: "Recording transfer…",
+        name: "正在记录 Internal Transfer…",
       }),
     ).toBeDisabled();
-    expect(
-      within(dialog).getByRole("button", { name: "Cancel" }),
-    ).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "取消" })).toBeDisabled();
     await user.keyboard("{Escape}");
     expect(dialog).toBeVisible();
     await waitFor(() => expect(requests).toBe(1));

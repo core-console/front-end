@@ -279,15 +279,6 @@ export function submissionLabel(
   }
 }
 
-export function isLocalizedTransactionSubmission(
-  command: CreateSubmissionCommand,
-) {
-  return (
-    command.operation === "createFinanceTransaction" &&
-    command.body.kind !== "internalTransfer"
-  );
-}
-
 export function rejectionMessage(record: FinanceSubmission) {
   if (record.operation === "createFinanceSettlementCorrection")
     return `The ${submissionLabel(record)} was rejected without financial effects. Preserve the draft, request a fresh complete preview and confirm again.`;
@@ -317,12 +308,10 @@ export function rejectionMessage(record: FinanceSubmission) {
       ? "The Advance preview is stale. The original action was rejected without financial effects. Refresh the preview and review current consequences before a new confirmation."
       : "The Advance was rejected without financial effects. Refresh dependencies and the preview before a new confirmation.";
   }
-  if (isLocalizedTransactionSubmission(record))
+  if (record.operation === "createFinanceTransaction")
     return recoveryCopy.rejectedGuidance;
   if (record.operation === "createBalanceAdjustment")
     return "The Balance Adjustment command was rejected. Review current Account context before creating a new submission.";
-  if (record.operation === "createFinanceTransaction")
-    return "The Transaction command was rejected. Review the draft before creating a new submission.";
   return record.operation === "createFinanceAccount"
     ? "The Account command was rejected. Review the draft before creating a new submission."
     : `A ${submissionLabel(record)} with this name already exists.`;

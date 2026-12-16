@@ -5,10 +5,7 @@ import { useMutation } from "@tanstack/react-query";
 import type { SubmitResult } from "./finance-submission-context";
 import type { CreateSubmissionCommand } from "./submission-journal";
 import { useFinanceSubmissions } from "./finance-submission-context";
-import {
-  isLocalizedTransactionSubmission,
-  SubmissionRecoveryError,
-} from "./submission-journal";
+import { SubmissionRecoveryError } from "./submission-journal";
 
 const emptyAttempt = {
   pending: false,
@@ -178,10 +175,10 @@ export function useFinanceCreate(
           ...previous,
           error:
             failure instanceof SubmissionRecoveryError
-              ? isLocalizedTransactionSubmission(command)
+              ? command.operation === "createFinanceTransaction"
                 ? failure.localizedMessage
                 : failure.message
-              : isLocalizedTransactionSubmission(command)
+              : command.operation === "createFinanceTransaction"
                 ? messages.finance.quickEntry.recovery.preparationFailed
                 : "Browser preparation failed. Nothing was dispatched. Reload recovery and try again.",
         }));

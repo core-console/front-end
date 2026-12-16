@@ -88,40 +88,27 @@ const command = (
   targetLedgerId: ledger.id,
   body: transactionTestBody(kind),
 });
-const entryLocalized = (entry: (typeof entries)[number]) =>
-  entry.kind !== "internalTransfer";
 const menuKindName = (entry: (typeof entries)[number]) =>
   entry.kind === "internalTransfer"
     ? "Internal Transfer"
     : entry.kind === "income"
-      ? entryLocalized(entry)
-        ? "收入"
-        : "Income"
-      : entryLocalized(entry)
-        ? "支出"
-        : "Expense";
+      ? "收入"
+      : "支出";
 const dialogName = (entry: (typeof entries)[number]) =>
   entry.origin === "quick"
     ? "快速记账"
-    : entryLocalized(entry)
-      ? entry.kind === "income"
+    : entry.kind === "internalTransfer"
+      ? "记录 Internal Transfer"
+      : entry.kind === "income"
         ? "记录收入"
-        : "记录支出"
-      : "Record internal transfer";
-const amountLabel = (entry: (typeof entries)[number]) =>
-  entryLocalized(entry) ? "金额" : "Amount";
-const dateLabel = (entry: (typeof entries)[number]) =>
-  entryLocalized(entry) ? "Transaction 日期" : "Transaction date";
-const noteLabel = (entry: (typeof entries)[number]) =>
-  entryLocalized(entry) ? "备注" : "Note";
-const cancelLabel = (entry: (typeof entries)[number]) =>
-  entryLocalized(entry) ? "取消" : "Cancel";
-const retryLabel = (entry: (typeof entries)[number]) =>
-  entryLocalized(entry) ? "重试原始提交" : "Retry original submission";
-const checkLabel = (entry: (typeof entries)[number]) =>
-  entryLocalized(entry) ? "查询结果" : "Check outcome";
-const acknowledgeLabel = (entry: (typeof entries)[number]) =>
-  entryLocalized(entry) ? "确认结果" : "Acknowledge outcome";
+        : "记录支出";
+const amountLabel = (_entry: (typeof entries)[number]) => "金额";
+const dateLabel = (_entry: (typeof entries)[number]) => "Transaction 日期";
+const noteLabel = (_entry: (typeof entries)[number]) => "备注";
+const cancelLabel = (_entry: (typeof entries)[number]) => "取消";
+const retryLabel = (_entry: (typeof entries)[number]) => "重试原始提交";
+const checkLabel = (_entry: (typeof entries)[number]) => "查询结果";
+const acknowledgeLabel = (_entry: (typeof entries)[number]) => "确认结果";
 
 beforeEach(() => {
   localStorage.clear();
@@ -203,7 +190,7 @@ async function openEntry(entry: (typeof entries)[number]) {
   );
   if (entry.kind === "internalTransfer")
     await user.selectOptions(
-      within(form).getByLabelText("Destination Account"),
+      within(form).getByLabelText("转入 Account"),
       accounts[1].id,
     );
   else
@@ -227,7 +214,6 @@ function recordButton(
   form: HTMLElement,
   kind: (typeof transactionTestKinds)[number],
   quick = false,
-  localized = kind !== "internalTransfer",
 ) {
   return within(form).getByRole("button", {
     name: quick
@@ -235,12 +221,10 @@ function recordButton(
         ? "记录收入"
         : "记录支出"
       : kind === "internalTransfer"
-        ? "Record transfer"
-        : localized
-          ? kind === "income"
-            ? "记录收入"
-            : "记录支出"
-          : `Record ${kind}`,
+        ? "记录 Internal Transfer"
+        : kind === "income"
+          ? "记录收入"
+          : "记录支出",
   });
 }
 
@@ -351,7 +335,7 @@ describe.each(entries)("$origin $kind submissions", (entry) => {
       );
       if (entry.kind === "internalTransfer")
         await user.selectOptions(
-          within(next).getByLabelText("Destination Account"),
+          within(next).getByLabelText("转入 Account"),
           accounts[1].id,
         );
       else
@@ -384,9 +368,7 @@ describe.each(entries)("$origin $kind submissions", (entry) => {
     const { user, form } = await openEntry(entry);
     await user.click(recordButton(form, entry.kind, entry.origin === "quick"));
     await waitFor(() =>
-      expect(within(form).getByRole("alert")).toHaveTextContent(
-        entryLocalized(entry) ? "结果未知" : "outcome is unknown",
-      ),
+      expect(within(form).getByRole("alert")).toHaveTextContent("结果未知"),
     );
     expect(
       recordButton(form, entry.kind, entry.origin === "quick"),
@@ -439,9 +421,7 @@ describe.each(entries)("$origin $kind submissions", (entry) => {
     const { user, form } = await openEntry(entry);
     await user.click(recordButton(form, entry.kind, entry.origin === "quick"));
     await waitFor(() =>
-      expect(within(form).getByRole("alert")).toHaveTextContent(
-        entryLocalized(entry) ? "无法刷新" : "could not refresh",
-      ),
+      expect(within(form).getByRole("alert")).toHaveTextContent("无法刷新"),
     );
     expect(
       recordButton(form, entry.kind, entry.origin === "quick"),
@@ -456,22 +436,18 @@ describe.each(entries)("$origin $kind submissions", (entry) => {
         name: retryLabel(entry),
       }),
     ).not.toBeInTheDocument();
-    if (entry.kind !== "internalTransfer") {
-      expect(
-        screen.queryByRole("button", {
-          name: "另建一笔 Transaction",
-        }),
-      ).not.toBeInTheDocument();
-    }
+    expect(
+      screen.queryByRole("button", {
+        name: "另建一笔 Transaction",
+      }),
+    ).not.toBeInTheDocument();
     if (entry.origin !== "quick")
       await user.click(
         within(form).getByRole("button", { name: cancelLabel(entry) }),
       );
     expect(
       screen.getByRole("button", {
-        name: entryLocalized(entry)
-          ? "刷新 Transaction 列表"
-          : "Refresh Transaction list",
+        name: "刷新 Transaction 列表",
       }),
     ).toBeEnabled();
   });
@@ -581,7 +557,7 @@ describe.each(transactionTestKinds)("%s evidence", (kind) => {
       expect((await readSubmissions(namespace))[0]?.state).toBe("resolved"),
     );
     const acknowledgement = await screen.findByRole("button", {
-      name: kind === "internalTransfer" ? "Acknowledge outcome" : "确认结果",
+      name: "确认结果",
     });
     await waitFor(() => expect(acknowledgement).toBeEnabled());
     await user.click(acknowledgement);

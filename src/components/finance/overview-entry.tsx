@@ -16,6 +16,7 @@ import {
 import { BalanceAdjustmentFormDialog } from "@/components/finance/balance-adjustment-form-dialog";
 import { buildFinanceSearch } from "@/components/finance/finance-route-state";
 import { InternalTransferFormDialog } from "@/components/finance/internal-transfer-form-dialog";
+import { TransactionDependencyStatus } from "@/components/finance/transaction-dependency-status";
 import { TransactionFormDialog } from "@/components/finance/transaction-form-dialog";
 import { Button } from "@/components/ui/button";
 import {
@@ -118,26 +119,37 @@ export function OverviewEntry({
     !accountsQuery.isPlaceholderData &&
     !categoriesQuery.isPlaceholderData &&
     !currenciesQuery.isPlaceholderData;
+  const transferReferencesFresh =
+    accountsQuery.isSuccess &&
+    currenciesQuery.isSuccess &&
+    accountsQuery.isFetchedAfterMount &&
+    currenciesQuery.isFetchedAfterMount &&
+    !accountsQuery.isFetching &&
+    !currenciesQuery.isFetching &&
+    !accountsQuery.isRefetchError &&
+    !currenciesQuery.isRefetchError &&
+    !accountsQuery.isPlaceholderData &&
+    !currenciesQuery.isPlaceholderData;
+  const workflowPending = createPending || adjustmentPending;
   const canCreate =
-    referencesFresh &&
-    activeAccounts.length > 0 &&
-    !createPending &&
-    !adjustmentPending;
+    referencesFresh && activeAccounts.length > 0 && !workflowPending;
   const referenceProblem =
     accountsQuery.isRefetchError ||
     categoriesQuery.isRefetchError ||
     currenciesQuery.isRefetchError;
 
   useEffect(() => {
-    if (secondaryKind || !restoreSecondaryFocus.current) return;
+    if (secondaryKind || !restoreSecondaryFocus.current || workflowPending)
+      return;
     const target =
       secondaryInvoker.current?.isConnected &&
       !secondaryInvoker.current.disabled
         ? secondaryInvoker.current
         : document.getElementById("finance-title");
-    target?.focus();
+    if (!target) return;
+    target.focus();
     restoreSecondaryFocus.current = false;
-  }, [secondaryKind]);
+  }, [secondaryKind, workflowPending]);
 
   const closeSecondaryDialog = (open: boolean) => {
     if (open) return;
@@ -315,6 +327,18 @@ export function OverviewEntry({
       ) : null}
       {secondaryKind === "internalTransfer" ? (
         <InternalTransferFormDialog
+          dependencyRecovery={
+            <>
+              <TransactionDependencyStatus
+                label={messages.finance.transactionDependencies.currency}
+                query={currenciesQuery}
+              />
+              <TransactionDependencyStatus
+                label={glossary.account}
+                query={accountsQuery}
+              />
+            </>
+          }
           accounts={accounts}
           currencies={currenciesQuery.data ?? []}
           initialDate={date}
@@ -328,6 +352,7 @@ export function OverviewEntry({
               ? { accounts: result.data, status: "success" }
               : { status: "error" };
           }}
+          submitBlocked={!transferReferencesFresh}
         />
       ) : secondaryKind === "balanceAdjustment" ? (
         <BalanceAdjustmentFormDialog

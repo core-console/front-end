@@ -2708,6 +2708,447 @@ describe("Finance Transaction detail", () => {
     },
   );
 
+  it("preserves archived Internal Transfer roles in place and offers only active replacement choices", async () => {
+    const user = userEvent.setup();
+    const archivedSource = {
+      id: "66666666-6666-4666-8666-666666666661",
+      name: "Old source",
+      status: "archived" as const,
+    };
+    const archivedDestination = {
+      id: "66666666-6666-4666-8666-666666666662",
+      name: "Old destination",
+      status: "archived" as const,
+    };
+    const activeSource = {
+      id: "66666666-6666-4666-8666-666666666663",
+      name: "New source",
+      status: "active" as const,
+    };
+    const activeDestination = {
+      id: "66666666-6666-4666-8666-666666666664",
+      name: "New destination",
+      status: "active" as const,
+    };
+    const full = (reference: {
+      id: string;
+      name: string;
+      status: "active" | "archived";
+    }) => ({
+      ...reference,
+      currency: "USD" as const,
+      currentBalance: { amount: "0.00", currency: "USD" as const },
+      nature: "asset" as const,
+      openingBalance: { amount: "0.00", currency: "USD" as const },
+      trackingStartDate: "2026-01-01",
+    });
+    const original = {
+      ...base,
+      destinationAccount: archivedDestination,
+      destinationAmount: money,
+      kind: "internalTransfer",
+      note: "Original transfer note",
+      sourceAccount: archivedSource,
+      sourceAmount: money,
+    } satisfies FinanceTransactionResponse;
+    let submitted: unknown;
+    mockLedger();
+    server.use(
+      getGetFinanceTransactionMockHandler(original),
+      getListFinanceAccountsMockHandler([
+        full(archivedSource),
+        full(archivedDestination),
+        full(activeSource),
+        full(activeDestination),
+      ]),
+      getListFinanceCategoriesMockHandler([]),
+      getListFinanceCurrenciesMockHandler([{ code: "USD", minorUnit: 2 }]),
+      http.put(
+        "*/api/finance/ledgers/:ledgerId/transactions/:transactionId",
+        async ({ request }) => {
+          submitted = await request.json();
+          return HttpResponse.json({
+            ...original,
+            note: "Revised transfer note",
+          });
+        },
+      ),
+    );
+    renderRoute(`/finance/transactions/${transactionId}?ledger=${ledgerId}`);
+    await user.click(
+      await screen.findByRole("button", { name: /^编辑：Internal Transfer/ }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "编辑 Internal Transfer",
+    });
+    await waitFor(() =>
+      expect(
+        within(dialog).getByRole("button", { name: "保存更改" }),
+      ).toBeEnabled(),
+    );
+    const source = within(dialog).getByRole("combobox", {
+      name: "转出 Account",
+    });
+    const destination = within(dialog).getByRole("combobox", {
+      name: "转入 Account",
+    });
+    expect(source).toHaveValue(archivedSource.id);
+    expect(destination).toHaveValue(archivedDestination.id);
+    expect(
+      within(source).getByRole("option", {
+        name: "Old source（已归档） · USD",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      within(source).queryByRole("option", { name: /Old destination/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(source).getByRole("option", { name: "New source · USD" }),
+    ).toBeInTheDocument();
+    expect(
+      within(source).getByRole("option", { name: "New destination · USD" }),
+    ).toBeInTheDocument();
+    expect(
+      within(destination).getByRole("option", {
+        name: "Old destination（已归档） · USD",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      within(destination).queryByRole("option", { name: /Old source/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(destination).getByRole("option", { name: "New source · USD" }),
+    ).toBeInTheDocument();
+    expect(
+      within(destination).getByRole("option", {
+        name: "New destination · USD",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).queryByRole("combobox", { name: /Category/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("textbox", { name: "金额" }),
+    ).toHaveAccessibleDescription("金额币种：USD。");
+    const note = within(dialog).getByRole("textbox", { name: "备注" });
+    await user.clear(note);
+    await user.type(note, "Revised transfer note");
+    await user.click(within(dialog).getByRole("button", { name: "保存更改" }));
+    await waitFor(() =>
+      expect(submitted).toEqual({
+        amount: money,
+        destinationAccountId: archivedDestination.id,
+        kind: "internalTransfer",
+        note: "Revised transfer note",
+        sourceAccountId: archivedSource.id,
+        transactionDate: "2026-08-16",
+      }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "编辑 Internal Transfer" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(screen.getByText("Revised transfer note")).toBeVisible();
+  });
+
+  it("blocks stale replacement roles and currency changes before replacing an Internal Transfer", async () => {
+    const user = userEvent.setup();
+    const source = {
+      id: "66666666-6666-4666-8666-666666666671",
+      name: "Source wallet",
+      status: "active" as const,
+    };
+    const destination = {
+      id: "66666666-6666-4666-8666-666666666672",
+      name: "Destination wallet",
+      status: "active" as const,
+    };
+    const alternateSource = {
+      id: "66666666-6666-4666-8666-666666666673",
+      name: "Alternate source",
+      status: "active" as const,
+    };
+    const alternateDestination = {
+      id: "66666666-6666-4666-8666-666666666674",
+      name: "Alternate destination",
+      status: "active" as const,
+    };
+    const full = (reference: {
+      id: string;
+      name: string;
+      status: "active" | "archived";
+    }) => ({
+      ...reference,
+      currency: "USD" as const,
+      currentBalance: { amount: "0.00", currency: "USD" as const },
+      nature: "asset" as const,
+      openingBalance: { amount: "0.00", currency: "USD" as const },
+      trackingStartDate: "2026-01-01",
+    });
+    const original = {
+      ...base,
+      destinationAccount: destination,
+      destinationAmount: money,
+      kind: "internalTransfer",
+      note: "Exact note",
+      sourceAccount: source,
+      sourceAmount: money,
+    } satisfies FinanceTransactionResponse;
+    let accountReads = 0;
+    let puts = 0;
+    mockLedger();
+    server.use(
+      getGetFinanceTransactionMockHandler(original),
+      http.get("*/api/finance/ledgers/:ledgerId/accounts", () => {
+        accountReads += 1;
+        return HttpResponse.json(
+          accountReads === 1
+            ? [
+                full(source),
+                full(destination),
+                full(alternateSource),
+                full(alternateDestination),
+              ]
+            : [
+                full(source),
+                full(destination),
+                { ...full(alternateSource), status: "archived" },
+                {
+                  ...full(alternateDestination),
+                  currency: "CNY",
+                  currentBalance: { amount: "0.00", currency: "CNY" },
+                  openingBalance: { amount: "0.00", currency: "CNY" },
+                },
+              ],
+        );
+      }),
+      getListFinanceCategoriesMockHandler([]),
+      getListFinanceCurrenciesMockHandler([
+        { code: "USD", minorUnit: 2 },
+        { code: "CNY", minorUnit: 2 },
+      ]),
+      http.put(
+        "*/api/finance/ledgers/:ledgerId/transactions/:transactionId",
+        () => {
+          puts += 1;
+          return HttpResponse.json(original);
+        },
+      ),
+    );
+    renderRoute(`/finance/transactions/${transactionId}?ledger=${ledgerId}`);
+    await user.click(
+      await screen.findByRole("button", { name: /^编辑：Internal Transfer/ }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "编辑 Internal Transfer",
+    });
+    await waitFor(() =>
+      expect(
+        within(dialog).getByRole("button", { name: "保存更改" }),
+      ).toBeEnabled(),
+    );
+    const sourceChoice = within(dialog).getByRole("combobox", {
+      name: "转出 Account",
+    });
+    const destinationChoice = within(dialog).getByRole("combobox", {
+      name: "转入 Account",
+    });
+    await user.selectOptions(sourceChoice, alternateSource.id);
+    await user.selectOptions(destinationChoice, alternateDestination.id);
+    const note = within(dialog).getByRole("textbox", { name: "备注" });
+    await user.clear(note);
+    await user.type(note, "Keep stale transfer draft");
+    await user.click(within(dialog).getByRole("button", { name: "保存更改" }));
+    await waitFor(() =>
+      expect(sourceChoice).toHaveAccessibleErrorMessage(
+        "请选择原有转出 Account 或已启用的 Account。",
+      ),
+    );
+    expect(destinationChoice).toHaveAccessibleErrorMessage(
+      "转入 Account 的币种已改变。请重新选择后再保存。",
+    );
+    expect(within(dialog).getByText("请检查所选引用后重试。")).toBeVisible();
+    await waitFor(() => expect(sourceChoice).toHaveFocus());
+    expect(sourceChoice).toHaveValue(alternateSource.id);
+    expect(destinationChoice).toHaveValue(alternateDestination.id);
+    expect(note).toHaveValue("Keep stale transfer draft");
+    expect(accountReads).toBe(2);
+    expect(puts).toBe(0);
+  });
+
+  it("refreshes stale transfer references after a server currency conflict and focuses the destination", async () => {
+    const user = userEvent.setup();
+    const transfer = transactions[2]!;
+    let accountReads = 0;
+    mockLedger();
+    mockEditReferences();
+    server.use(
+      getGetFinanceTransactionMockHandler(transfer),
+      http.get("*/api/finance/ledgers/:ledgerId/accounts", () => {
+        accountReads += 1;
+        return HttpResponse.json([]);
+      }),
+      http.put(
+        "*/api/finance/ledgers/:ledgerId/transactions/:transactionId",
+        () =>
+          HttpResponse.json(
+            {
+              type: "about:blank",
+              title: "Unprocessable Entity",
+              status: 422,
+              code: "validation_error",
+              detail:
+                "Transfer Accounts and amount must use the same currency.",
+            },
+            { status: 422 },
+          ),
+      ),
+    );
+    renderRoute(`/finance/transactions/${transactionId}?ledger=${ledgerId}`);
+    await user.click(
+      await screen.findByRole("button", { name: /^编辑：Internal Transfer/ }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "编辑 Internal Transfer",
+    });
+    await waitFor(() =>
+      expect(
+        within(dialog).getByRole("button", { name: "保存更改" }),
+      ).toBeEnabled(),
+    );
+    const destination = within(dialog).getByRole("combobox", {
+      name: "转入 Account",
+    });
+    const note = within(dialog).getByRole("textbox", { name: "备注" });
+    await user.clear(note);
+    await user.type(note, "keep conflict draft");
+    await user.click(within(dialog).getByRole("button", { name: "保存更改" }));
+    await waitFor(() =>
+      expect(destination).toHaveAccessibleErrorMessage(
+        "请选择与转出 Account 币种相同的转入 Account。",
+      ),
+    );
+    await waitFor(() => expect(destination).toHaveFocus());
+    expect(
+      within(dialog).getByText(
+        (_, element) =>
+          element?.textContent === "请检查 Transaction 字段后重试。",
+      ),
+    ).toBeVisible();
+    expect(note).toHaveValue("keep conflict draft");
+    expect(accountReads).toBeGreaterThan(1);
+  });
+
+  it("keeps protected Internal Transfer replacement drafts distinct and exits when missing", async () => {
+    const user = userEvent.setup();
+    const transfer = transactions[2]!;
+    mockLedger();
+    mockEditReferences();
+    server.use(
+      getGetFinanceTransactionMockHandler(transfer),
+      http.put(
+        "*/api/finance/ledgers/:ledgerId/transactions/:transactionId",
+        () =>
+          HttpResponse.json(
+            {
+              type: "about:blank",
+              title: "Conflict",
+              status: 409,
+              code: "finance_linked_record_protected",
+              detail: "Account is linked to a confirmed Advance.",
+            },
+            { status: 409 },
+          ),
+      ),
+    );
+    const { unmount } = renderRoute(
+      `/finance/transactions/${transactionId}?ledger=${ledgerId}`,
+    );
+    await user.click(
+      await screen.findByRole("button", { name: /^编辑：Internal Transfer/ }),
+    );
+    let dialog = await screen.findByRole("dialog", {
+      name: "编辑 Internal Transfer",
+    });
+    await waitFor(() =>
+      expect(
+        within(dialog).getByRole("button", { name: "保存更改" }),
+      ).toBeEnabled(),
+    );
+    const note = within(dialog).getByRole("textbox", { name: "备注" });
+    await user.clear(note);
+    await user.type(note, "keep protected transfer");
+    await user.click(within(dialog).getByRole("button", { name: "保存更改" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "此 Internal Transfer 或其转出/转入 Account 受已确认的关联记录保护，无法替换。取消即可保持原记录不变。",
+    );
+    expect(
+      within(dialog).getByRole("combobox", { name: "转出 Account" }),
+    ).toHaveValue(account.id);
+    expect(
+      within(dialog).getByRole("combobox", { name: "转入 Account" }),
+    ).toHaveValue(otherAccount.id);
+    expect(note).toHaveValue("keep protected transfer");
+    await waitFor(() =>
+      expect(
+        within(dialog).getByRole("combobox", { name: "转出 Account" }),
+      ).toHaveFocus(),
+    );
+    expect(
+      screen.getByRole("dialog", { name: "编辑 Internal Transfer" }),
+    ).toBeVisible();
+    unmount();
+
+    let putCount = 0;
+    mockLedger();
+    mockEditReferences();
+    server.use(
+      getGetFinanceTransactionMockHandler(transfer),
+      http.put(
+        "*/api/finance/ledgers/:ledgerId/transactions/:transactionId",
+        () => {
+          putCount += 1;
+          return HttpResponse.json(
+            {
+              type: "about:blank",
+              title: "Not Found",
+              status: 404,
+              code: "finance_transaction_not_found",
+              detail: "Transaction not found.",
+            },
+            { status: 404 },
+          );
+        },
+      ),
+    );
+    renderRoute(`/finance/transactions/${transactionId}?ledger=${ledgerId}`);
+    await user.click(
+      await screen.findByRole("button", { name: /^编辑：Internal Transfer/ }),
+    );
+    dialog = await screen.findByRole("dialog", {
+      name: "编辑 Internal Transfer",
+    });
+    await waitFor(() =>
+      expect(
+        within(dialog).getByRole("button", { name: "保存更改" }),
+      ).toBeEnabled(),
+    );
+    await user.click(within(dialog).getByRole("button", { name: "保存更改" }));
+    expect(
+      await screen.findByRole(
+        "heading",
+        { name: "Transaction 不可用" },
+        { timeout: 5_000 },
+      ),
+    ).toBeVisible();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(putCount).toBe(1);
+    expect(
+      screen.getAllByRole("link", { name: "前往 Transactions" }).at(-1),
+    ).toHaveAttribute("href", `/finance/transactions?ledger=${ledgerId}`);
+  });
+
   it("keeps the edit draft for a missing Account response and blocks a duplicate pending replacement", async () => {
     const user = userEvent.setup();
     const original = transactions[1]!;
@@ -3059,7 +3500,7 @@ describe("Finance Transaction detail", () => {
     );
     await user.click(within(dialog).getByRole("button", { name: "保存更改" }));
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      /所选 Account 已改变/,
+      /转出或转入 Account 已归档/,
     );
     expect(
       within(dialog).getByRole("combobox", { name: "转出 Account" }),

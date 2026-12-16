@@ -3451,12 +3451,12 @@ test("renders accessible responsive Finance Transactions with opaque pagination"
   await recordTransaction.click();
   await page.getByRole("menuitem", { name: "Internal Transfer" }).click();
   const transferDialog = page.getByRole("dialog", {
-    name: "Record internal transfer",
+    name: "记录 Internal Transfer",
   });
-  await expect(transferDialog.getByLabel("Source Account")).toHaveValue(
+  await expect(transferDialog.getByLabel("转出 Account")).toHaveValue(
     financeAccounts[0]!.id,
   );
-  const transferDestination = transferDialog.getByLabel("Destination Account");
+  const transferDestination = transferDialog.getByLabel("转入 Account");
   await expect(transferDestination).toBeEditable();
   await expect(
     transferDestination.getByRole("option", { name: "Reserve cash · CNY" }),
@@ -3467,7 +3467,9 @@ test("renders accessible responsive Finance Transactions with opaque pagination"
   await expect(
     transferDestination.getByRole("option", { name: /Travel card/ }),
   ).toHaveCount(0);
-  await expect(transferDialog.getByText("CNY", { exact: true })).toBeVisible();
+  await expect(transferDialog.getByLabel("金额")).toHaveAccessibleDescription(
+    "金额币种：CNY，由转出 Account 决定。",
+  );
   expect(
     await transferDialog.evaluate(
       (element) => element.scrollWidth <= element.clientWidth,
@@ -4357,15 +4359,17 @@ test("carries a new Ledger through setup, four entries, history, detail, and nav
   await record.click();
   await page.getByRole("menuitem", { name: "Internal Transfer" }).click();
   const transferDialog = page.getByRole("dialog", {
-    name: "Record internal transfer",
+    name: "记录 Internal Transfer",
   });
   await expectNoAccessibilityViolations(page, transferDialog, testInfo);
   await transferDialog
-    .getByRole("combobox", { name: "Destination Account" })
+    .getByRole("combobox", { name: "转入 Account" })
     .selectOption(financeAccounts[2]!.id);
-  await transferDialog.getByRole("textbox", { name: "Amount" }).fill("5.00");
-  await transferDialog.getByLabel("Transaction date").fill("2026-08-14");
-  await transferDialog.getByRole("button", { name: "Record transfer" }).click();
+  await transferDialog.getByRole("textbox", { name: "金额" }).fill("5.00");
+  await transferDialog.getByLabel("Transaction 日期").fill("2026-08-14");
+  await transferDialog
+    .getByRole("button", { name: "记录 Internal Transfer" })
+    .click();
   await expect(transferDialog).not.toBeVisible();
   await record.click();
   await page.getByRole("menuitem", { name: "Balance Adjustment" }).click();
@@ -5301,18 +5305,19 @@ test("restores Overview dialog invokers and announces detail deletion on return"
     exact: true,
   });
   await expect(invoker).toBeEnabled();
-  for (const [kind, dialogName] of [
-    ["Internal Transfer", "Record internal transfer"],
-    ["Balance Adjustment", "Record balance adjustment"],
-  ] as const) {
+  for (const kind of ["Internal Transfer", "Balance Adjustment"] as const) {
     await invoker.press("Enter");
     await page.getByRole("menuitem", { name: kind, exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: dialogName, exact: true });
-    await expect(dialog.getByLabel("Transaction date")).toHaveValue(
-      "2026-08-16",
-    );
-    if (kind === "Internal Transfer")
-      await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    const transfer = kind === "Internal Transfer";
+    const dialog = page.getByRole("dialog", {
+      name: transfer ? "记录 Internal Transfer" : "Record balance adjustment",
+      exact: true,
+    });
+    await expect(
+      dialog.getByLabel(transfer ? "Transaction 日期" : "Transaction date"),
+    ).toHaveValue("2026-08-16");
+    if (transfer)
+      await dialog.getByRole("button", { name: "取消", exact: true }).click();
     else await dialog.press("Escape");
     await expect(dialog).not.toBeVisible();
     await expect(invoker).toBeFocused();

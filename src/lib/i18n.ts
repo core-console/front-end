@@ -245,6 +245,77 @@ export const messages = {
         categoryMissing: (label?: string) =>
           `${label ? `所选 {category} ${label}` : "此 {category}"} 已不可用。请选择其他启用的 {category} 或未分类；其他输入已保留。`,
       },
+      internalTransfer: {
+        title: "记录 {internalTransfer}",
+        description:
+          "在此 {ledger} 的两个不同启用 {account} 之间转移精确金额。转出 {account} 决定币种；不检查可用余额。",
+        sourceAccount: "转出 {account}",
+        destinationAccount: "转入 {account}",
+        selectSource: "请选择转出 {account}",
+        selectDestination: "请选择转入 {account}",
+        selectedSource: "所选转出 {account}",
+        selectedDestination: "所选转入 {account}",
+        sourceDescription:
+          "仅可选择有同币种转入目标的启用 {account}；转出 {account} 决定金额币种。",
+        destinationDescription: (currency?: string) =>
+          currency
+            ? `仅列出与转出 {account} 同币种（${currency}）的其他启用 {account}。`
+            : "请选择与转出 {account} 同币种的其他启用 {account}。",
+        amount: "金额",
+        amountCurrency: (currency?: string) =>
+          currency
+            ? `金额币种：${currency}，由转出 {account} 决定。`
+            : "金额币种由所选转出 {account} 决定。",
+        date: "{transaction} 日期",
+        note: "备注",
+        noteDescription: "选填，最多 500 个字符。",
+        cancel: "取消",
+        close: "关闭",
+        record: "记录 {internalTransfer}",
+        recording: "正在记录 {internalTransfer}…",
+        retryAccounts: "重试 {account} 刷新",
+        retryingAccounts: "正在重试 {account} 刷新…",
+        refreshingAccounts: "正在刷新 {account}…",
+        noPairTitle: "无法完成 {internalTransfer}",
+        noPairDescription:
+          "{internalTransfer} 需要两个不同的启用 {account}，且币种相同。请前往 {accounts} 新建或取消归档 {account}。",
+        manageAccounts: "管理 {accounts}",
+        errors: {
+          sourceRequired: "请选择启用的转出 {account}。",
+          destinationRequired: "请选择不同的、同币种的启用转入 {account}。",
+          sourceTrackingDate:
+            "请选择不早于转出 {account} 跟踪起始日期的 {transaction} 日期。",
+          destinationTrackingDate:
+            "请选择不早于转入 {account} 跟踪起始日期的 {transaction} 日期。",
+          sourceUnavailable: (label?: string) =>
+            label
+              ? `所选转出 {account} ${label} 已不可用。请选择其他启用的转出 {account}；其他输入已保留。`
+              : "所选转出 {account} 已不可用。请选择其他启用的转出 {account}；其他输入已保留。",
+          destinationUnavailable: (label?: string) =>
+            label
+              ? `所选转入 {account} ${label} 已不可用。请选择其他兼容的启用转入 {account}；其他输入已保留。`
+              : "所选转入 {account} 已不可用。请选择其他兼容的启用转入 {account}；其他输入已保留。",
+          sourceCurrencyChanged: (label?: string) =>
+            label
+              ? `所选转出 {account} ${label} 的币种已改变。请重新选择有效的转出 {account}；其他输入已保留。`
+              : "所选转出 {account} 的币种已改变。请重新选择有效的转出 {account}；其他输入已保留。",
+          destinationCurrencyChanged: (label?: string) =>
+            label
+              ? `所选转入 {account} ${label} 的币种已改变。请重新选择兼容的转入 {account}；其他输入已保留。`
+              : "所选转入 {account} 的币种已改变。请重新选择兼容的转入 {account}；其他输入已保留。",
+          destinationIncompatible: (label?: string) =>
+            label
+              ? `所选转入 {account} ${label} 已与刷新后的转出 {account} 不兼容。请选择其他兼容的启用转入 {account}；其他输入已保留。`
+              : "所选转入 {account} 已与刷新后的转出 {account} 不兼容。请选择其他兼容的启用转入 {account}；其他输入已保留。",
+          protectedAccounts:
+            "所选转出或转入 {account} 受已确认的关联记录保护，无法用于 {internalTransfer}。请选择其他启用的 {account}；其他输入已保留。",
+          refreshFailed:
+            "无法刷新 {account}。请先重试 {account} 刷新后再提交此 {internalTransfer}。",
+          refreshed:
+            "{account} 数据已刷新。请检查 {internalTransfer} 内容后重试。",
+          failed: "无法记录 {internalTransfer}，请重试。",
+        },
+      },
       recording: {
         actionsLabel: "{transaction} 历史操作",
         trigger: "记录 {transaction}",
@@ -346,8 +417,12 @@ export const messages = {
             "所选 {category} 已归档。请选择已启用的 {category}，或保留此 {transaction} 原有的 {category}。",
           categoryMissing:
             "所选 {category} 已不可用。请选择其他 {category} 或未分类。",
-          transferAccountChanged:
-            "所选 {account} 已改变。请检查转出与转入 {account} 后重试。",
+          transferAccountArchived:
+            "转出或转入 {account} 已归档，无法保存此替换。请重新选择各 {account} 后重试；当前草稿已保留。",
+          transferAccountMissing:
+            "转出或转入 {account} 已不可用，无法保存此替换。请重新选择各 {account} 后重试；当前草稿已保留。",
+          transferProtected:
+            "此 {internalTransfer} 或其转出/转入 {account} 受已确认的关联记录保护，无法替换。取消即可保持原记录不变。",
           validation: "请检查 {transaction} 字段后重试。",
           replaceFailed: "无法替换此 {transaction}，请重试。",
           uncertain:
@@ -574,6 +649,11 @@ export const messages = {
           date: string,
         ) =>
           `${kind === "expense" ? "支出" : "收入"} ${amount} ${currency} · ${date}`,
+        internalTransferDescription: (
+          amount: string,
+          currency: string,
+          date: string,
+        ) => `{internalTransfer} ${amount} ${currency} · ${date}`,
         titleDescription: (title: string, description: string) =>
           `${title}: ${description}`,
         saved: "结果已保存。确认结果后可移除此浏览器恢复记录。",

@@ -44,6 +44,7 @@ import {
 import { reconcileOrdinaryReplacementHistories } from "@/components/finance/transaction-history-cache";
 import { TransactionDependencyStatus } from "@/components/finance/transaction-dependency-status";
 import { buildWorkflowReferenceLabels } from "@/components/finance/transaction-form-identity";
+import { transferCurrencyMismatchDetail } from "@/components/finance/transaction-problem";
 import {
   glossary,
   locale,
@@ -100,13 +101,13 @@ function status(error: unknown) {
     : undefined;
 }
 
-function problemCode(error: unknown) {
+function parseProblem(error: unknown) {
   const parsed = ProblemDetails.safeParse(
     typeof error === "object" && error !== null && "info" in error
       ? error.info
       : undefined,
   );
-  return parsed.success ? parsed.data.code : undefined;
+  return parsed.success ? parsed.data : undefined;
 }
 
 export function TransactionEditDialog({
@@ -418,9 +419,8 @@ function EditForm({
     Partial<Record<FieldName, Reference>>
   >({});
   const [errors, setErrors] = useState<Partial<Record<FieldName, string>>>({});
-  const [serverFieldToFocus, setServerFieldToFocus] = useState<
-    "accountId" | "categoryId" | null
-  >(null);
+  const [serverFieldToFocus, setServerFieldToFocus] =
+    useState<FieldName | null>(null);
   const [serverError, setServerError] = useState("");
   const [uncertainResult, setUncertainResult] = useState(false);
   const accountRef = useRef<HTMLSelectElement>(null);
@@ -430,10 +430,19 @@ function EditForm({
   const categoryRef = useRef<HTMLSelectElement>(null);
   const dateRef = useRef<HTMLInputElement>(null);
   const noteRef = useRef<HTMLTextAreaElement>(null);
+  const fieldRefs = () =>
+    ({
+      accountId: accountRef,
+      sourceAccountId: sourceRef,
+      destinationAccountId: destinationRef,
+      amount: amountRef,
+      categoryId: categoryRef,
+      transactionDate: dateRef,
+      note: noteRef,
+    }) as const;
   useEffect(() => {
     if (busy || !serverFieldToFocus) return;
-    if (serverFieldToFocus === "accountId") accountRef.current?.focus();
-    else categoryRef.current?.focus();
+    fieldRefs()[serverFieldToFocus].current?.focus();
     setServerFieldToFocus(null);
   }, [busy, serverFieldToFocus]);
   useEffect(() => {
@@ -568,7 +577,9 @@ function EditForm({
     setErrors((current) => ({ ...current, [field]: undefined }));
     setServerError("");
   };
-  const focusError = (nextErrors: Partial<Record<FieldName, string>>) => {
+  const firstInvalidField = (
+    nextErrors: Partial<Record<FieldName, string>>,
+  ) => {
     const fields =
       transaction.kind === "internalTransfer"
         ? ([
@@ -585,17 +596,11 @@ function EditForm({
             "transactionDate",
             "note",
           ] as const);
-    const first = fields.find((field) => nextErrors[field]);
-    const refs = {
-      accountId: accountRef,
-      sourceAccountId: sourceRef,
-      destinationAccountId: destinationRef,
-      amount: amountRef,
-      categoryId: categoryRef,
-      transactionDate: dateRef,
-      note: noteRef,
-    };
-    if (first) refs[first].current?.focus();
+    return fields.find((field) => nextErrors[field]);
+  };
+  const focusError = (nextErrors: Partial<Record<FieldName, string>>) => {
+    const first = firstInvalidField(nextErrors);
+    if (first) fieldRefs()[first].current?.focus();
   };
 
   async function reconcile(
@@ -790,7 +795,8 @@ function EditForm({
         if (mounted.current) {
           setErrors(referenceErrors);
           setServerError(editCopy.errors.reviewReferences);
-          focusError(referenceErrors);
+          const first = firstInvalidField(referenceErrors);
+          if (first) setServerFieldToFocus(first);
         }
         return;
       }
@@ -835,7 +841,9 @@ function EditForm({
       if (mounted.current) onSaved(transaction.kind);
     } catch (error) {
       if (!mounted.current) return;
-      const code = problemCode(error);
+      const problem = parseProblem(error);
+      const code = problem?.code;
+      const detail = problem?.detail;
       if (
         code === "finance_transaction_not_found" ||
         (status(error) === 404 && !code)
@@ -848,9 +856,15 @@ function EditForm({
         setServerError(editCopy.errors.uncertain);
         return;
       }
-      if (code === "finance_linked_record_protected")
-        setServerError(editCopy.errors.protected);
-      else if (code === "finance_transaction_kind_immutable")
+      if (code === "finance_linked_record_protected") {
+        setServerError(
+          transaction.kind === "internalTransfer"
+            ? editCopy.errors.transferProtected
+            : editCopy.errors.protected,
+        );
+        if (transaction.kind === "internalTransfer")
+          setServerFieldToFocus("sourceAccountId");
+      } else if (code === "finance_transaction_kind_immutable")
         setServerError(editCopy.errors.kindImmutable);
       else if (
         transaction.kind !== "internalTransfer" &&
@@ -883,9 +897,26 @@ function EditForm({
       } else if (
         code === "finance_account_archived" ||
         code === "finance_account_not_found"
-      )
-        setServerError(editCopy.errors.transferAccountChanged);
-      else if (code === "validation_error")
+      ) {
+        setServerError(
+          code === "finance_account_archived"
+            ? editCopy.errors.transferAccountArchived
+            : editCopy.errors.transferAccountMissing,
+        );
+        setServerFieldToFocus("sourceAccountId");
+        void Promise.all([accountsQuery.refetch(), currenciesQuery.refetch()]);
+      } else if (
+        code === "validation_error" &&
+        transaction.kind === "internalTransfer" &&
+        detail === transferCurrencyMismatchDetail
+      ) {
+        setErrors({
+          destinationAccountId: editCopy.errors.destinationCurrencyMismatch,
+        });
+        setServerError(editCopy.errors.validation);
+        setServerFieldToFocus("destinationAccountId");
+        void Promise.all([accountsQuery.refetch(), currenciesQuery.refetch()]);
+      } else if (code === "validation_error")
         setServerError(editCopy.errors.validation);
       else setServerError(editCopy.errors.replaceFailed);
     } finally {

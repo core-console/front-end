@@ -36,38 +36,27 @@ const entries = [
   { kind: "internalTransfer", origin: "overview" },
 ] as const;
 type Entry = (typeof entries)[number];
-const entryLocalized = (entry: Entry) => entry.kind !== "internalTransfer";
 const menuKindName = (entry: Entry) =>
   entry.kind === "internalTransfer"
     ? "Internal Transfer"
     : entry.kind === "income"
-      ? entryLocalized(entry)
-        ? "收入"
-        : "Income"
-      : entryLocalized(entry)
-        ? "支出"
-        : "Expense";
+      ? "收入"
+      : "支出";
 const dialogName = (entry: Entry) =>
   entry.origin === "quick"
     ? "快速记账"
-    : entryLocalized(entry)
-      ? entry.kind === "income"
+    : entry.kind === "internalTransfer"
+      ? "记录 Internal Transfer"
+      : entry.kind === "income"
         ? "记录收入"
-        : "记录支出"
-      : "Record internal transfer";
-const amountLabel = (entry: Entry) =>
-  entryLocalized(entry) ? "金额" : "Amount";
-const dateLabel = (entry: Entry) =>
-  entryLocalized(entry) ? "Transaction 日期" : "Transaction date";
-const noteLabel = (entry: Entry) => (entryLocalized(entry) ? "备注" : "Note");
-const cancelLabel = (entry: Entry) =>
-  entryLocalized(entry) ? "取消" : "Cancel";
-const retryLabel = (entry: Entry) =>
-  entryLocalized(entry) ? "重试原始提交" : "Retry original submission";
-const acknowledgeLabel = (entry: Entry) =>
-  entryLocalized(entry) ? "确认结果" : "Acknowledge outcome";
-const createdStatus = (entry: Entry) =>
-  entryLocalized(entry) ? /^Transaction 已创建:/ : /^Transaction created:/;
+        : "记录支出";
+const amountLabel = (_entry: Entry) => "金额";
+const dateLabel = (_entry: Entry) => "Transaction 日期";
+const noteLabel = (_entry: Entry) => "备注";
+const cancelLabel = (_entry: Entry) => "取消";
+const retryLabel = (_entry: Entry) => "重试原始提交";
+const acknowledgeLabel = (_entry: Entry) => "确认结果";
+const createdStatus = (_entry: Entry) => /^Transaction 已创建:/;
 function errorsFor(page: Page) {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -220,7 +209,7 @@ async function create(page: Page, entry: Entry, expectUnknown = true) {
     await form.getByRole("button", { name: "收入" }).click();
   await form.getByLabel(amountLabel(entry), { exact: true }).fill(money.amount);
   if (entry.kind === "internalTransfer")
-    await form.getByLabel("Destination Account").selectOption(accounts[1].id);
+    await form.getByLabel("转入 Account").selectOption(accounts[1].id);
   else
     await form
       .getByLabel("Category", { exact: true })
@@ -234,16 +223,14 @@ async function create(page: Page, entry: Entry, expectUnknown = true) {
     .getByRole("button", {
       name:
         entry.kind === "internalTransfer"
-          ? "Record transfer"
+          ? "记录 Internal Transfer"
           : entry.kind === "income"
             ? "记录收入"
             : "记录支出",
     })
     .click();
   if (expectUnknown)
-    await expect(form.getByRole("alert")).toContainText(
-      entryLocalized(entry) ? "结果未知" : "outcome is unknown",
-    );
+    await expect(form.getByRole("alert")).toContainText("结果未知");
   return form;
 }
 async function stored(page: Page) {
