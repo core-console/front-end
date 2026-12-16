@@ -169,11 +169,11 @@ const createCopy = (kind: string) =>
       : kind === "Internal Transfer"
         ? {
             menuName: "Internal Transfer",
-            dialogName: "Record internal transfer",
-            amountLabel: "Amount",
-            dateLabel: "Transaction date",
-            noteLabel: "Note",
-            submitLabel: "Record transfer",
+            dialogName: "记录 Internal Transfer",
+            amountLabel: "金额",
+            dateLabel: "Transaction 日期",
+            noteLabel: "备注",
+            submitLabel: "记录 Internal Transfer",
           }
         : {
             menuName: "Balance Adjustment",

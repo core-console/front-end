@@ -2106,6 +2106,84 @@ describe("Finance Overview", () => {
     expect(amount).toHaveValue("12.34");
   });
 
+  it("keeps the open transfer dialog through an Accounts refetch failure and retries only Accounts", async () => {
+    const user = userEvent.setup();
+    const first = { ...overview.accounts[0]!, status: "active" as const };
+    const second = {
+      ...first,
+      id: "22222222-2222-4222-8222-222222222222",
+      name: "Cash",
+    };
+    server.use(
+      getGetFinanceOverviewMockHandler({
+        ...overview,
+        accounts: [first, second],
+      }),
+      getListFinanceAccountsMockHandler([first, second]),
+      getListFinanceCategoriesMockHandler([]),
+      getListFinanceCurrenciesMockHandler([{ code: "CNY", minorUnit: 2 }]),
+      getListFinanceTransactionsMockHandler({ items: [], nextCursor: null }),
+    );
+    const { queryClient } = renderRoute(
+      `/finance/overview?ledger=${ledger.id}&month=2026-08&date=2026-08-17`,
+    );
+    const menu = await screen.findByRole("button", {
+      name: "其他 Transaction 操作",
+    });
+    await waitFor(() => expect(menu).toBeEnabled());
+    await user.click(menu);
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Internal Transfer" }),
+    );
+    const dialog = screen.getByRole("dialog", {
+      name: "记录 Internal Transfer",
+    });
+    await user.selectOptions(
+      within(dialog).getByRole("combobox", { name: "转入 Account" }),
+      second.id,
+    );
+    await user.type(
+      within(dialog).getByRole("textbox", { name: "金额" }),
+      "25.00",
+    );
+    await user.type(
+      within(dialog).getByRole("textbox", { name: "备注" }),
+      "Keep Overview transfer draft",
+    );
+    server.use(getListFinanceAccountsMockHandler503());
+    await queryClient.invalidateQueries({
+      queryKey: getListFinanceAccountsQueryKey(ledger.id),
+    });
+    const retry = await within(dialog).findByRole("button", {
+      name: "重试加载Account",
+    });
+    expect(
+      within(dialog).getByRole("button", { name: "记录 Internal Transfer" }),
+    ).toBeDisabled();
+    expect(
+      within(dialog).getByRole("combobox", { name: "转出 Account" }),
+    ).toHaveValue(first.id);
+    expect(
+      within(dialog).getByRole("combobox", { name: "转入 Account" }),
+    ).toHaveValue(second.id);
+    expect(within(dialog).getByRole("textbox", { name: "金额" })).toHaveValue(
+      "25.00",
+    );
+    expect(within(dialog).getByRole("textbox", { name: "备注" })).toHaveValue(
+      "Keep Overview transfer draft",
+    );
+    server.use(getListFinanceAccountsMockHandler([first, second]));
+    await user.click(retry);
+    await waitFor(() =>
+      expect(
+        within(dialog).getByRole("button", { name: "记录 Internal Transfer" }),
+      ).toBeEnabled(),
+    );
+    expect(within(dialog).getByRole("textbox", { name: "备注" })).toHaveValue(
+      "Keep Overview transfer draft",
+    );
+  });
+
   it("starts secondary dialogs on the selected date and restores their menu invoker on cancellation", async () => {
     const user = userEvent.setup();
     const first = { ...overview.accounts[0]!, status: "active" as const };
@@ -2132,11 +2210,13 @@ describe("Finance Overview", () => {
     await user.click(
       await screen.findByRole("menuitem", { name: "Internal Transfer" }),
     );
-    const transfer = screen.getByRole("dialog", { name: /Internal Transfer/i });
-    expect(within(transfer).getByLabelText("Transaction date")).toHaveValue(
+    const transfer = screen.getByRole("dialog", {
+      name: "记录 Internal Transfer",
+    });
+    expect(within(transfer).getByLabelText("Transaction 日期")).toHaveValue(
       "2026-08-17",
     );
-    await user.click(within(transfer).getByRole("button", { name: "Cancel" }));
+    await user.click(within(transfer).getByRole("button", { name: "取消" }));
     await waitFor(() => expect(menu).toHaveFocus());
     await user.click(
       await screen.findByRole("button", { name: "其他 Transaction 操作" }),
@@ -2408,18 +2488,21 @@ describe("Finance Overview", () => {
       await screen.findByRole("menuitem", { name: "Internal Transfer" }),
     );
     const dialog = await screen.findByRole("dialog", {
-      name: "Record internal transfer",
+      name: "记录 Internal Transfer",
     });
+    expect(within(dialog).getByLabelText("Transaction 日期")).toHaveValue(
+      "2026-08-17",
+    );
     await user.selectOptions(
-      within(dialog).getByRole("combobox", { name: "Destination Account" }),
+      within(dialog).getByRole("combobox", { name: "转入 Account" }),
       destination.id,
     );
     await user.type(
-      within(dialog).getByRole("textbox", { name: "Amount" }),
+      within(dialog).getByRole("textbox", { name: "金额" }),
       "25.00",
     );
     await user.click(
-      within(dialog).getByRole("button", { name: "Record transfer" }),
+      within(dialog).getByRole("button", { name: "记录 Internal Transfer" }),
     );
     const announcement = await screen.findByRole("status", {
       name: "Finance Overview 状态通知",

@@ -39,6 +39,7 @@ export function transactionCreateHandler(
           "finance_category_archived",
           "finance_account_not_found",
           "finance_category_not_found",
+          "finance_linked_record_protected",
         ].includes(body.code)
       ) {
         const problem = {
