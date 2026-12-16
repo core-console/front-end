@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Link } from "react-router";
 
 import { useFinanceCreate } from "./use-finance-create";
 import {
@@ -15,7 +16,12 @@ import {
   type CurrencyResponse,
   type FinanceTransactionResponseOutput,
 } from "@/api/generated/schemas";
-import { buildAccountWorkflowLabels } from "@/components/finance/account-identity";
+import { buildFinanceSearch } from "@/components/finance/finance-route-state";
+import {
+  buildWorkflowReferenceLabels,
+  unavailableWorkflowReferenceLabel,
+} from "@/components/finance/transaction-form-identity";
+import { transferCurrencyMismatchDetail } from "@/components/finance/transaction-problem";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -38,6 +44,7 @@ import {
   NativeSelectOption,
 } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
+import { locale, localizeTerms, localizeTermsText, messages } from "@/lib/i18n";
 
 type TransferField =
   | "amount"
@@ -65,12 +72,18 @@ type InternalTransferFormDialogProps = {
   onRecorded: (transaction: FinanceTransactionResponseOutput) => Promise<void>;
   open: boolean;
   refreshAccounts: () => Promise<AccountRefreshResult>;
+  submitBlocked?: boolean;
 };
 
+const copy = messages.finance.transactions.internalTransfer;
+const errorsCopy = copy.errors;
+const validationCopy = messages.finance.transactions.formValidation;
 const positivePlainDecimalPattern = /^\d+(?:\.\d+)?$/;
 const durableIntegerDigitsMax = 131_072;
-const transferCurrencyMismatchDetail =
-  "Transfer Accounts and amount must use the same currency.";
+const sourceTrackingStartDetail =
+  "Transaction Date cannot be before the Source Account Tracking Start Date.";
+const destinationTrackingStartDetail =
+  "Transaction Date cannot be before the Destination Account Tracking Start Date.";
 
 function localDateValue() {
   const now = new Date();
@@ -91,25 +104,13 @@ function normalizedIntegerDigitCount(value: string) {
 
 function selectedIdentity(
   account: AccountResponse,
-  labels: ReadonlyMap<string, string>,
+  labels: ReturnType<typeof buildWorkflowReferenceLabels>,
 ): SelectedAccountIdentity {
   return {
     currency: account.currency,
     id: account.id,
-    label: labels.get(account.id) ?? account.name,
+    label: labels.text(account),
   };
-}
-
-function sourceCurrencyChangedMessage(label?: string) {
-  return label
-    ? `The selected Source Account — ${label} — changed currency. Choose a valid Source Account again; your other values have been kept.`
-    : "The selected Source Account changed currency. Choose a valid Source Account again; your other values have been kept.";
-}
-
-function destinationCurrencyChangedMessage(label?: string) {
-  return label
-    ? `The selected Destination Account — ${label} — changed currency. Choose a compatible Destination Account again; your other values have been kept.`
-    : "The selected Destination Account changed currency. Choose a compatible Destination Account again; your other values have been kept.";
 }
 
 function parseProblem(error: unknown) {
@@ -122,19 +123,15 @@ function parseProblem(error: unknown) {
 
 function serverMessage(error: unknown) {
   const result = parseProblem(error);
-  if (!result.success) {
-    return "The Internal Transfer could not be recorded. Try again.";
-  }
+  if (!result.success) return errorsCopy.failed;
   if (
     result.data.code === "database_unavailable" ||
     result.data.code === "database_not_configured"
   ) {
-    return "Transactions are temporarily unavailable. Try again later.";
+    return validationCopy.unavailable;
   }
-  if (result.data.code === "validation_error") {
-    return "Check the Internal Transfer fields and try again.";
-  }
-  return "The Internal Transfer could not be recorded. Try again.";
+  if (result.data.code === "validation_error") return validationCopy.fields;
+  return errorsCopy.failed;
 }
 
 export function InternalTransferFormDialog({
@@ -147,8 +144,9 @@ export function InternalTransferFormDialog({
   onRecorded,
   open,
   refreshAccounts,
+  submitBlocked = false,
 }: InternalTransferFormDialogProps) {
-  const accountLabels = buildAccountWorkflowLabels(accounts);
+  const accountLabels = buildWorkflowReferenceLabels(accounts, "Account");
   const selectableSources = accounts.filter(
     (source) =>
       source.status === "active" &&
@@ -159,6 +157,7 @@ export function InternalTransferFormDialog({
           destination.currency === source.currency,
       ),
   );
+  const hasCompatiblePair = selectableSources.length > 0;
   const initialSource = selectableSources[0];
   const [sourceAccountId, setSourceAccountId] = useState(
     initialSource?.id ?? "",
@@ -188,6 +187,7 @@ export function InternalTransferFormDialog({
     destinationAccountIdRequiringReselection,
     setDestinationAccountIdRequiringReselection,
   ] = useState("");
+  const [protectedPairKey, setProtectedPairKey] = useState<string | null>(null);
   const [focusField, setFocusField] = useState<TransferField | null>(null);
   const sourceRef = useRef<HTMLSelectElement>(null);
   const destinationRef = useRef<HTMLSelectElement>(null);
@@ -215,14 +215,19 @@ export function InternalTransferFormDialog({
     sourceIdentity?.id === sourceAccountId
       ? sourceIdentity.label
       : sourceAccount
-        ? accountLabels.get(sourceAccount.id)
+        ? accountLabels.text(sourceAccount)
         : undefined;
   const destinationLabel =
     destinationIdentity?.id === destinationAccountId
       ? destinationIdentity.label
       : destinationAccount
-        ? accountLabels.get(destinationAccount.id)
+        ? accountLabels.text(destinationAccount)
         : undefined;
+  const pairKey = `${sourceAccountId}|${destinationAccountId}`;
+  const accountsHref = `/finance/accounts${buildFinanceSearch(
+    ledgerId,
+    initialDate ? { month: initialDate.slice(0, 7), date: initialDate } : {},
+  )}`;
   const recoverAccounts = async (
     reason: AccountRecoveryReason,
     isCurrent: () => boolean = () => true,
@@ -243,9 +248,7 @@ export function InternalTransferFormDialog({
     }
     if (result.status === "error") {
       setAccountRecoveryReason(reason);
-      setServerError(
-        "Accounts could not be refreshed. Retry Account refresh before submitting this transfer.",
-      );
+      setServerError(errorsCopy.refreshFailed);
       submittingRef.current = false;
       recoveryPendingRef.current = false;
       setRecoveryPending(false);
@@ -288,45 +291,41 @@ export function InternalTransferFormDialog({
         destinationCurrencyChanged ? destinationAccountId : "",
       );
       if (!sourceAvailable) {
-        nextErrors.sourceAccountId = sourceLabel
-          ? `The selected Source Account — ${sourceLabel} — is no longer available. Choose another active Account; your other values have been kept.`
-          : "Choose another active Source Account; your other values have been kept.";
+        nextErrors.sourceAccountId = errorsCopy.sourceUnavailable(sourceLabel);
       } else if (sourceCurrencyChanged) {
-        nextErrors.sourceAccountId = sourceCurrencyChangedMessage(sourceLabel);
+        nextErrors.sourceAccountId =
+          errorsCopy.sourceCurrencyChanged(sourceLabel);
       }
       if (!destinationAvailable) {
-        nextErrors.destinationAccountId = destinationLabel
-          ? `The selected Destination Account — ${destinationLabel} — is no longer available. Choose another compatible active Account; your other values have been kept.`
-          : "Choose another compatible active Destination Account; your other values have been kept.";
+        nextErrors.destinationAccountId =
+          errorsCopy.destinationUnavailable(destinationLabel);
       } else if (destinationCurrencyChanged) {
         nextErrors.destinationAccountId =
-          destinationCurrencyChangedMessage(destinationLabel);
+          errorsCopy.destinationCurrencyChanged(destinationLabel);
       } else if (sourceAvailable && !pairCompatible) {
-        nextErrors.destinationAccountId = destinationLabel
-          ? `The selected Destination Account — ${destinationLabel} — is no longer compatible with the refreshed Source Account. Choose another compatible active Account; your other values have been kept.`
-          : "Choose another compatible active Destination Account; your other values have been kept.";
+        nextErrors.destinationAccountId =
+          errorsCopy.destinationIncompatible(destinationLabel);
       }
     } else {
       if (!sourceAvailable || destinationAvailable) {
-        nextErrors.sourceAccountId = sourceLabel
-          ? `The selected Source Account — ${sourceLabel} — is no longer available. Choose another active Account; your other values have been kept.`
-          : "Choose another active Source Account; your other values have been kept.";
+        nextErrors.sourceAccountId = errorsCopy.sourceUnavailable(sourceLabel);
       }
       if (!destinationAvailable || sourceAvailable) {
-        nextErrors.destinationAccountId = destinationLabel
-          ? `The selected Destination Account — ${destinationLabel} — is no longer available. Choose another compatible active Account; your other values have been kept.`
-          : "Choose another compatible active Destination Account; your other values have been kept.";
+        nextErrors.destinationAccountId =
+          errorsCopy.destinationUnavailable(destinationLabel);
       }
     }
     setAccountRecoveryReason(null);
     setErrors((current) => ({ ...current, ...nextErrors }));
     setServerError(
-      Object.keys(nextErrors).length === 0
-        ? "Accounts were refreshed. Review the transfer and try again."
-        : "",
+      Object.keys(nextErrors).length === 0 ? errorsCopy.refreshed : "",
     );
     setFocusField(
-      nextErrors.sourceAccountId ? "sourceAccountId" : "destinationAccountId",
+      nextErrors.sourceAccountId
+        ? "sourceAccountId"
+        : nextErrors.destinationAccountId
+          ? "destinationAccountId"
+          : null,
     );
     submittingRef.current = false;
     recoveryPendingRef.current = false;
@@ -345,37 +344,51 @@ export function InternalTransferFormDialog({
       onRejected: async (problemValue, isCurrent) => {
         const error = { info: problemValue };
         const problem = parseProblem(error);
-        const isCurrencyMismatch =
-          problem.success &&
-          problem.data.code === "validation_error" &&
-          problem.data.detail === transferCurrencyMismatchDetail;
+        const code = problem.success ? problem.data.code : undefined;
+        const detail = problem.success ? problem.data.detail : undefined;
         if (
-          problem.success &&
-          (isCurrencyMismatch ||
-            problem.data.code === "finance_account_archived" ||
-            problem.data.code === "finance_account_not_found")
+          code === "validation_error" &&
+          detail === transferCurrencyMismatchDetail
         ) {
-          await recoverAccounts(
-            isCurrencyMismatch ? "currencyMismatch" : "accountReference",
-            isCurrent,
-          );
+          await recoverAccounts("currencyMismatch", isCurrent);
           return;
         }
-        submittingRef.current = false;
-        setServerError(serverMessage(error));
         if (
-          problem.success &&
-          problem.data.code === "validation_error" &&
-          problem.data.detail?.includes("Tracking Start Date")
+          code === "finance_account_archived" ||
+          code === "finance_account_not_found"
+        ) {
+          await recoverAccounts("accountReference", isCurrent);
+          return;
+        }
+        if (code === "finance_linked_record_protected") {
+          setProtectedPairKey(`${sourceAccountId}|${destinationAccountId}`);
+          setServerError(errorsCopy.protectedAccounts);
+          setFocusField("sourceAccountId");
+          submittingRef.current = false;
+          return;
+        }
+        if (
+          code === "validation_error" &&
+          (detail === sourceTrackingStartDetail ||
+            detail === destinationTrackingStartDetail ||
+            detail?.includes("Tracking Start Date"))
         ) {
           setErrors((current) => ({
             ...current,
             transactionDate:
-              "Choose a Transaction Date on or after both Accounts' Tracking Start Dates.",
+              detail === sourceTrackingStartDetail
+                ? errorsCopy.sourceTrackingDate
+                : detail === destinationTrackingStartDetail
+                  ? errorsCopy.destinationTrackingDate
+                  : validationCopy.trackingDate,
           }));
           setServerError("");
           setFocusField("transactionDate");
+          submittingRef.current = false;
+          return;
         }
+        submittingRef.current = false;
+        setServerError(serverMessage(error));
       },
     },
   );
@@ -409,7 +422,10 @@ export function InternalTransferFormDialog({
       delete next[field];
       return next;
     });
-    if (!accountRecoveryReason) setServerError("");
+    const accountField =
+      field === "sourceAccountId" || field === "destinationAccountId";
+    if (!accountRecoveryReason && !(protectedPairKey !== null && !accountField))
+      setServerError("");
     create.edited();
   };
 
@@ -420,59 +436,71 @@ export function InternalTransferFormDialog({
       workflowPending ||
       accountRecoveryReason ||
       create.unresolved ||
-      !create.ready
+      !create.ready ||
+      submitBlocked ||
+      !hasCompatiblePair
     ) {
+      return;
+    }
+
+    if (protectedPairKey === pairKey) {
+      setServerError(errorsCopy.protectedAccounts);
+      setFocusField("sourceAccountId");
       return;
     }
 
     const nextErrors: FormErrors = {};
     const trimmedNote = note.trim();
-    if (sourceAccountIdRequiringReselection === sourceAccountId) {
-      nextErrors.sourceAccountId = sourceCurrencyChangedMessage(sourceLabel);
+    if (
+      sourceAccountIdRequiringReselection &&
+      sourceAccountIdRequiringReselection === sourceAccountId
+    ) {
+      nextErrors.sourceAccountId =
+        errorsCopy.sourceCurrencyChanged(sourceLabel);
     } else if (!sourceAccount || sourceAccount.status !== "active") {
-      nextErrors.sourceAccountId = "Choose an active Source Account.";
+      nextErrors.sourceAccountId = errorsCopy.sourceRequired;
     }
-    if (destinationAccountIdRequiringReselection === destinationAccountId) {
+    if (
+      destinationAccountIdRequiringReselection &&
+      destinationAccountIdRequiringReselection === destinationAccountId
+    ) {
       nextErrors.destinationAccountId =
-        destinationCurrencyChangedMessage(destinationLabel);
+        errorsCopy.destinationCurrencyChanged(destinationLabel);
     } else if (
       !destinationAccount ||
       destinationAccount.status !== "active" ||
       destinationAccount.id === sourceAccount?.id ||
       destinationAccount.currency !== sourceAccount?.currency
     ) {
-      nextErrors.destinationAccountId =
-        "Choose a distinct active Destination Account in the same currency.";
+      nextErrors.destinationAccountId = errorsCopy.destinationRequired;
     }
     if (!isStrictlyPositiveDecimal(amount)) {
-      nextErrors.amount = "Enter a positive plain decimal amount.";
+      nextErrors.amount = validationCopy.positiveAmount;
     } else if (normalizedIntegerDigitCount(amount) > durableIntegerDigitsMax) {
-      nextErrors.amount = "Amount has too many integer digits.";
+      nextErrors.amount = validationCopy.integerDigits;
     } else if (!currency) {
-      nextErrors.amount = "Amount currency is unavailable for this Account.";
+      nextErrors.amount = validationCopy.currencyUnavailable;
     } else if ((amount.split(".")[1]?.length ?? 0) > currency.minorUnit) {
-      nextErrors.amount =
-        currency.minorUnit === 0
-          ? `${currency.code} amounts cannot include fractional digits.`
-          : `${currency.code} amounts support at most ${currency.minorUnit} fractional digits.`;
+      nextErrors.amount = validationCopy.fractionDigits(
+        currency.code,
+        currency.minorUnit,
+      );
     }
     if (!FinanceRequestDate.safeParse(transactionDate).success) {
-      nextErrors.transactionDate = "Enter a valid Transaction Date.";
+      nextErrors.transactionDate = validationCopy.validDate;
     } else if (
       sourceAccount &&
       transactionDate < sourceAccount.trackingStartDate
     ) {
-      nextErrors.transactionDate =
-        "Choose a Transaction Date on or after the Source Account's Tracking Start Date.";
+      nextErrors.transactionDate = errorsCopy.sourceTrackingDate;
     } else if (
       destinationAccount &&
       transactionDate < destinationAccount.trackingStartDate
     ) {
-      nextErrors.transactionDate =
-        "Choose a Transaction Date on or after the Destination Account's Tracking Start Date.";
+      nextErrors.transactionDate = errorsCopy.destinationTrackingDate;
     }
     if ([...trimmedNote].length > 500) {
-      nextErrors.note = "Note must be 500 characters or fewer.";
+      nextErrors.note = validationCopy.noteLength;
     }
 
     setErrors(nextErrors);
@@ -531,19 +559,39 @@ export function InternalTransferFormDialog({
       <DialogContent
         aria-busy={workflowPending}
         className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-md"
+        closeLabel={copy.close}
         finalFocus={false}
+        lang={locale}
         showCloseButton={!workflowPending}
       >
         <DialogHeader>
-          <DialogTitle>Record internal transfer</DialogTitle>
+          <DialogTitle>{localizeTerms(copy.title)}</DialogTitle>
           <DialogDescription>
-            Move exact Money between two active Accounts in this Ledger. The
-            Source Account supplies currency; no available-balance rule applies.
+            {localizeTerms(copy.description)}
           </DialogDescription>
         </DialogHeader>
         {dependencyRecovery}
+        {!hasCompatiblePair ? (
+          <div
+            className="flex flex-col items-start gap-2 rounded-lg border border-border bg-muted/50 p-3"
+            role="alert"
+          >
+            <p className="font-medium">{localizeTerms(copy.noPairTitle)}</p>
+            <p className="text-sm text-muted-foreground">
+              {localizeTerms(copy.noPairDescription)}
+            </p>
+            <Button
+              nativeButton={false}
+              render={<Link to={accountsHref} />}
+              size="sm"
+              variant="outline"
+            >
+              {localizeTerms(copy.manageAccounts)}
+            </Button>
+          </div>
+        ) : null}
         <form
-          aria-label="Record internal transfer"
+          aria-label={localizeTermsText(copy.title)}
           className="flex flex-col gap-4"
           noValidate
           onSubmit={handleSubmit}
@@ -554,7 +602,7 @@ export function InternalTransferFormDialog({
               data-invalid={Boolean(errors.sourceAccountId)}
             >
               <FieldLabel htmlFor={`${formId}-source`}>
-                Source Account
+                {localizeTerms(copy.sourceAccount)}
               </FieldLabel>
               <NativeSelect
                 aria-describedby={`${formId}-source-description`}
@@ -563,7 +611,7 @@ export function InternalTransferFormDialog({
                 }
                 aria-invalid={Boolean(errors.sourceAccountId)}
                 autoFocus
-                disabled={workflowPending}
+                disabled={workflowPending || !hasCompatiblePair}
                 id={`${formId}-source`}
                 onChange={(event) => {
                   const nextId = event.target.value;
@@ -577,6 +625,7 @@ export function InternalTransferFormDialog({
                       : null,
                   );
                   setSourceAccountIdRequiringReselection("");
+                  setProtectedPairKey(null);
                   if (
                     destinationAccount &&
                     (destinationAccount.id === nextId ||
@@ -595,39 +644,44 @@ export function InternalTransferFormDialog({
                 value={sourceAccountId}
               >
                 <NativeSelectOption value="">
-                  Select a Source Account
+                  {localizeTermsText(copy.selectSource)}
                 </NativeSelectOption>
                 {sourceAccountId &&
                 !selectableSources.some(
                   (account) => account.id === sourceAccountId,
                 ) ? (
                   <NativeSelectOption disabled value={sourceAccountId}>
-                    {sourceLabel ?? "Selected Source Account"} (unavailable)
+                    {unavailableWorkflowReferenceLabel(
+                      sourceLabel ?? localizeTermsText(copy.selectedSource),
+                      "Account",
+                      sourceAccountId,
+                    )}
                   </NativeSelectOption>
                 ) : null}
                 {selectableSources.map((account) => (
                   <NativeSelectOption key={account.id} value={account.id}>
                     {account.id === sourceAccountId && sourceIdentity
                       ? sourceIdentity.label
-                      : accountLabels.get(account.id)}{" "}
+                      : accountLabels.text(account)}{" "}
                     · {account.currency}
                   </NativeSelectOption>
                 ))}
               </NativeSelect>
               <FieldDescription id={`${formId}-source-description`}>
-                Only active Accounts with a same-currency destination are
-                available. The Source Account supplies transfer currency.
+                {localizeTerms(copy.sourceDescription)}
               </FieldDescription>
               <FieldError id={`${formId}-source-error`}>
-                {errors.sourceAccountId}
+                {localizeTerms(errors.sourceAccountId ?? "")}
               </FieldError>
             </Field>
             <Field
-              data-disabled={workflowPending || !sourceAccountId}
+              data-disabled={
+                workflowPending || !sourceAccountId || !hasCompatiblePair
+              }
               data-invalid={Boolean(errors.destinationAccountId)}
             >
               <FieldLabel htmlFor={`${formId}-destination`}>
-                Destination Account
+                {localizeTerms(copy.destinationAccount)}
               </FieldLabel>
               <NativeSelect
                 aria-describedby={`${formId}-destination-description`}
@@ -637,13 +691,16 @@ export function InternalTransferFormDialog({
                     : undefined
                 }
                 aria-invalid={Boolean(errors.destinationAccountId)}
-                disabled={workflowPending || !sourceAccountId}
+                disabled={
+                  workflowPending || !sourceAccountId || !hasCompatiblePair
+                }
                 id={`${formId}-destination`}
                 onChange={(event) => {
                   const nextId = event.target.value;
                   const nextAccount = eligibleDestinations.find(
                     (account) => account.id === nextId,
                   );
+                  const hadProtectedPair = protectedPairKey !== null;
                   setDestinationAccountId(nextId);
                   setDestinationIdentity(
                     nextAccount
@@ -651,6 +708,8 @@ export function InternalTransferFormDialog({
                       : null,
                   );
                   setDestinationAccountIdRequiringReselection("");
+                  setProtectedPairKey(null);
+                  if (hadProtectedPair) clearError("sourceAccountId");
                   clearError("destinationAccountId");
                   clearError("transactionDate");
                 }}
@@ -658,40 +717,44 @@ export function InternalTransferFormDialog({
                 value={destinationAccountId}
               >
                 <NativeSelectOption value="">
-                  Select a Destination Account
+                  {localizeTermsText(copy.selectDestination)}
                 </NativeSelectOption>
                 {destinationAccountId &&
                 !eligibleDestinations.some(
                   (account) => account.id === destinationAccountId,
                 ) ? (
                   <NativeSelectOption disabled value={destinationAccountId}>
-                    {destinationLabel ?? "Selected Destination Account"}{" "}
-                    (unavailable)
+                    {unavailableWorkflowReferenceLabel(
+                      destinationLabel ??
+                        localizeTermsText(copy.selectedDestination),
+                      "Account",
+                      destinationAccountId,
+                    )}
                   </NativeSelectOption>
                 ) : null}
                 {eligibleDestinations.map((account) => (
                   <NativeSelectOption key={account.id} value={account.id}>
                     {account.id === destinationAccountId && destinationIdentity
                       ? destinationIdentity.label
-                      : accountLabels.get(account.id)}{" "}
+                      : accountLabels.text(account)}{" "}
                     · {account.currency}
                   </NativeSelectOption>
                 ))}
               </NativeSelect>
               <FieldDescription id={`${formId}-destination-description`}>
-                Distinct active Accounts in{" "}
-                {sourceCurrency ?? "the Source Account currency"}
-                {sourceCurrency ? " only." : "."}
+                {localizeTerms(copy.destinationDescription(sourceCurrency))}
               </FieldDescription>
               <FieldError id={`${formId}-destination-error`}>
-                {errors.destinationAccountId}
+                {localizeTerms(errors.destinationAccountId ?? "")}
               </FieldError>
             </Field>
             <Field
               data-disabled={workflowPending}
               data-invalid={Boolean(errors.amount)}
             >
-              <FieldLabel htmlFor={`${formId}-amount`}>Amount</FieldLabel>
+              <FieldLabel htmlFor={`${formId}-amount`}>
+                {localizeTerms(copy.amount)}
+              </FieldLabel>
               <Input
                 aria-describedby={`${formId}-amount-description`}
                 aria-errormessage={
@@ -709,11 +772,10 @@ export function InternalTransferFormDialog({
                 value={amount}
               />
               <FieldDescription id={`${formId}-amount-description`}>
-                Amount currency:{" "}
-                <span>{sourceCurrency ?? "select a Source Account"}</span>.
+                {localizeTerms(copy.amountCurrency(sourceCurrency))}
               </FieldDescription>
               <FieldError id={`${formId}-amount-error`}>
-                {errors.amount}
+                {localizeTerms(errors.amount ?? "")}
               </FieldError>
             </Field>
             <Field
@@ -721,7 +783,7 @@ export function InternalTransferFormDialog({
               data-invalid={Boolean(errors.transactionDate)}
             >
               <FieldLabel htmlFor={`${formId}-date`}>
-                Transaction date
+                {localizeTerms(copy.date)}
               </FieldLabel>
               <Input
                 aria-errormessage={
@@ -739,14 +801,16 @@ export function InternalTransferFormDialog({
                 value={transactionDate}
               />
               <FieldError id={`${formId}-date-error`}>
-                {errors.transactionDate}
+                {localizeTerms(errors.transactionDate ?? "")}
               </FieldError>
             </Field>
             <Field
               data-disabled={workflowPending}
               data-invalid={Boolean(errors.note)}
             >
-              <FieldLabel htmlFor={`${formId}-note`}>Note</FieldLabel>
+              <FieldLabel htmlFor={`${formId}-note`}>
+                {localizeTerms(copy.note)}
+              </FieldLabel>
               <Textarea
                 aria-describedby={`${formId}-note-description`}
                 aria-errormessage={
@@ -764,9 +828,11 @@ export function InternalTransferFormDialog({
                 value={note}
               />
               <FieldDescription id={`${formId}-note-description`}>
-                Optional, up to 500 characters.
+                {localizeTerms(copy.noteDescription)}
               </FieldDescription>
-              <FieldError id={`${formId}-note-error`}>{errors.note}</FieldError>
+              <FieldError id={`${formId}-note-error`}>
+                {localizeTerms(errors.note ?? "")}
+              </FieldError>
             </Field>
           </FieldGroup>
           {(serverError || create.error) && accountRecoveryReason ? (
@@ -775,7 +841,7 @@ export function InternalTransferFormDialog({
               role="alert"
             >
               <p className="text-sm text-destructive">
-                {serverError || create.error}
+                {localizeTerms(serverError || create.error || "")}
               </p>
               <Button
                 disabled={workflowPending}
@@ -786,22 +852,25 @@ export function InternalTransferFormDialog({
                 variant="outline"
               >
                 {recoveryPending
-                  ? "Retrying Account refresh…"
-                  : "Retry Account refresh"}
+                  ? localizeTerms(copy.retryingAccounts)
+                  : localizeTerms(copy.retryAccounts)}
               </Button>
             </div>
           ) : serverError || create.error ? (
             <p className="text-sm text-destructive" role="alert">
-              {serverError || create.error}
+              {localizeTerms(serverError || create.error || "")}
             </p>
           ) : null}
-          {create.unresolved && !create.integrityBlocked && !workflowPending ? (
+          {create.unresolved &&
+          !create.integrityBlocked &&
+          !create.resourceRefreshFailed &&
+          !workflowPending ? (
             <Button
               type="button"
               variant="outline"
               onClick={create.startAnother}
             >
-              Start a separate Transaction create
+              {localizeTerms(messages.finance.quickEntry.startAnother)}
             </Button>
           ) : null}
           <DialogFooter>
@@ -819,22 +888,24 @@ export function InternalTransferFormDialog({
               type="button"
               variant="outline"
             >
-              Cancel
+              {localizeTerms(copy.cancel)}
             </Button>
             <Button
               disabled={
                 workflowPending ||
                 accountRecoveryReason !== null ||
                 create.unresolved ||
-                !create.ready
+                !create.ready ||
+                submitBlocked ||
+                !hasCompatiblePair
               }
               type="submit"
             >
               {recoveryPending
-                ? "Refreshing Accounts…"
+                ? localizeTerms(copy.refreshingAccounts)
                 : create.pending
-                  ? "Recording transfer…"
-                  : "Record transfer"}
+                  ? localizeTerms(copy.recording)
+                  : localizeTerms(copy.record)}
             </Button>
           </DialogFooter>
         </form>

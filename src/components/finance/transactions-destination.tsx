@@ -575,6 +575,15 @@ export function TransactionsDestination({
     !accountsQuery.isRefetchError &&
     !categoriesQuery.isRefetchError &&
     !currenciesQuery.isRefetchError;
+  const transferReferencesFresh =
+    accountsQuery.isSuccess &&
+    currenciesQuery.isSuccess &&
+    accountsQuery.isFetchedAfterMount &&
+    currenciesQuery.isFetchedAfterMount &&
+    !accountsQuery.isFetching &&
+    !currenciesQuery.isFetching &&
+    !accountsQuery.isRefetchError &&
+    !currenciesQuery.isRefetchError;
   const recordAvailable =
     accountsQuery.isSuccess &&
     currenciesQuery.isSuccess &&
@@ -740,6 +749,18 @@ export function TransactionsDestination({
       />
     </>
   );
+  const transferDependencyRecovery = (
+    <>
+      <TransactionDependencyStatus
+        label={messages.finance.transactionDependencies.currency}
+        query={currenciesQuery}
+      />
+      <TransactionDependencyStatus
+        label={glossary.account}
+        query={accountsQuery}
+      />
+    </>
+  );
 
   return (
     <div className="flex min-w-0 flex-col gap-4" lang={locale}>
@@ -881,7 +902,7 @@ export function TransactionsDestination({
         />
       ) : dialogKind === "internalTransfer" ? (
         <InternalTransferFormDialog
-          dependencyRecovery={dependencyRecovery}
+          dependencyRecovery={transferDependencyRecovery}
           accounts={accountsQuery.data ?? []}
           currencies={currenciesQuery.data ?? []}
           ledgerId={ledgerId}
@@ -896,6 +917,7 @@ export function TransactionsDestination({
               ? { accounts: result.data, status: "success" }
               : { status: "error" };
           }}
+          submitBlocked={!transferReferencesFresh}
         />
       ) : dialogKind ? (
         <TransactionFormDialog

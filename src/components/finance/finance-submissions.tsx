@@ -95,7 +95,6 @@ import {
   type SubmissionNamespace,
   submissionLabel,
   rejectionMessage,
-  isLocalizedTransactionSubmission,
 } from "./submission-journal";
 
 import {
@@ -123,7 +122,7 @@ const submissionMessage = (
   record: FinanceSubmission,
   english: string,
   chinese: string,
-) => (isLocalizedTransactionSubmission(record) ? chinese : english);
+) => (record.operation === "createFinanceTransaction" ? chinese : english);
 
 export function FinanceSubmissionsProvider({ children }: PropsWithChildren) {
   const queryClient = useQueryClient();
@@ -1009,7 +1008,7 @@ export function FinanceSubmissionsProvider({ children }: PropsWithChildren) {
         .catch((error: unknown) => {
           showMessage(
             record,
-            messageFor(error, isLocalizedTransactionSubmission(record)),
+            messageFor(error, record.operation === "createFinanceTransaction"),
           );
         })
         .finally(() => {
@@ -1147,7 +1146,7 @@ export function FinanceSubmissionsProvider({ children }: PropsWithChildren) {
           } catch (error) {
             const message = messageFor(
               error,
-              isLocalizedTransactionSubmission(record),
+              record.operation === "createFinanceTransaction",
             );
             showMessage(record, message);
             submitted = { record, message };

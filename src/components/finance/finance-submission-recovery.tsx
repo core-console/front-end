@@ -2,7 +2,6 @@ import {
   submissionLabel,
   submissionDescription,
   rejectionMessage,
-  isLocalizedTransactionSubmission,
 } from "./submission-journal";
 import { locale, localizeTerms, localizeTermsText, messages } from "@/lib/i18n";
 
@@ -28,7 +27,7 @@ export function FinanceSubmissionRecovery({
     location.pathname === "/finance/transactions" ||
     location.pathname.startsWith("/finance/transactions/");
   const hasLocalizedTransaction = journal.records.some(
-    isLocalizedTransactionSubmission,
+    (record) => record.operation === "createFinanceTransaction",
   );
   const localizedContent = transactionsSurface || hasLocalizedTransaction;
   const localizedStatus = localizedContent || overview;
@@ -96,19 +95,22 @@ export function FinanceSubmissionRecovery({
           record.state === "resolved" ? record.resolution : null;
         const outcome =
           resolution?.kind === "receipt" ? resolution.receipt.outcome : null;
-        const localized = isLocalizedTransactionSubmission(record);
+        const localized = record.operation === "createFinanceTransaction";
         const label = submissionLabel(record);
-        const description =
-          localized &&
-          record.operation === "createFinanceTransaction" &&
-          record.body.kind !== "internalTransfer"
-            ? copy.description(
+        const description = localized
+          ? record.body.kind === "internalTransfer"
+            ? copy.internalTransferDescription(
+                record.body.amount.amount,
+                record.body.amount.currency,
+                record.body.transactionDate,
+              )
+            : copy.description(
                 record.body.kind,
                 record.body.economicAmount.amount,
                 record.body.economicAmount.currency,
                 record.body.transactionDate,
               )
-            : submissionDescription(record);
+          : submissionDescription(record);
         const originalLedger = ledgers.find(
           (ledger) => ledger.id === record.targetLedgerId,
         );

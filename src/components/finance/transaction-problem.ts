@@ -2,6 +2,9 @@ import { locale, messages } from "@/lib/i18n";
 
 import { ProblemDetails } from "@/api/generated/schemas";
 
+export const transferCurrencyMismatchDetail =
+  "Transfer Accounts and amount must use the same currency.";
+
 const quickEntryCopy = messages.finance.quickEntry.validation;
 const ordinaryFormCopy = messages.finance.transactions.formValidation;
 
