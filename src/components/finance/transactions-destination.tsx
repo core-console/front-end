@@ -750,16 +750,10 @@ export function TransactionsDestination({
     </>
   );
   const transferDependencyRecovery = (
-    <>
-      <TransactionDependencyStatus
-        label={messages.finance.transactionDependencies.currency}
-        query={currenciesQuery}
-      />
-      <TransactionDependencyStatus
-        label={glossary.account}
-        query={accountsQuery}
-      />
-    </>
+    <TransactionDependencyStatus
+      label={messages.finance.transactionDependencies.currency}
+      query={currenciesQuery}
+    />
   );
 
   return (
@@ -902,6 +896,7 @@ export function TransactionsDestination({
         />
       ) : dialogKind === "internalTransfer" ? (
         <InternalTransferFormDialog
+          accountDependencyQuery={accountsQuery}
           dependencyRecovery={transferDependencyRecovery}
           accounts={accountsQuery.data ?? []}
           currencies={currenciesQuery.data ?? []}

@@ -21,30 +21,64 @@ export const glossary = {
   internalTransfer: "Internal Transfer",
 } as const;
 
+export type LocalizedMessage =
+  | string
+  | {
+      template: string;
+      values: Readonly<Record<string, string>>;
+    };
+
+function localizedValue(
+  template: string,
+  values: Readonly<Record<string, string>>,
+): LocalizedMessage {
+  return { template, values };
+}
+
 /**
  * Render a localized catalog message, marking each {glossaryKey} placeholder as
- * an English glossary term so language boundaries survive translation.
+ * an English glossary term so language boundaries survive translation. Dynamic
+ * values use {{name}} placeholders and are inserted literally without being
+ * parsed as catalog templates.
  */
-export function localizeTerms(message: string): ReactNode {
-  if (!message.includes("{")) return message;
-  return message.split(/(\{[a-zA-Z]+\})/).map((part, index) => {
-    const term = /^\{([a-zA-Z]+)\}$/.exec(part)?.[1];
-    if (term === undefined || !(term in glossary)) return part;
-    return createElement(
-      "span",
-      { key: index, lang: "en" },
-      glossary[term as keyof typeof glossary],
-    );
-  });
+export function localizeTerms(message: LocalizedMessage): ReactNode {
+  const template = typeof message === "string" ? message : message.template;
+  const values = typeof message === "string" ? undefined : message.values;
+  if (!template.includes("{")) return template;
+  return template
+    .split(/(\{\{[a-zA-Z]+\}\}|\{[a-zA-Z]+\})/)
+    .map((part, index) => {
+      const valueName = /^\{\{([a-zA-Z]+)\}\}$/.exec(part)?.[1];
+      if (valueName !== undefined && values && valueName in values)
+        return values[valueName];
+      const term = /^\{([a-zA-Z]+)\}$/.exec(part)?.[1];
+      if (term === undefined || !(term in glossary)) return part;
+      return createElement(
+        "span",
+        { key: index, lang: "en" },
+        glossary[term as keyof typeof glossary],
+      );
+    });
 }
 
 /**
  * Render a catalog message as plain text for native option elements, where
  * markup cannot carry per-term language boundaries.
  */
-export function localizeTermsText(message: string): string {
-  return message.replace(/\{([a-zA-Z]+)\}/g, (part, term: string) =>
-    term in glossary ? glossary[term as keyof typeof glossary] : part,
+export function localizeTermsText(message: LocalizedMessage): string {
+  const template = typeof message === "string" ? message : message.template;
+  const values = typeof message === "string" ? undefined : message.values;
+  return template.replace(
+    /\{\{([a-zA-Z]+)\}\}|\{([a-zA-Z]+)\}/g,
+    (part, valueName: string | undefined, term: string | undefined) => {
+      if (valueName !== undefined) {
+        const value = values?.[valueName];
+        return value !== undefined ? value : part;
+      }
+      if (term !== undefined && term in glossary)
+        return glossary[term as keyof typeof glossary];
+      return part;
+    },
   );
 }
 
@@ -234,16 +268,41 @@ export const messages = {
         fields: "请检查 {transaction} 字段后重试。",
         failed: "无法记录此 {transaction}，请重试。",
         unavailable: "{transactions} 暂时不可用，请稍后重试。",
-        accountArchived: (label?: string) =>
-          `${label ? `所选 {account} ${label}` : "此 {account}"} 已归档。请选择其他启用的 {account}；其他输入已保留。`,
-        accountMissing: (label?: string) =>
-          `${label ? `所选 {account} ${label}` : "此 {account}"} 已不可用。请选择其他启用的 {account}；其他输入已保留。`,
-        accountProtected: (label?: string) =>
-          `${label ? `所选 {account} ${label}` : "此 {account}"} 受关联记录保护，不能用于普通 {transaction}。请选择其他启用的 {account}；其他输入已保留。`,
-        categoryArchived: (label?: string) =>
-          `${label ? `所选 {category} ${label}` : "此 {category}"} 已归档。请选择其他启用的 {category} 或未分类；其他输入已保留。`,
-        categoryMissing: (label?: string) =>
-          `${label ? `所选 {category} ${label}` : "此 {category}"} 已不可用。请选择其他启用的 {category} 或未分类；其他输入已保留。`,
+        accountArchived: (label?: string): LocalizedMessage =>
+          label
+            ? localizedValue(
+                "所选 {account} {{label}} 已归档。请选择其他启用的 {account}；其他输入已保留。",
+                { label },
+              )
+            : "此 {account} 已归档。请选择其他启用的 {account}；其他输入已保留。",
+        accountMissing: (label?: string): LocalizedMessage =>
+          label
+            ? localizedValue(
+                "所选 {account} {{label}} 已不可用。请选择其他启用的 {account}；其他输入已保留。",
+                { label },
+              )
+            : "此 {account} 已不可用。请选择其他启用的 {account}；其他输入已保留。",
+        accountProtected: (label?: string): LocalizedMessage =>
+          label
+            ? localizedValue(
+                "所选 {account} {{label}} 受关联记录保护，不能用于普通 {transaction}。请选择其他启用的 {account}；其他输入已保留。",
+                { label },
+              )
+            : "此 {account} 受关联记录保护，不能用于普通 {transaction}。请选择其他启用的 {account}；其他输入已保留。",
+        categoryArchived: (label?: string): LocalizedMessage =>
+          label
+            ? localizedValue(
+                "所选 {category} {{label}} 已归档。请选择其他启用的 {category} 或未分类；其他输入已保留。",
+                { label },
+              )
+            : "此 {category} 已归档。请选择其他启用的 {category} 或未分类；其他输入已保留。",
+        categoryMissing: (label?: string): LocalizedMessage =>
+          label
+            ? localizedValue(
+                "所选 {category} {{label}} 已不可用。请选择其他启用的 {category} 或未分类；其他输入已保留。",
+                { label },
+              )
+            : "此 {category} 已不可用。请选择其他启用的 {category} 或未分类；其他输入已保留。",
       },
       internalTransfer: {
         title: "记录 {internalTransfer}",
@@ -287,25 +346,40 @@ export const messages = {
             "请选择不早于转出 {account} 跟踪起始日期的 {transaction} 日期。",
           destinationTrackingDate:
             "请选择不早于转入 {account} 跟踪起始日期的 {transaction} 日期。",
-          sourceUnavailable: (label?: string) =>
+          sourceUnavailable: (label?: string): LocalizedMessage =>
             label
-              ? `所选转出 {account} ${label} 已不可用。请选择其他启用的转出 {account}；其他输入已保留。`
+              ? localizedValue(
+                  "所选转出 {account} {{label}} 已不可用。请选择其他启用的转出 {account}；其他输入已保留。",
+                  { label },
+                )
               : "所选转出 {account} 已不可用。请选择其他启用的转出 {account}；其他输入已保留。",
-          destinationUnavailable: (label?: string) =>
+          destinationUnavailable: (label?: string): LocalizedMessage =>
             label
-              ? `所选转入 {account} ${label} 已不可用。请选择其他兼容的启用转入 {account}；其他输入已保留。`
+              ? localizedValue(
+                  "所选转入 {account} {{label}} 已不可用。请选择其他兼容的启用转入 {account}；其他输入已保留。",
+                  { label },
+                )
               : "所选转入 {account} 已不可用。请选择其他兼容的启用转入 {account}；其他输入已保留。",
-          sourceCurrencyChanged: (label?: string) =>
+          sourceCurrencyChanged: (label?: string): LocalizedMessage =>
             label
-              ? `所选转出 {account} ${label} 的币种已改变。请重新选择有效的转出 {account}；其他输入已保留。`
+              ? localizedValue(
+                  "所选转出 {account} {{label}} 的币种已改变。请重新选择有效的转出 {account}；其他输入已保留。",
+                  { label },
+                )
               : "所选转出 {account} 的币种已改变。请重新选择有效的转出 {account}；其他输入已保留。",
-          destinationCurrencyChanged: (label?: string) =>
+          destinationCurrencyChanged: (label?: string): LocalizedMessage =>
             label
-              ? `所选转入 {account} ${label} 的币种已改变。请重新选择兼容的转入 {account}；其他输入已保留。`
+              ? localizedValue(
+                  "所选转入 {account} {{label}} 的币种已改变。请重新选择兼容的转入 {account}；其他输入已保留。",
+                  { label },
+                )
               : "所选转入 {account} 的币种已改变。请重新选择兼容的转入 {account}；其他输入已保留。",
-          destinationIncompatible: (label?: string) =>
+          destinationIncompatible: (label?: string): LocalizedMessage =>
             label
-              ? `所选转入 {account} ${label} 已与刷新后的转出 {account} 不兼容。请选择其他兼容的启用转入 {account}；其他输入已保留。`
+              ? localizedValue(
+                  "所选转入 {account} {{label}} 已与刷新后的转出 {account} 不兼容。请选择其他兼容的启用转入 {account}；其他输入已保留。",
+                  { label },
+                )
               : "所选转入 {account} 已与刷新后的转出 {account} 不兼容。请选择其他兼容的启用转入 {account}；其他输入已保留。",
           protectedAccounts:
             "所选转出或转入 {account} 受已确认的关联记录保护，无法用于 {internalTransfer}。请选择其他启用的 {account}；其他输入已保留。",
@@ -417,6 +491,14 @@ export const messages = {
             "所选 {category} 已归档。请选择已启用的 {category}，或保留此 {transaction} 原有的 {category}。",
           categoryMissing:
             "所选 {category} 已不可用。请选择其他 {category} 或未分类。",
+          sourceAccountArchived:
+            "所选转出 {account} 已归档，无法保存此替换。请重新选择原有转出 {account} 或已启用的 {account} 后重试；当前草稿已保留。",
+          sourceAccountMissing:
+            "所选转出 {account} 已不可用，无法保存此替换。请重新选择原有转出 {account} 或已启用的 {account} 后重试；当前草稿已保留。",
+          destinationAccountArchived:
+            "所选转入 {account} 已归档，无法保存此替换。请重新选择不同的原有或启用转入 {account} 后重试；当前草稿已保留。",
+          destinationAccountMissing:
+            "所选转入 {account} 已不可用，无法保存此替换。请重新选择不同的原有或启用转入 {account} 后重试；当前草稿已保留。",
           transferAccountArchived:
             "转出或转入 {account} 已归档，无法保存此替换。请重新选择各 {account} 后重试；当前草稿已保留。",
           transferAccountMissing:
@@ -659,7 +741,8 @@ export const messages = {
         saved: "结果已保存。确认结果后可移除此浏览器恢复记录。",
         retained:
           "原始命令已保存在此浏览器中。查询结果不会创建 {transaction}。",
-        originalLedger: (name: string) => `原始 {ledger}：${name}`,
+        originalLedger: (name: string): LocalizedMessage =>
+          localizedValue("原始 {ledger}：{{name}}", { name }),
         check: "查询结果",
         retry: "重试原始提交",
         open: "打开 {transactions}",

@@ -50,6 +50,7 @@ import {
   localizeTerms,
   localizeTermsText,
   messages,
+  type LocalizedMessage,
 } from "@/lib/i18n";
 
 const copy = messages.finance.quickEntry;
@@ -60,7 +61,7 @@ type OrdinaryTransactionKind = "expense" | "income";
 type FormErrors = Partial<
   Record<
     "accountId" | "amount" | "categoryId" | "note" | "transactionDate",
-    string
+    LocalizedMessage
   >
 >;
 type SelectedReferenceIdentity = {
@@ -438,8 +439,12 @@ export function TransactionFormDialog({
       });
   };
 
-  const errorNode = (message: string | undefined) =>
-    message ? (inline ? message : localizeTerms(message)) : "";
+  const errorNode = (message: LocalizedMessage | undefined) =>
+    message
+      ? inline && typeof message === "string"
+        ? message
+        : localizeTerms(message)
+      : "";
 
   const noteField = (
     <Field

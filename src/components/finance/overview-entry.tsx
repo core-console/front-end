@@ -99,26 +99,6 @@ export function OverviewEntry({
         destination.currency === source.currency,
     ),
   );
-  const hasReferences =
-    accountsQuery.data !== undefined &&
-    categoriesQuery.data !== undefined &&
-    currenciesQuery.data !== undefined;
-  const referencesFresh =
-    accountsQuery.isSuccess &&
-    categoriesQuery.isSuccess &&
-    currenciesQuery.isSuccess &&
-    accountsQuery.isFetchedAfterMount &&
-    categoriesQuery.isFetchedAfterMount &&
-    currenciesQuery.isFetchedAfterMount &&
-    !accountsQuery.isFetching &&
-    !categoriesQuery.isFetching &&
-    !currenciesQuery.isFetching &&
-    !accountsQuery.isRefetchError &&
-    !categoriesQuery.isRefetchError &&
-    !currenciesQuery.isRefetchError &&
-    !accountsQuery.isPlaceholderData &&
-    !categoriesQuery.isPlaceholderData &&
-    !currenciesQuery.isPlaceholderData;
   const transferReferencesFresh =
     accountsQuery.isSuccess &&
     currenciesQuery.isSuccess &&
@@ -130,9 +110,22 @@ export function OverviewEntry({
     !currenciesQuery.isRefetchError &&
     !accountsQuery.isPlaceholderData &&
     !currenciesQuery.isPlaceholderData;
+  const hasReferences =
+    accountsQuery.data !== undefined &&
+    categoriesQuery.data !== undefined &&
+    currenciesQuery.data !== undefined;
+  const referencesFresh =
+    transferReferencesFresh &&
+    categoriesQuery.isSuccess &&
+    categoriesQuery.isFetchedAfterMount &&
+    !categoriesQuery.isFetching &&
+    !categoriesQuery.isRefetchError &&
+    !categoriesQuery.isPlaceholderData;
   const workflowPending = createPending || adjustmentPending;
-  const canCreate =
-    referencesFresh && activeAccounts.length > 0 && !workflowPending;
+  const secondaryReferencesLoaded =
+    accountsQuery.data !== undefined && currenciesQuery.data !== undefined;
+  const canOpenSecondary =
+    transferReferencesFresh && activeAccounts.length > 0 && !workflowPending;
   const referenceProblem =
     accountsQuery.isRefetchError ||
     categoriesQuery.isRefetchError ||
@@ -178,7 +171,7 @@ export function OverviewEntry({
             render={
               <Button
                 className="transition-colors"
-                disabled={!canCreate}
+                disabled={!canOpenSecondary}
                 ref={secondaryInvoker}
                 size="sm"
                 variant="outline"
@@ -204,7 +197,9 @@ export function OverviewEntry({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      {hasReferences && activeAccounts.length > 0 && !hasTransferPair ? (
+      {secondaryReferencesLoaded &&
+      activeAccounts.length > 0 &&
+      !hasTransferPair ? (
         <p className="mb-2.5 text-sm text-muted-foreground">
           {copy.transferGuidance}{" "}
           <Link
@@ -327,17 +322,12 @@ export function OverviewEntry({
       ) : null}
       {secondaryKind === "internalTransfer" ? (
         <InternalTransferFormDialog
+          accountDependencyQuery={accountsQuery}
           dependencyRecovery={
-            <>
-              <TransactionDependencyStatus
-                label={messages.finance.transactionDependencies.currency}
-                query={currenciesQuery}
-              />
-              <TransactionDependencyStatus
-                label={glossary.account}
-                query={accountsQuery}
-              />
-            </>
+            <TransactionDependencyStatus
+              label={messages.finance.transactionDependencies.currency}
+              query={currenciesQuery}
+            />
           }
           accounts={accounts}
           currencies={currenciesQuery.data ?? []}
