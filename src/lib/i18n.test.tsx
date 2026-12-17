@@ -19,6 +19,19 @@ describe("localizeTerms", () => {
       renderToStaticMarkup(<>{localizeTerms("已记录 {internalTransfer}。")}</>),
     ).toBe('已记录 <span lang="en">Internal Transfer</span>。');
   });
+
+  it("keeps dynamic user values literal while localizing only the controlled template", () => {
+    const message = {
+      template: "所选 {account} {{label}} 已归档。",
+      values: { label: "现金{account}" },
+    };
+    expect(renderToStaticMarkup(<>{localizeTerms(message)}</>)).toBe(
+      '所选 <span lang="en">Account</span> 现金{account} 已归档。',
+    );
+    expect(localizeTermsText(message)).toBe(
+      "所选 Account 现金{account} 已归档。",
+    );
+  });
 });
 
 describe("localizeTermsText", () => {
