@@ -574,6 +574,34 @@ describe.each(transactionTestKinds)("%s evidence", (kind) => {
   });
 });
 
+it("renders dynamic Ledger names literally in localized recovery descriptions", async () => {
+  const ledgerName = "现金{account}";
+  server.use(
+    getListFinanceLedgersMockHandler([
+      { ...ledger, name: ledgerName },
+      otherLedger,
+    ]),
+  );
+  await prepareSubmission(namespace, command("internalTransfer"));
+  renderRoute(`/finance/accounts?ledger=${ledger.id}`);
+  const alert = await screen.findByRole("status", {
+    name: /^Transaction 结果未知: Internal Transfer /,
+  });
+  expect(alert).toHaveAttribute("lang", "zh-CN");
+  const ledgerLine = within(alert).getByText(
+    (_, element) => element?.textContent === `原始 Ledger：${ledgerName}`,
+  );
+  expect(ledgerLine).toBeVisible();
+  expect(
+    within(ledgerLine).getByText("Ledger", { exact: true }),
+  ).toHaveAttribute("lang", "en");
+  expect(
+    screen.queryByText((_, element) =>
+      Boolean(element?.textContent?.includes("原始 Ledger：现金Account")),
+    ),
+  ).not.toBeInTheDocument();
+});
+
 it("blocks dispatch when durable preparation fails", async () => {
   vi.spyOn(IDBObjectStore.prototype, "add").mockImplementation(() => {
     throw new DOMException("full", "QuotaExceededError");

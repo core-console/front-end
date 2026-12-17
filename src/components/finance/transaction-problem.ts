@@ -1,4 +1,4 @@
-import { locale, messages } from "@/lib/i18n";
+import { locale, messages, type LocalizedMessage } from "@/lib/i18n";
 
 import { ProblemDetails } from "@/api/generated/schemas";
 
@@ -10,7 +10,7 @@ const ordinaryFormCopy = messages.finance.transactions.formValidation;
 
 export type TransactionProblemFeedback = {
   field?: "accountId" | "categoryId" | "transactionDate";
-  message: string;
+  message: LocalizedMessage;
 };
 
 type TransactionProblemContext = {

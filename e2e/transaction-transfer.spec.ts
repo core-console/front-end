@@ -270,6 +270,9 @@ async function installApi(
       rejectNextPost = problem;
       failAccountsOnReject = failAccounts;
     },
+    failNextAccountReads(count: number) {
+      failAccountReads = count;
+    },
     assertNoErrors(expectedFailedLoads: FailedResourceLoad[] = []) {
       expect(pageErrors).toEqual([]);
       let remaining = consoleErrors;
@@ -700,7 +703,9 @@ test("recovers stale destination currency and failed Account refresh without sub
   );
   const submit = dialog.getByRole("button", { name: "记录 Internal Transfer" });
   await submit.click();
-  const retry = dialog.getByRole("button", { name: "重试 Account 刷新" });
+  const retry = dialog.getByRole("button", {
+    name: /重试加载\s*Account/,
+  });
   await expect(retry).toBeVisible({ timeout: 15_000 });
   const recoveryAlert = dialog
     .getByRole("alert")
@@ -709,9 +714,7 @@ test("recovers stale destination currency and failed Account refresh without sub
     "无法刷新 Account。请先重试 Account 刷新后再提交此 Internal Transfer。",
   );
   await expectNoAxe(page);
-  await expect(
-    recoveryAlert.getByRole("button", { name: "重试 Account 刷新" }),
-  ).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /重试/ })).toHaveCount(1);
   await expect(submit).toBeDisabled();
   await expect(source).toHaveValue(sourceId);
   await expect(destination).toHaveValue(destinationId);
@@ -720,7 +723,10 @@ test("recovers stale destination currency and failed Account refresh without sub
   await expect(note).toHaveValue("Keep stale draft");
   expect(api.posts).toHaveLength(0);
   await retry.click();
-  await expect(retry).toHaveCount(0);
+  await expect(retry).toHaveAttribute("aria-disabled", "true");
+  await expect(
+    dialog.getByText("Account数据已恢复。", { exact: true }),
+  ).toBeVisible();
   await expectNoAxe(page);
   await expect(destination).toBeFocused();
   await expect(destination).toHaveAccessibleErrorMessage(
@@ -763,6 +769,569 @@ test("recovers stale destination currency and failed Account refresh without sub
       status: 422,
       statusText: "Unprocessable Entity",
       urls: [apiUrl(page, `/api/finance/ledgers/${ledger.id}/transactions`)],
+    },
+  ]);
+});
+
+test("requires explicit reselection after passive background currency changes without retargeting the draft", async ({
+  page,
+  context,
+}) => {
+  const sourceId = "22222222-2222-4222-8222-222222222281";
+  const destinationId = "22222222-2222-4222-8222-222222222282";
+  const accounts = [
+    account(sourceId, "现金{account}", "USD"),
+    account(destinationId, "储蓄{category}", "USD"),
+  ];
+  const api = await installApi(context, page, accounts);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`/finance/transactions?ledger=${ledger.id}`);
+  await page
+    .getByRole("group", { name: "Transaction 历史操作" })
+    .getByRole("button", { name: "记录 Transaction", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "Internal Transfer" }).click();
+  const dialog = page.getByRole("dialog", { name: "记录 Internal Transfer" });
+  const source = dialog.getByRole("combobox", { name: "转出 Account" });
+  const destination = dialog.getByRole("combobox", { name: "转入 Account" });
+  const amount = dialog.getByRole("textbox", { name: "金额" });
+  const date = dialog.getByLabel("Transaction 日期");
+  const note = dialog.getByRole("textbox", { name: "备注" });
+  await destination.selectOption(destinationId);
+  await amount.fill("50.00");
+  await date.fill("2026-12-13");
+  await note.fill("Keep passive currency draft");
+
+  api.setAccounts([
+    account(sourceId, "现金{account}", "CNY"),
+    account(destinationId, "储蓄{category}", "CNY"),
+  ]);
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("visibilitychange")),
+  );
+  await expect(source).toHaveAttribute("aria-invalid", "true");
+  await expect(destination).toHaveAttribute("aria-invalid", "true");
+  const sourceErrorId = await source.getAttribute("aria-errormessage");
+  const destinationErrorId =
+    await destination.getAttribute("aria-errormessage");
+  await expect(dialog.locator(`#${sourceErrorId}`)).toHaveText(
+    "所选转出 Account 现金{account} 的币种已改变。请重新选择有效的转出 Account；其他输入已保留。",
+  );
+  await expect(dialog.locator(`#${destinationErrorId}`)).toHaveText(
+    "所选转入 Account 储蓄{category} 的币种已改变。请重新选择兼容的转入 Account；其他输入已保留。",
+  );
+  await expect(dialog).not.toContainText("现金Account");
+  await expect(dialog).not.toContainText("储蓄Category");
+  await expect(source).toBeFocused();
+  await expect(source).toHaveValue(sourceId);
+  await expect(destination).toHaveValue(destinationId);
+  await expect(amount).toHaveValue("50.00");
+  await expect(date).toHaveValue("2026-12-13");
+  await expect(note).toHaveValue("Keep passive currency draft");
+  await expect(amount).toHaveAccessibleDescription(
+    "金额币种：CNY，由转出 Account 决定。",
+  );
+  await expect(
+    source.getByRole("option", { name: "现金{account} · CNY" }),
+  ).toHaveCount(1);
+  await expect(
+    destination.getByRole("option", { name: "储蓄{category} · CNY" }),
+  ).toHaveCount(1);
+  await expectNoAxe(page);
+  const submit = dialog.getByRole("button", { name: "记录 Internal Transfer" });
+  await submit.click();
+  await expect(source).toBeFocused();
+  expect(api.posts).toHaveLength(0);
+
+  await source.selectOption("");
+  await source.selectOption(sourceId);
+  await destination.selectOption("");
+  await destination.selectOption(destinationId);
+  await expect(source).not.toHaveAttribute("aria-invalid", "true");
+  await expect(destination).not.toHaveAttribute("aria-invalid", "true");
+  await submit.click();
+  await expect(dialog).not.toBeVisible();
+  expect(api.posts).toHaveLength(1);
+  expect(api.posts[0]!.body).toEqual({
+    amount: { amount: "50.00", currency: "CNY" },
+    destinationAccountId: destinationId,
+    kind: "internalTransfer",
+    note: "Keep passive currency draft",
+    sourceAccountId: sourceId,
+    transactionDate: "2026-12-13",
+  });
+  api.assertNoErrors();
+});
+
+test("recomputes refreshed transfer identities by ID across rename, swap, duplicates, blank, collisions and disappearance", async ({
+  page,
+  context,
+}) => {
+  const sourceId = "22222222-2222-4222-8222-222222222291";
+  const destinationId = "22222222-2222-4222-8222-222222222292";
+  const extraId = "22222222-2222-4222-8222-222222222293";
+  const archivedId = "22222222-2222-4222-8222-222222222294";
+  const source = account(sourceId, "现金", "USD");
+  const destination = account(destinationId, "储蓄", "USD");
+  const extra = account(extraId, "备用金", "USD");
+  const api = await installApi(context, page, [source, destination, extra]);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`/finance/transactions?ledger=${ledger.id}`);
+  await page
+    .getByRole("group", { name: "Transaction 历史操作" })
+    .getByRole("button", { name: "记录 Transaction", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "Internal Transfer" }).click();
+  const dialog = page.getByRole("dialog", { name: "记录 Internal Transfer" });
+  const sourceChoice = dialog.getByRole("combobox", { name: "转出 Account" });
+  const destinationChoice = dialog.getByRole("combobox", {
+    name: "转入 Account",
+  });
+  const amount = dialog.getByRole("textbox", { name: "金额" });
+  const date = dialog.getByLabel("Transaction 日期");
+  const note = dialog.getByRole("textbox", { name: "备注" });
+  await destinationChoice.selectOption(destinationId);
+  await amount.fill("18.00");
+  await date.fill("2026-12-13");
+  await note.fill("Dynamic identity draft");
+
+  api.setAccounts([
+    account(sourceId, "储蓄", "USD"),
+    account(destinationId, "现金", "USD"),
+    extra,
+  ]);
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("visibilitychange")),
+  );
+  await expect(
+    sourceChoice.getByRole("option", { name: "储蓄 · USD" }),
+  ).toHaveCount(1);
+  await expect(
+    sourceChoice.getByRole("option", { name: "现金 · USD" }),
+  ).toHaveAttribute("value", destinationId);
+  await expect(sourceChoice).toHaveValue(sourceId);
+  await expect(destinationChoice).toHaveValue(destinationId);
+
+  api.setAccounts([
+    account(sourceId, "现金", "USD"),
+    account(destinationId, "现金", "USD"),
+    account(extraId, "   ", "USD"),
+  ]);
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("visibilitychange")),
+  );
+  await expect(
+    sourceChoice.getByRole("option", {
+      name: `现金（Account ID ${sourceId}） · USD`,
+    }),
+  ).toHaveAttribute("value", sourceId);
+  await expect(
+    sourceChoice.getByRole("option", {
+      name: `现金（Account ID ${destinationId}） · USD`,
+    }),
+  ).toHaveAttribute("value", destinationId);
+  await expect(
+    sourceChoice.getByRole("option", {
+      name: `Account（Account ID ${extraId}） · USD`,
+    }),
+  ).toHaveAttribute("value", extraId);
+
+  api.setAccounts([
+    account(sourceId, "现金（已归档）", "USD"),
+    account(destinationId, "现金（已归档）", "USD"),
+    extra,
+    account(archivedId, "现金（已归档）", "USD", "archived"),
+  ]);
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("visibilitychange")),
+  );
+  await expect(
+    sourceChoice.getByRole("option", {
+      name: `现金（已归档）（启用）（Account ID ${sourceId}） · USD`,
+    }),
+  ).toHaveAttribute("value", sourceId);
+  await expect(
+    destinationChoice.getByRole("option", {
+      name: `现金（已归档）（启用）（Account ID ${destinationId}） · USD`,
+    }),
+  ).toHaveAttribute("value", destinationId);
+  await expect(
+    sourceChoice.getByRole("option", { name: new RegExp(archivedId) }),
+  ).toHaveCount(0);
+
+  api.setAccounts([
+    account(sourceId, "现金（已归档）", "USD"),
+    extra,
+    account(archivedId, "现金（已归档）", "USD", "archived"),
+  ]);
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("visibilitychange")),
+  );
+  const unavailable = destinationChoice.getByRole("option", {
+    name: `现金（已归档）（启用）（Account ID ${destinationId}）（不可用）`,
+  });
+  await expect(unavailable).toBeDisabled();
+  await expect(destinationChoice).toHaveValue(destinationId);
+  await expect(sourceChoice).toHaveValue(sourceId);
+  await expect(amount).toHaveValue("18.00");
+  await expect(date).toHaveValue("2026-12-13");
+  await expect(note).toHaveValue("Dynamic identity draft");
+  await expectNoAxe(page);
+  const submit = dialog.getByRole("button", { name: "记录 Internal Transfer" });
+  await submit.click();
+  await expect(destinationChoice).toBeFocused();
+  expect(api.posts).toHaveLength(0);
+  await destinationChoice.selectOption(extraId);
+  await submit.click();
+  await expect(dialog).not.toBeVisible();
+  expect(api.posts).toHaveLength(1);
+  expect(api.posts[0]!.body).toEqual({
+    amount: { amount: "18.00", currency: "USD" },
+    destinationAccountId: extraId,
+    kind: "internalTransfer",
+    note: "Dynamic identity draft",
+    sourceAccountId: sourceId,
+    transactionDate: "2026-12-13",
+  });
+  api.assertNoErrors();
+});
+
+test("auto-recovers a failed conflict refresh on window focus without retrying manually", async ({
+  page,
+  context,
+}) => {
+  const sourceId = "22222222-2222-4222-8222-2222222222a1";
+  const destinationId = "22222222-2222-4222-8222-2222222222a2";
+  const alternateDestinationId = "22222222-2222-4222-8222-2222222222a3";
+  const accounts = [
+    account(sourceId, "现金", "USD"),
+    account(destinationId, "储蓄", "USD"),
+    account(alternateDestinationId, "备用金", "USD"),
+  ];
+  const api = await installApi(context, page, accounts);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`/finance/transactions?ledger=${ledger.id}`);
+  await page
+    .getByRole("group", { name: "Transaction 历史操作" })
+    .getByRole("button", { name: "记录 Transaction", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "Internal Transfer" }).click();
+  const dialog = page.getByRole("dialog", { name: "记录 Internal Transfer" });
+  const destination = dialog.getByRole("combobox", { name: "转入 Account" });
+  const amount = dialog.getByRole("textbox", { name: "金额" });
+  const date = dialog.getByLabel("Transaction 日期");
+  const note = dialog.getByRole("textbox", { name: "备注" });
+  await destination.selectOption(destinationId);
+  await amount.fill("27.50");
+  await date.fill("2026-12-13");
+  await note.fill("Auto recovery browser draft");
+  api.rejectNextPost(
+    {
+      code: "finance_account_archived",
+      status: 409,
+      title: "Conflict",
+      detail: "Account is archived.",
+    },
+    4,
+  );
+  const submit = dialog.getByRole("button", { name: "记录 Internal Transfer" });
+  await submit.click();
+  await expect(
+    dialog.getByRole("button", { name: /重试加载\s*Account/ }),
+  ).toBeVisible({ timeout: 15_000 });
+  expect(api.posts).toHaveLength(0);
+
+  api.setAccounts([
+    account(sourceId, "现金", "USD"),
+    account(destinationId, "储蓄", "USD", "archived"),
+    account(alternateDestinationId, "备用金", "USD"),
+  ]);
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("visibilitychange")),
+  );
+  await expect(destination).toHaveAttribute("aria-invalid", "true");
+  const destinationErrorId =
+    await destination.getAttribute("aria-errormessage");
+  await expect(dialog.locator(`#${destinationErrorId}`)).toHaveText(
+    "所选转入 Account 储蓄（已归档） 已不可用。请选择其他兼容的启用转入 Account；其他输入已保留。",
+  );
+  await expect(destination).toBeFocused();
+  await expect(destination).toHaveValue(destinationId);
+  await expect(amount).toHaveValue("27.50");
+  await expect(date).toHaveValue("2026-12-13");
+  await expect(note).toHaveValue("Auto recovery browser draft");
+  await expect(
+    destination.getByRole("option", {
+      name: `储蓄（已归档）（Account ID ${destinationId}）（不可用）`,
+    }),
+  ).toBeDisabled();
+  await expectNoAxe(page);
+  await submit.click();
+  await expect(destination).toBeFocused();
+  expect(api.posts).toHaveLength(0);
+  await destination.selectOption(alternateDestinationId);
+  await expect(destination).not.toHaveAttribute("aria-invalid", "true");
+  await submit.click();
+  await expect(dialog).not.toBeVisible();
+  expect(api.posts).toHaveLength(1);
+  expect(api.posts[0]!.body).toEqual({
+    amount: { amount: "27.50", currency: "USD" },
+    destinationAccountId: alternateDestinationId,
+    kind: "internalTransfer",
+    note: "Auto recovery browser draft",
+    sourceAccountId: sourceId,
+    transactionDate: "2026-12-13",
+  });
+  api.assertNoErrors([
+    {
+      status: 503,
+      statusText: "Service Unavailable",
+      urls: [apiUrl(page, `/api/finance/ledgers/${ledger.id}/accounts`)],
+    },
+    {
+      status: 409,
+      statusText: "Conflict",
+      urls: [apiUrl(page, `/api/finance/ledgers/${ledger.id}/transactions`)],
+    },
+  ]);
+});
+
+test("auto-recovers from Overview on window focus and keeps Account retry focus", async ({
+  page,
+  context,
+}) => {
+  const sourceId = "22222222-2222-4222-8222-2222222222d1";
+  const destinationId = "22222222-2222-4222-8222-2222222222d2";
+  const alternateDestinationId = "22222222-2222-4222-8222-2222222222d3";
+  const accounts = [
+    account(sourceId, "现金", "CNY"),
+    account(destinationId, "储蓄", "CNY"),
+    account(alternateDestinationId, "备用金", "CNY"),
+  ];
+  const api = await installApi(context, page, accounts);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(
+    `/finance/overview?ledger=${ledger.id}&month=2026-12&date=2026-12-13`,
+  );
+  const trigger = page.getByRole("button", { name: "其他 Transaction 操作" });
+  await expect(trigger).toBeEnabled();
+  await trigger.click();
+  await page.getByRole("menuitem", { name: "Internal Transfer" }).click();
+  const dialog = page.getByRole("dialog", { name: "记录 Internal Transfer" });
+  const destination = dialog.getByRole("combobox", { name: "转入 Account" });
+  const amount = dialog.getByRole("textbox", { name: "金额" });
+  const note = dialog.getByRole("textbox", { name: "备注" });
+  await destination.selectOption(destinationId);
+  await amount.fill("12.00");
+  await note.fill("Overview browser recovery");
+  api.rejectNextPost(
+    {
+      code: "finance_account_archived",
+      status: 409,
+      title: "Conflict",
+      detail: "Account is archived.",
+    },
+    4,
+  );
+  const submit = dialog.getByRole("button", { name: "记录 Internal Transfer" });
+  await submit.focus();
+  await page.keyboard.press("Enter");
+  const retry = dialog.getByRole("button", { name: /重试加载\s*Account/ });
+  await expect(retry).toBeFocused({ timeout: 15_000 });
+  await expect(dialog).toHaveAttribute("aria-busy", "false");
+
+  api.setAccounts([
+    account(sourceId, "现金", "CNY"),
+    account(destinationId, "储蓄", "CNY", "archived"),
+    account(alternateDestinationId, "备用金", "CNY"),
+  ]);
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("visibilitychange")),
+  );
+  await expect(destination).toHaveAttribute("aria-invalid", "true");
+  await expect(destination).toBeFocused();
+  await expect(destination).toHaveValue(destinationId);
+  const destinationErrorId =
+    await destination.getAttribute("aria-errormessage");
+  await expect(dialog.locator(`#${destinationErrorId}`)).toHaveText(
+    "所选转入 Account 储蓄（已归档） 已不可用。请选择其他兼容的启用转入 Account；其他输入已保留。",
+  );
+  await destination.selectOption(alternateDestinationId);
+  await expect(destination).not.toHaveAttribute("aria-invalid", "true");
+  await submit.focus();
+  await page.keyboard.press("Enter");
+  await expect(dialog).not.toBeVisible();
+  await expect(trigger).toBeFocused();
+  expect(api.posts).toHaveLength(1);
+  expect(api.posts[0]!.body).toEqual({
+    amount: { amount: "12.00", currency: "CNY" },
+    destinationAccountId: alternateDestinationId,
+    kind: "internalTransfer",
+    note: "Overview browser recovery",
+    sourceAccountId: sourceId,
+    transactionDate: "2026-12-13",
+  });
+  api.assertNoErrors([
+    {
+      status: 503,
+      statusText: "Service Unavailable",
+      urls: [apiUrl(page, `/api/finance/ledgers/${ledger.id}/accounts`)],
+    },
+    {
+      status: 409,
+      statusText: "Conflict",
+      urls: [apiUrl(page, `/api/finance/ledgers/${ledger.id}/transactions`)],
+    },
+  ]);
+});
+
+test("restores keyboard focus to the Account retry after a failed conflict refresh", async ({
+  page,
+  context,
+}) => {
+  const sourceId = "22222222-2222-4222-8222-2222222222b1";
+  const destinationId = "22222222-2222-4222-8222-2222222222b2";
+  const alternateDestinationId = "22222222-2222-4222-8222-2222222222b3";
+  const accounts = [
+    account(sourceId, "现金", "USD"),
+    account(destinationId, "储蓄", "USD"),
+    account(alternateDestinationId, "备用金", "USD"),
+  ];
+  const api = await installApi(context, page, accounts);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`/finance/transactions?ledger=${ledger.id}`);
+  const trigger = page
+    .getByRole("group", { name: "Transaction 历史操作" })
+    .getByRole("button", { name: "记录 Transaction", exact: true });
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  const menuItem = page.getByRole("menuitem", { name: "Internal Transfer" });
+  await menuItem.focus();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "记录 Internal Transfer" });
+  const destination = dialog.getByRole("combobox", { name: "转入 Account" });
+  const amount = dialog.getByRole("textbox", { name: "金额" });
+  const date = dialog.getByLabel("Transaction 日期");
+  const note = dialog.getByRole("textbox", { name: "备注" });
+  await destination.selectOption(destinationId);
+  await amount.fill("30.00");
+  await date.fill("2026-12-13");
+  await note.fill("Keyboard retry draft");
+  api.rejectNextPost(
+    {
+      code: "validation_error",
+      status: 422,
+      title: "Unprocessable Entity",
+      detail: "Transfer Accounts and amount must use the same currency.",
+    },
+    4,
+  );
+  const submit = dialog.getByRole("button", { name: "记录 Internal Transfer" });
+  await submit.focus();
+  await page.keyboard.press("Enter");
+  const retry = dialog.getByRole("button", { name: /重试加载\s*Account/ });
+  await expect(retry).toBeVisible({ timeout: 15_000 });
+  await expect(retry).toBeFocused();
+  await expect(retry).toBeEnabled();
+  await expect(dialog).toHaveAttribute("aria-busy", "false");
+
+  api.failNextAccountReads(4);
+  await page.keyboard.press("Enter");
+  await expect(retry).toHaveAttribute("aria-disabled", "true");
+  await expect(retry).toHaveAttribute("aria-disabled", "false", {
+    timeout: 15_000,
+  });
+  await expect(retry).toBeFocused();
+  await expect(amount).toHaveValue("30.00");
+  await expect(note).toHaveValue("Keyboard retry draft");
+
+  api.setAccounts([
+    account(sourceId, "现金", "USD"),
+    account(destinationId, "储蓄", "CNY"),
+    account(alternateDestinationId, "备用金", "USD"),
+  ]);
+  await page.keyboard.press("Enter");
+  await expect(destination).toHaveAttribute("aria-invalid", "true", {
+    timeout: 15_000,
+  });
+  await expect(destination).toBeFocused();
+  const destinationErrorId =
+    await destination.getAttribute("aria-errormessage");
+  await expect(dialog.locator(`#${destinationErrorId}`)).toHaveText(
+    "所选转入 Account 储蓄 的币种已改变。请重新选择兼容的转入 Account；其他输入已保留。",
+  );
+  await destination.selectOption(alternateDestinationId);
+  await expect(destination).not.toHaveAttribute("aria-invalid", "true");
+  await submit.focus();
+  await page.keyboard.press("Enter");
+  await expect(dialog).not.toBeVisible();
+  await expect(trigger).toBeFocused();
+  expect(api.posts).toHaveLength(1);
+  expect(api.posts[0]!.body).toEqual({
+    amount: { amount: "30.00", currency: "USD" },
+    destinationAccountId: alternateDestinationId,
+    kind: "internalTransfer",
+    note: "Keyboard retry draft",
+    sourceAccountId: sourceId,
+    transactionDate: "2026-12-13",
+  });
+  api.assertNoErrors([
+    {
+      status: 503,
+      statusText: "Service Unavailable",
+      urls: [apiUrl(page, `/api/finance/ledgers/${ledger.id}/accounts`)],
+    },
+    {
+      status: 422,
+      statusText: "Unprocessable Entity",
+      urls: [apiUrl(page, `/api/finance/ledgers/${ledger.id}/transactions`)],
+    },
+  ]);
+});
+
+test("does not steal focus for an ordinary background Accounts refresh failure", async ({
+  page,
+  context,
+}) => {
+  const sourceId = "22222222-2222-4222-8222-2222222222c1";
+  const destinationId = "22222222-2222-4222-8222-2222222222c2";
+  const accounts = [
+    account(sourceId, "现金", "USD"),
+    account(destinationId, "储蓄", "USD"),
+  ];
+  const api = await installApi(context, page, accounts);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`/finance/transactions?ledger=${ledger.id}`);
+  await page
+    .getByRole("group", { name: "Transaction 历史操作" })
+    .getByRole("button", { name: "记录 Transaction", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "Internal Transfer" }).click();
+  const dialog = page.getByRole("dialog", { name: "记录 Internal Transfer" });
+  const destination = dialog.getByRole("combobox", { name: "转入 Account" });
+  const amount = dialog.getByRole("textbox", { name: "金额" });
+  const date = dialog.getByLabel("Transaction 日期");
+  const note = dialog.getByRole("textbox", { name: "备注" });
+  await destination.selectOption(destinationId);
+  await amount.fill("12.00");
+  await date.fill("2026-12-13");
+  await note.fill("Editing note across background failure");
+  await note.focus();
+  api.failNextAccountReads(4);
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("visibilitychange")),
+  );
+  const retry = dialog.getByRole("button", { name: /重试加载\s*Account/ });
+  await expect(retry).toBeVisible({ timeout: 15_000 });
+  await expect(retry).toHaveAttribute("aria-disabled", "false");
+  await expect(note).toBeFocused();
+  await expect(note).toHaveValue("Editing note across background failure");
+  await expect(amount).toHaveValue("12.00");
+  api.assertNoErrors([
+    {
+      status: 503,
+      statusText: "Service Unavailable",
+      urls: [apiUrl(page, `/api/finance/ledgers/${ledger.id}/accounts`)],
     },
   ]);
 });
@@ -850,4 +1419,87 @@ test("requires explicit reselection after a protected transfer rejection", async
       urls: [apiUrl(page, `/api/finance/ledgers/${ledger.id}/transactions`)],
     },
   ]);
+});
+
+test("keeps a missing original transfer destination unavailable and saves only a legal replacement", async ({
+  page,
+  context,
+}) => {
+  const sourceId = "22222222-2222-4222-8222-2222222222d1";
+  const missingDestinationId = "22222222-2222-4222-8222-2222222222d2";
+  const alternateDestinationId = "22222222-2222-4222-8222-2222222222d3";
+  const transferId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa8";
+  const accounts = [
+    account(sourceId, "现金", "USD"),
+    account(alternateDestinationId, "备用金", "USD"),
+  ];
+  const original: TransferFixture = {
+    id: transferId,
+    ledgerId: ledger.id,
+    kind: "internalTransfer",
+    transactionDate: "2026-12-13",
+    note: "原始转账",
+    sourceAccount: { id: sourceId, name: "现金", status: "active" },
+    destinationAccount: {
+      id: missingDestinationId,
+      name: "已删除储蓄",
+      status: "active",
+    },
+    sourceAmount: { amount: "35.00", currency: "USD" },
+    destinationAmount: { amount: "35.00", currency: "USD" },
+  };
+  const api = await installApi(context, page, accounts, [original]);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`/finance/transactions/${transferId}?ledger=${ledger.id}`);
+  const editButton = page.getByRole("button", {
+    name: /^编辑：Internal Transfer/,
+  });
+  await expect(editButton).toBeEnabled();
+  await editButton.click();
+  const dialog = page.getByRole("dialog", { name: "编辑 Internal Transfer" });
+  await expect(dialog).toBeVisible();
+  const source = dialog.getByRole("combobox", { name: "转出 Account" });
+  const destination = dialog.getByRole("combobox", { name: "转入 Account" });
+  await expect(source).toHaveValue(sourceId);
+  await expect(destination).toHaveValue(missingDestinationId);
+  const missingOption = destination.getByRole("option", {
+    name: `已删除储蓄（Account ID ${missingDestinationId}）（不可用）`,
+  });
+  await expect(missingOption).toBeDisabled();
+  const note = dialog.getByRole("textbox", { name: "备注" });
+  await note.fill("保留缺失账户草稿");
+  const save = dialog.getByRole("button", { name: "保存更改" });
+  await save.click();
+  await expect(destination).toBeFocused();
+  await expect(destination).toHaveAccessibleErrorMessage(
+    "请选择不同的原有或启用转入 Account。",
+  );
+  await expect(destination).toHaveAttribute("aria-invalid", "true");
+  await expect(destination).toHaveValue(missingDestinationId);
+  await expect(note).toHaveValue("保留缺失账户草稿");
+  await expect(missingOption).toBeDisabled();
+  expect(api.puts).toHaveLength(0);
+  await expectNoAxe(page);
+  await destination.selectOption(alternateDestinationId);
+  await expect(destination).not.toHaveAttribute("aria-invalid", "true");
+  await expect(missingOption).toBeDisabled();
+  await expect(destination).toHaveValue(alternateDestinationId);
+  await expectNoAxe(page);
+  await save.click();
+  await expect(dialog).not.toBeVisible();
+  expect(api.puts).toEqual([
+    {
+      id: transferId,
+      body: {
+        amount: { amount: "35.00", currency: "USD" },
+        destinationAccountId: alternateDestinationId,
+        kind: "internalTransfer",
+        note: "保留缺失账户草稿",
+        sourceAccountId: sourceId,
+        transactionDate: "2026-12-13",
+      },
+    },
+  ]);
+  await expect(editButton).toBeFocused();
+  api.assertNoErrors();
 });

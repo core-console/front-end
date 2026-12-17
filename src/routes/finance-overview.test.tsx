@@ -5,7 +5,7 @@ import {
 import { transactionCreateHandler } from "@/test/transaction-handlers";
 import { submissionTestUser } from "@/test/submission-fixtures";
 import { getGetCurrentUserMockHandler } from "@/api/generated/core-console.msw";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { onlineManager } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
@@ -21,6 +21,7 @@ import {
   getListFinanceAccountsMockHandler,
   getListFinanceAccountsMockHandler503,
   getListFinanceCategoriesMockHandler,
+  getListFinanceCategoriesMockHandler503,
   getListFinanceCurrenciesMockHandler,
 } from "@/api/generated/core-console.msw";
 import {
@@ -2428,6 +2429,252 @@ describe("Finance Overview", () => {
     ).toHaveAttribute(
       "href",
       `/finance/accounts?ledger=${ledger.id}&month=2026-08&date=2026-08-17`,
+    );
+  });
+
+  it("keeps Internal Transfer available when only Categories fail to load", async () => {
+    const user = userEvent.setup();
+    const source = { ...overview.accounts[0]!, status: "active" as const };
+    const destination = {
+      ...source,
+      id: "22222222-2222-4222-8222-222222222222",
+      name: "Cash",
+    };
+    const transfer = {
+      destinationAccount: {
+        id: destination.id,
+        name: destination.name,
+        status: "active" as const,
+      },
+      destinationAmount: { amount: "25.00", currency: "CNY" as const },
+      id: "99999999-9999-4999-8999-999999999997",
+      kind: "internalTransfer",
+      ledgerId: ledger.id,
+      note: "Category-independent transfer",
+      sourceAccount: {
+        id: source.id,
+        name: source.name,
+        status: "active" as const,
+      },
+      sourceAmount: { amount: "25.00", currency: "CNY" as const },
+      transactionDate: "2026-08-17",
+    } satisfies TransactionHistoryPageResponse["items"][number];
+    let submittedBody: unknown;
+    server.use(
+      getGetFinanceOverviewMockHandler({
+        ...overview,
+        accounts: [source, destination],
+      }),
+      getListFinanceAccountsMockHandler([source, destination]),
+      getListFinanceCategoriesMockHandler503(),
+      getListFinanceCurrenciesMockHandler([{ code: "CNY", minorUnit: 2 }]),
+      getListFinanceTransactionsMockHandler({ items: [], nextCursor: null }),
+      transactionCreateHandler(async ({ request }) => {
+        submittedBody = await request.json();
+        return HttpResponse.json(transfer, { status: 201 });
+      }),
+    );
+    renderRoute(
+      `/finance/overview?ledger=${ledger.id}&month=2026-08&date=2026-08-17`,
+    );
+    expect(
+      await screen.findByText("无法加载快速记账所需数据，请重试。"),
+    ).toBeVisible();
+    const menu = screen.getByRole("button", { name: "其他 Transaction 操作" });
+    await waitFor(() => expect(menu).toBeEnabled());
+    await user.click(menu);
+    const transferItem = await screen.findByRole("menuitem", {
+      name: "Internal Transfer",
+    });
+    expect(transferItem).not.toHaveAttribute("aria-disabled", "true");
+    await user.click(transferItem);
+    const dialog = await screen.findByRole("dialog", {
+      name: "记录 Internal Transfer",
+    });
+    await user.selectOptions(
+      within(dialog).getByRole("combobox", { name: "转入 Account" }),
+      destination.id,
+    );
+    await user.type(
+      within(dialog).getByRole("textbox", { name: "金额" }),
+      "25.00",
+    );
+    await user.type(
+      within(dialog).getByRole("textbox", { name: "备注" }),
+      "Category-independent transfer",
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: "记录 Internal Transfer" }),
+    );
+    await waitFor(() =>
+      expect(submittedBody).toEqual({
+        amount: { amount: "25.00", currency: "CNY" },
+        destinationAccountId: destination.id,
+        kind: "internalTransfer",
+        note: "Category-independent transfer",
+        sourceAccountId: source.id,
+        transactionDate: "2026-08-17",
+      }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "记录 Internal Transfer" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(
+      screen.getByText("无法加载快速记账所需数据，请重试。"),
+    ).toBeVisible();
+  });
+
+  it("auto-recovers a failed transfer conflict refresh from Overview and allows explicit replacement", async () => {
+    const user = userEvent.setup();
+    const source = {
+      ...overview.accounts[0]!,
+      name: "Cash",
+      status: "active" as const,
+    };
+    const destination = {
+      ...source,
+      id: "22222222-2222-4222-8222-222222222222",
+      name: "Savings",
+    };
+    const alternateDestination = {
+      ...source,
+      id: "22222222-2222-4222-8222-222222222223",
+      name: "Reserve",
+    };
+    let mode: "initial" | "failRefresh" | "archivedDestination" = "initial";
+    let postRequests = 0;
+    let submittedBody: unknown;
+    const transfer = {
+      destinationAccount: {
+        id: alternateDestination.id,
+        name: alternateDestination.name,
+        status: "active" as const,
+      },
+      destinationAmount: { amount: "25.00", currency: "CNY" as const },
+      id: "99999999-9999-4999-8999-999999999987",
+      kind: "internalTransfer",
+      ledgerId: ledger.id,
+      note: "Overview auto recovery draft",
+      sourceAccount: {
+        id: source.id,
+        name: source.name,
+        status: "active" as const,
+      },
+      sourceAmount: { amount: "25.00", currency: "CNY" as const },
+      transactionDate: "2026-08-17",
+    } satisfies TransactionHistoryPageResponse["items"][number];
+    server.use(
+      getGetFinanceOverviewMockHandler({
+        ...overview,
+        accounts: [source, destination, alternateDestination],
+      }),
+      http.get("*/api/finance/ledgers/:ledgerId/accounts", () => {
+        if (mode === "failRefresh")
+          return HttpResponse.json({ detail: "Unavailable" }, { status: 503 });
+        return HttpResponse.json(
+          mode === "archivedDestination"
+            ? [
+                source,
+                { ...destination, status: "archived" as const },
+                alternateDestination,
+              ]
+            : [source, destination, alternateDestination],
+        );
+      }),
+      getListFinanceCategoriesMockHandler([]),
+      getListFinanceCurrenciesMockHandler([{ code: "CNY", minorUnit: 2 }]),
+      getListFinanceTransactionsMockHandler({ items: [], nextCursor: null }),
+      transactionCreateHandler(async ({ request }) => {
+        postRequests += 1;
+        if (postRequests === 1) {
+          mode = "failRefresh";
+          return HttpResponse.json(
+            {
+              type: "about:blank",
+              title: "Conflict",
+              status: 409,
+              code: "finance_account_archived",
+              detail: "Account is archived.",
+            },
+            { status: 409 },
+          );
+        }
+        submittedBody = await request.json();
+        return HttpResponse.json(transfer, { status: 201 });
+      }),
+    );
+    renderRoute(
+      `/finance/overview?ledger=${ledger.id}&month=2026-08&date=2026-08-17`,
+    );
+    const menu = await screen.findByRole("button", {
+      name: "其他 Transaction 操作",
+    });
+    await waitFor(() => expect(menu).toBeEnabled());
+    await user.click(menu);
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Internal Transfer" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "记录 Internal Transfer",
+    });
+    const destinationChoice = within(dialog).getByRole("combobox", {
+      name: "转入 Account",
+    });
+    await user.selectOptions(destinationChoice, destination.id);
+    await user.type(
+      within(dialog).getByRole("textbox", { name: "金额" }),
+      "25.00",
+    );
+    await user.type(
+      within(dialog).getByRole("textbox", { name: "备注" }),
+      "Overview auto recovery draft",
+    );
+    const submit = within(dialog).getByRole("button", {
+      name: "记录 Internal Transfer",
+    });
+    await user.click(submit);
+    await within(dialog).findByRole("button", { name: "重试加载Account" });
+
+    mode = "archivedDestination";
+    expect(postRequests).toBe(1);
+    act(() => window.dispatchEvent(new Event("visibilitychange")));
+    const message =
+      "所选转入 Account Savings（已归档） 已不可用。请选择其他兼容的启用转入 Account；其他输入已保留。";
+    await waitFor(() =>
+      expect(destinationChoice).toHaveAccessibleErrorMessage(message),
+    );
+    await waitFor(() => expect(destinationChoice).toHaveFocus());
+    expect(destinationChoice).toHaveValue(destination.id);
+    expect(
+      within(destinationChoice).getByRole("option", {
+        name: `Savings（已归档）（Account ID ${destination.id}）（不可用）`,
+      }),
+    ).toBeDisabled();
+    expect(submit).toBeEnabled();
+    await user.click(submit);
+    expect(postRequests).toBe(1);
+    await user.selectOptions(destinationChoice, alternateDestination.id);
+    await waitFor(() =>
+      expect(destinationChoice).not.toHaveAttribute("aria-invalid", "true"),
+    );
+    await user.click(submit);
+    await waitFor(() =>
+      expect(submittedBody).toEqual({
+        amount: { amount: "25.00", currency: "CNY" },
+        destinationAccountId: alternateDestination.id,
+        kind: "internalTransfer",
+        note: "Overview auto recovery draft",
+        sourceAccountId: source.id,
+        transactionDate: "2026-08-17",
+      }),
+    );
+    expect(postRequests).toBe(2);
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "记录 Internal Transfer" }),
+      ).not.toBeInTheDocument(),
     );
   });
 

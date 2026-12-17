@@ -88,6 +88,13 @@ type FieldName =
   | "transactionDate"
   | "note";
 type Reference = { id: string; name: string; status: "active" | "archived" };
+type TransferAccountConflictCode =
+  "finance_account_archived" | "finance_account_not_found";
+type AccountConflictCheck = "idle" | "classifying" | "refreshFailed";
+type AccountConflictSelection = {
+  destinationId: string;
+  sourceId: string;
+};
 const editCopy = messages.finance.transactions.edit;
 const validationCopy = messages.finance.transactions.formValidation;
 const decimal = /^\d+(?:\.\d+)?$/;
@@ -108,6 +115,32 @@ function parseProblem(error: unknown) {
       : undefined,
   );
   return parsed.success ? parsed.data : undefined;
+}
+
+type AccountRoleConflictKind = "archived" | "missing";
+
+function classifyTransferAccountRole(
+  accountId: string,
+  freshAccounts: readonly AccountResponse[],
+  originalId: string | undefined,
+): "valid" | AccountRoleConflictKind {
+  const fresh = freshAccounts.find((item) => item.id === accountId);
+  if (!fresh) return "missing";
+  if (fresh.status === "active") return "valid";
+  return accountId === originalId ? "valid" : "archived";
+}
+
+function roleConflictMessage(
+  role: "sourceAccountId" | "destinationAccountId",
+  kind: AccountRoleConflictKind,
+) {
+  if (role === "sourceAccountId")
+    return kind === "archived"
+      ? editCopy.errors.sourceAccountArchived
+      : editCopy.errors.sourceAccountMissing;
+  return kind === "archived"
+    ? editCopy.errors.destinationAccountArchived
+    : editCopy.errors.destinationAccountMissing;
 }
 
 export function TransactionEditDialog({
@@ -423,6 +456,21 @@ function EditForm({
     useState<FieldName | null>(null);
   const [serverError, setServerError] = useState("");
   const [uncertainResult, setUncertainResult] = useState(false);
+  const [conflictCheck, setConflictCheck] =
+    useState<AccountConflictCheck>("idle");
+  const [accountConflictCode, setAccountConflictCode] =
+    useState<TransferAccountConflictCode | null>(null);
+  const [conflictSelection, setConflictSelection] =
+    useState<AccountConflictSelection | null>(null);
+  const [sourceReselectId, setSourceReselectId] = useState("");
+  const [sourceReselectKind, setSourceReselectKind] =
+    useState<AccountRoleConflictKind | null>(null);
+  const [destinationReselectId, setDestinationReselectId] = useState("");
+  const [destinationReselectKind, setDestinationReselectKind] =
+    useState<AccountRoleConflictKind | null>(null);
+  const [undeterminedConflict, setUndeterminedConflict] = useState(false);
+  const [protectedConflict, setProtectedConflict] = useState(false);
+  const [restoreSubmitFocus, setRestoreSubmitFocus] = useState(false);
   const accountRef = useRef<HTMLSelectElement>(null);
   const sourceRef = useRef<HTMLSelectElement>(null);
   const destinationRef = useRef<HTMLSelectElement>(null);
@@ -430,6 +478,12 @@ function EditForm({
   const categoryRef = useRef<HTMLSelectElement>(null);
   const dateRef = useRef<HTMLInputElement>(null);
   const noteRef = useRef<HTMLTextAreaElement>(null);
+  const submitRef = useRef<HTMLButtonElement>(null);
+  const conflictTokenRef = useRef(0);
+  const sourceAccountIdRef = useRef(sourceAccountId);
+  const destinationAccountIdRef = useRef(destinationAccountId);
+  sourceAccountIdRef.current = sourceAccountId;
+  destinationAccountIdRef.current = destinationAccountId;
   const fieldRefs = () =>
     ({
       accountId: accountRef,
@@ -446,9 +500,15 @@ function EditForm({
     setServerFieldToFocus(null);
   }, [busy, serverFieldToFocus]);
   useEffect(() => {
+    if (busy || !restoreSubmitFocus) return;
+    submitRef.current?.focus();
+    setRestoreSubmitFocus(false);
+  }, [busy, restoreSubmitFocus]);
+  useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      conflictTokenRef.current += 1;
     };
   }, []);
 
@@ -560,22 +620,22 @@ function EditForm({
       (categoriesQuery.isSuccess && !categoriesQuery.isRefetchError)) &&
     currenciesQuery.isSuccess &&
     !currenciesQuery.isRefetchError;
+  // Only a settled fresh list can confirm that a historical Account reference
+  // disappeared; loading, stale, and failed lists must not be judged as missing.
+  const accountsSettled =
+    accountsQuery.isSuccess &&
+    !accountsQuery.isRefetchError &&
+    !accountsQuery.isFetching &&
+    !accountsQuery.isPlaceholderData &&
+    accountsQuery.data !== undefined;
   const unavailableAccountOption = (reference: Reference) =>
     accountLabels.unavailableText(reference);
   const unavailableCategoryOption = (reference: Reference) =>
     categoryLabels.unavailableText(reference);
-  const selectableAccount = (
-    id: string,
-    original: Reference | null,
-    list = accounts,
-  ) =>
-    list.some(
-      (item) =>
-        item.id === id && (item.status === "active" || id === original?.id),
-    ) || id === original?.id;
   const clear = (field: FieldName) => {
     setErrors((current) => ({ ...current, [field]: undefined }));
-    setServerError("");
+    if (!protectedConflict && !undeterminedConflict && conflictCheck === "idle")
+      setServerError("");
   };
   const firstInvalidField = (
     nextErrors: Partial<Record<FieldName, string>>,
@@ -602,6 +662,185 @@ function EditForm({
     const first = firstInvalidField(nextErrors);
     if (first) fieldRefs()[first].current?.focus();
   };
+  const clearAccountConflict = useCallback(() => {
+    conflictTokenRef.current += 1;
+    setConflictCheck("idle");
+    setAccountConflictCode(null);
+    setConflictSelection(null);
+    setSourceReselectId("");
+    setSourceReselectKind(null);
+    setDestinationReselectId("");
+    setDestinationReselectKind(null);
+    setUndeterminedConflict(false);
+    setServerError("");
+    setServerFieldToFocus(null);
+    setRestoreSubmitFocus(false);
+  }, []);
+
+  const applyTransferAccountConflict = useCallback(
+    (
+      code: TransferAccountConflictCode,
+      freshAccounts: AccountResponse[],
+      submitted: AccountConflictSelection,
+    ) => {
+      if (!mounted.current) return;
+      const sourceKind = classifyTransferAccountRole(
+        submitted.sourceId,
+        freshAccounts,
+        originalSource?.id,
+      );
+      const destinationKind = classifyTransferAccountRole(
+        submitted.destinationId,
+        freshAccounts,
+        originalDestination?.id,
+      );
+      setConflictCheck("idle");
+      if (sourceKind === "valid" && destinationKind === "valid") {
+        setSourceReselectId("");
+        setSourceReselectKind(null);
+        setDestinationReselectId("");
+        setDestinationReselectKind(null);
+        setUndeterminedConflict(true);
+        setErrors({});
+        setServerError(
+          code === "finance_account_archived"
+            ? editCopy.errors.transferAccountArchived
+            : editCopy.errors.transferAccountMissing,
+        );
+        setServerFieldToFocus(null);
+        setRestoreSubmitFocus(true);
+        return;
+      }
+      const next: Partial<Record<FieldName, string>> = {};
+      if (sourceKind !== "valid")
+        next.sourceAccountId = roleConflictMessage(
+          "sourceAccountId",
+          sourceKind,
+        );
+      if (destinationKind !== "valid")
+        next.destinationAccountId = roleConflictMessage(
+          "destinationAccountId",
+          destinationKind,
+        );
+      setSourceReselectId(sourceKind !== "valid" ? submitted.sourceId : "");
+      setSourceReselectKind(sourceKind !== "valid" ? sourceKind : null);
+      setDestinationReselectId(
+        destinationKind !== "valid" ? submitted.destinationId : "",
+      );
+      setDestinationReselectKind(
+        destinationKind !== "valid" ? destinationKind : null,
+      );
+      setUndeterminedConflict(false);
+      setErrors(next);
+      setServerError(editCopy.errors.reviewReferences);
+      setRestoreSubmitFocus(false);
+      setServerFieldToFocus(
+        sourceKind !== "valid" ? "sourceAccountId" : "destinationAccountId",
+      );
+    },
+    [originalDestination, originalSource],
+  );
+
+  async function checkTransferAccountConflict(
+    code: TransferAccountConflictCode,
+    submitted: AccountConflictSelection,
+  ) {
+    const token = ++conflictTokenRef.current;
+    setConflictCheck("classifying");
+    setAccountConflictCode(code);
+    setConflictSelection(submitted);
+    setSourceReselectId("");
+    setSourceReselectKind(null);
+    setDestinationReselectId("");
+    setDestinationReselectKind(null);
+    setUndeterminedConflict(false);
+    setErrors({});
+    setServerError("");
+    setServerFieldToFocus(null);
+    setRestoreSubmitFocus(false);
+    const results = await Promise.all([
+      accountsQuery.refetch(),
+      currenciesQuery.refetch(),
+    ]).catch(() => null);
+    if (!mounted.current || token !== conflictTokenRef.current) return;
+    if (!results) {
+      setConflictCheck("refreshFailed");
+      setServerError(editCopy.errors.referencesRefreshFailed);
+      return;
+    }
+    const [accountResult, currencyResult] = results;
+    if (
+      sourceAccountIdRef.current !== submitted.sourceId ||
+      destinationAccountIdRef.current !== submitted.destinationId
+    ) {
+      clearAccountConflict();
+      return;
+    }
+    const freshAccounts = accountResult.data;
+    if (
+      !accountResult.isSuccess ||
+      accountResult.isRefetchError ||
+      freshAccounts === undefined ||
+      !currencyResult.isSuccess ||
+      currencyResult.isRefetchError
+    ) {
+      setConflictCheck("refreshFailed");
+      setServerError(editCopy.errors.referencesRefreshFailed);
+      return;
+    }
+    applyTransferAccountConflict(code, freshAccounts, submitted);
+  }
+
+  useEffect(() => {
+    if (
+      conflictCheck !== "refreshFailed" ||
+      !accountConflictCode ||
+      !conflictSelection
+    )
+      return;
+    if (
+      !mounted.current ||
+      !accountsQuery.isSuccess ||
+      accountsQuery.isRefetchError ||
+      accountsQuery.isFetching ||
+      accountsQuery.isPlaceholderData ||
+      !accountsQuery.data ||
+      !currenciesQuery.isSuccess ||
+      currenciesQuery.isRefetchError ||
+      currenciesQuery.isFetching ||
+      currenciesQuery.isPlaceholderData
+    )
+      return;
+    if (
+      sourceAccountIdRef.current !== conflictSelection.sourceId ||
+      destinationAccountIdRef.current !== conflictSelection.destinationId
+    ) {
+      clearAccountConflict();
+      return;
+    }
+    conflictTokenRef.current += 1;
+    applyTransferAccountConflict(
+      accountConflictCode,
+      accountsQuery.data,
+      conflictSelection,
+    );
+  }, [
+    accountConflictCode,
+    accountsQuery.data,
+    accountsQuery.isFetching,
+    accountsQuery.isPlaceholderData,
+    accountsQuery.isRefetchError,
+    accountsQuery.isSuccess,
+    applyTransferAccountConflict,
+    clearAccountConflict,
+    conflictCheck,
+    conflictSelection,
+    currenciesQuery.data,
+    currenciesQuery.isFetching,
+    currenciesQuery.isPlaceholderData,
+    currenciesQuery.isRefetchError,
+    currenciesQuery.isSuccess,
+  ]);
 
   async function reconcile(
     confirmed: Ordinary,
@@ -663,6 +902,17 @@ function EditForm({
       setServerError(editCopy.errors.replacementInProgress);
       return;
     }
+    if (conflictCheck !== "idle") return;
+    if (undeterminedConflict) {
+      setErrors({});
+      setServerError(
+        accountConflictCode === "finance_account_archived"
+          ? editCopy.errors.transferAccountArchived
+          : editCopy.errors.transferAccountMissing,
+      );
+      setRestoreSubmitFocus(true);
+      return;
+    }
     const next: Partial<Record<FieldName, string>> = {};
     const trimmedNote = note.trim();
     if (!decimal.test(amount) || !/[1-9]/.test(amount))
@@ -678,6 +928,22 @@ function EditForm({
     if (!FinanceRequestDate.safeParse(transactionDate).success)
       next.transactionDate = validationCopy.validDate;
     if ([...trimmedNote].length > 500) next.note = validationCopy.noteLength;
+    if (sourceReselectId && sourceAccountId === sourceReselectId)
+      next.sourceAccountId = roleConflictMessage(
+        "sourceAccountId",
+        sourceReselectKind ??
+          (accountConflictCode === "finance_account_archived"
+            ? "archived"
+            : "missing"),
+      );
+    if (destinationReselectId && destinationAccountId === destinationReselectId)
+      next.destinationAccountId = roleConflictMessage(
+        "destinationAccountId",
+        destinationReselectKind ??
+          (accountConflictCode === "finance_account_archived"
+            ? "archived"
+            : "missing"),
+      );
     setErrors(next);
     if (Object.keys(next).length) {
       focusError(next);
@@ -692,9 +958,14 @@ function EditForm({
       setServerError(editCopy.errors.replacementInProgress);
       return;
     }
+    const submittedSelection = {
+      destinationId: destinationAccountId,
+      sourceId: sourceAccountId,
+    };
     onBusyChange(true);
     setBusy(true);
     setServerError("");
+    setProtectedConflict(false);
     let responseReceived = false;
     try {
       // A cached list is presentation data. A fresh successful result authorizes replacement choices.
@@ -738,14 +1009,20 @@ function EditForm({
         if (freshCurrencyCode !== sourceCurrency)
           referenceErrors.sourceAccountId =
             editCopy.errors.sourceCurrencyChanged;
-        if (!selectableAccount(sourceAccountId, originalSource, freshAccounts))
+        if (
+          classifyTransferAccountRole(
+            sourceAccountId,
+            freshAccounts,
+            originalSource?.id,
+          ) !== "valid"
+        )
           referenceErrors.sourceAccountId = editCopy.errors.sourceNotSelectable;
         if (
-          !selectableAccount(
+          classifyTransferAccountRole(
             destinationAccountId,
-            originalDestination,
             freshAccounts,
-          ) ||
+            originalDestination?.id,
+          ) !== "valid" ||
           destinationAccountId === sourceAccountId
         )
           referenceErrors.destinationAccountId =
@@ -764,7 +1041,13 @@ function EditForm({
       } else {
         if (freshCurrencyCode !== accountCurrency)
           referenceErrors.accountId = editCopy.errors.accountCurrencyChanged;
-        if (!selectableAccount(accountId, originalAccount, freshAccounts))
+        if (
+          classifyTransferAccountRole(
+            accountId,
+            freshAccounts,
+            originalAccount?.id,
+          ) !== "valid"
+        )
           referenceErrors.accountId = editCopy.errors.accountNotSelectable;
         if (
           categoryId &&
@@ -857,13 +1140,13 @@ function EditForm({
         return;
       }
       if (code === "finance_linked_record_protected") {
+        setProtectedConflict(true);
         setServerError(
           transaction.kind === "internalTransfer"
             ? editCopy.errors.transferProtected
             : editCopy.errors.protected,
         );
-        if (transaction.kind === "internalTransfer")
-          setServerFieldToFocus("sourceAccountId");
+        setRestoreSubmitFocus(true);
       } else if (code === "finance_transaction_kind_immutable")
         setServerError(editCopy.errors.kindImmutable);
       else if (
@@ -895,16 +1178,11 @@ function EditForm({
         setServerFieldToFocus("categoryId");
         void categoriesQuery.refetch();
       } else if (
-        code === "finance_account_archived" ||
-        code === "finance_account_not_found"
+        transaction.kind === "internalTransfer" &&
+        (code === "finance_account_archived" ||
+          code === "finance_account_not_found")
       ) {
-        setServerError(
-          code === "finance_account_archived"
-            ? editCopy.errors.transferAccountArchived
-            : editCopy.errors.transferAccountMissing,
-        );
-        setServerFieldToFocus("sourceAccountId");
-        void Promise.all([accountsQuery.refetch(), currenciesQuery.refetch()]);
+        void checkTransferAccountConflict(code, submittedSelection);
       } else if (
         code === "validation_error" &&
         transaction.kind === "internalTransfer" &&
@@ -937,14 +1215,20 @@ function EditForm({
     currencyFilter?: string,
   ) {
     const selected = accounts.find((item) => item.id === value);
-    const originalCurrent = originalReference(original, accounts);
-    const originalOption =
-      originalCurrent &&
-      !accounts.some(
-        (item) => item.id === originalCurrent.id && item.status === "active",
-      )
-        ? originalCurrent
-        : null;
+    const originalInList = original
+      ? accounts.find((item) => item.id === original.id)
+      : undefined;
+    const originalActiveInList = originalInList?.status === "active";
+    // A historical reference stays renderable in its original role while the
+    // Account exists. A missing original keeps its identity visible but never
+    // becomes a selectable or submittable option.
+    const originalMissing = Boolean(
+      original && accountsSettled && !originalInList,
+    );
+    const originalCompatible =
+      role !== "destinationAccountId" ||
+      ((!currencyFilter || originalCurrency === currencyFilter) &&
+        original?.id !== sourceAccountId);
     const remembered =
       rememberedReferences[role]?.id === value
         ? rememberedReferences[role]
@@ -952,8 +1236,8 @@ function EditForm({
     const selectedReference: Reference | null =
       selected ??
       remembered ??
-      (originalCurrent?.id === value
-        ? originalCurrent
+      (original?.id === value
+        ? (originalInList ?? original)
         : value
           ? {
               id: value,
@@ -1008,6 +1292,18 @@ function EditForm({
                   ? originalCurrency
                   : accounts.find((item) => item.id === next)?.currency,
               );
+              if (sourceReselectId && next && next !== sourceReselectId) {
+                setSourceReselectId("");
+                setSourceReselectKind(null);
+              }
+              if (
+                (undeterminedConflict &&
+                  next &&
+                  conflictSelection &&
+                  next !== conflictSelection.sourceId) ||
+                conflictCheck === "classifying"
+              )
+                clearAccountConflict();
             }
             if (role === "destinationAccountId") {
               setDestinationAccountId(next);
@@ -1016,20 +1312,54 @@ function EditForm({
                   ? originalCurrency
                   : accounts.find((item) => item.id === next)?.currency,
               );
+              if (
+                destinationReselectId &&
+                next &&
+                next !== destinationReselectId
+              ) {
+                setDestinationReselectId("");
+                setDestinationReselectKind(null);
+              }
+              if (
+                (undeterminedConflict &&
+                  next &&
+                  conflictSelection &&
+                  next !== conflictSelection.destinationId) ||
+                conflictCheck === "classifying"
+              )
+                clearAccountConflict();
             }
             clear(role);
+            if (role === "sourceAccountId" && !destinationReselectId)
+              clear("destinationAccountId");
           }}
         >
           <NativeSelectOption value="">
             {localizeTermsText(editCopy.selectAccount)}
           </NativeSelectOption>
-          {originalOption ? (
-            <NativeSelectOption value={originalOption.id}>
-              {accountLabels.text(originalOption)} · {originalCurrency}
-            </NativeSelectOption>
+          {original && !originalActiveInList ? (
+            originalMissing ? (
+              <NativeSelectOption disabled value={original.id}>
+                {unavailableAccountOption(original)}
+              </NativeSelectOption>
+            ) : originalInList ? (
+              originalCompatible ? (
+                <NativeSelectOption value={originalInList.id}>
+                  {accountLabels.text(originalInList)} · {originalCurrency}
+                </NativeSelectOption>
+              ) : (
+                <NativeSelectOption disabled value={originalInList.id}>
+                  {unavailableAccountOption(originalInList)}
+                </NativeSelectOption>
+              )
+            ) : (
+              <NativeSelectOption value={original.id}>
+                {accountLabels.text(original)} · {originalCurrency}
+              </NativeSelectOption>
+            )
           ) : null}
           {value &&
-          value !== originalOption?.id &&
+          value !== (original && !originalActiveInList ? original.id : null) &&
           !choices.some((item) => item.id === value) &&
           selectedReference ? (
             <NativeSelectOption disabled value={value}>
@@ -1277,8 +1607,14 @@ function EditForm({
             {editCopy.cancel}
           </Button>
           <Button
+            ref={submitRef}
             type="submit"
-            disabled={busy || uncertainResult || !currentReferences}
+            disabled={
+              busy ||
+              uncertainResult ||
+              !currentReferences ||
+              conflictCheck !== "idle"
+            }
           >
             {busy ? editCopy.saving : editCopy.save}
           </Button>

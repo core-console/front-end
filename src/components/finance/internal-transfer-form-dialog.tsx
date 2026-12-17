@@ -1,6 +1,7 @@
 import {
   type FormEvent,
   type ReactNode,
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -18,9 +19,10 @@ import {
 } from "@/api/generated/schemas";
 import { buildFinanceSearch } from "@/components/finance/finance-route-state";
 import {
-  buildWorkflowReferenceLabels,
-  unavailableWorkflowReferenceLabel,
-} from "@/components/finance/transaction-form-identity";
+  TransactionDependencyStatus,
+  type TransactionDependencyQuery,
+} from "@/components/finance/transaction-dependency-status";
+import { buildWorkflowReferenceLabels } from "@/components/finance/transaction-form-identity";
 import { transferCurrencyMismatchDetail } from "@/components/finance/transaction-problem";
 import { Button } from "@/components/ui/button";
 import {
@@ -44,7 +46,14 @@ import {
   NativeSelectOption,
 } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import { locale, localizeTerms, localizeTermsText, messages } from "@/lib/i18n";
+import {
+  glossary,
+  locale,
+  localizeTerms,
+  localizeTermsText,
+  messages,
+  type LocalizedMessage,
+} from "@/lib/i18n";
 
 type TransferField =
   | "amount"
@@ -52,17 +61,40 @@ type TransferField =
   | "note"
   | "sourceAccountId"
   | "transactionDate";
-type FormErrors = Partial<Record<TransferField, string>>;
-type SelectedAccountIdentity = {
-  currency: AccountResponse["currency"];
+type FormErrors = Partial<Record<TransferField, LocalizedMessage>>;
+type AccountReference = {
   id: string;
-  label: string;
+  name: string;
+  status: AccountResponse["status"];
 };
-type AccountRecoveryReason = "accountReference" | "currencyMismatch";
+type SelectedAccountIdentity = AccountReference & {
+  currency: AccountResponse["currency"];
+};
+type AccountRecoveryReason =
+  "accountReference" | "currencyMismatch" | "passiveRefresh";
+type AccountRecoveryTrigger = "manual" | "submission";
+type AccountQueryData = {
+  data: AccountResponse[] | undefined;
+  dataUpdatedAt: number;
+};
+type TrustedAccountQueryData = {
+  data: AccountResponse[];
+  dataUpdatedAt: number;
+};
+type AccountEvaluation = {
+  destinationCurrencyChanged: boolean;
+  destinationIncompatible: boolean;
+  destinationLabel: string | undefined;
+  errors: FormErrors;
+  focusField: "sourceAccountId" | "destinationAccountId" | null;
+  sourceCurrencyChanged: boolean;
+  sourceLabel: string | undefined;
+};
 type AccountRefreshResult =
   { accounts: AccountResponse[]; status: "success" } | { status: "error" };
 
 type InternalTransferFormDialogProps = {
+  accountDependencyQuery?: TransactionDependencyQuery<AccountResponse[]>;
   dependencyRecovery?: ReactNode;
   accounts: AccountResponse[];
   currencies: CurrencyResponse[];
@@ -102,15 +134,140 @@ function normalizedIntegerDigitCount(value: string) {
   return value.split(".", 1)[0]!.replace(/^0+/, "").length;
 }
 
-function selectedIdentity(
-  account: AccountResponse,
-  labels: ReturnType<typeof buildWorkflowReferenceLabels>,
-): SelectedAccountIdentity {
+function selectedIdentity(account: AccountResponse): SelectedAccountIdentity {
   return {
     currency: account.currency,
     id: account.id,
-    label: labels.text(account),
+    name: account.name,
+    status: account.status,
   };
+}
+
+function transferAccountReferences(
+  accounts: readonly AccountResponse[],
+  ...snapshots: Array<SelectedAccountIdentity | null>
+): AccountReference[] {
+  const references: AccountReference[] = [...accounts];
+  for (const snapshot of snapshots) {
+    if (
+      snapshot &&
+      !references.some((reference) => reference.id === snapshot.id)
+    )
+      references.push(snapshot);
+  }
+  return references;
+}
+
+function evaluateTransferAccounts(
+  freshAccounts: readonly AccountResponse[],
+  {
+    destinationAccountId,
+    destinationSnapshot,
+    sourceAccountId,
+    sourceSnapshot,
+  }: {
+    destinationAccountId: string;
+    destinationSnapshot: SelectedAccountIdentity | null;
+    sourceAccountId: string;
+    sourceSnapshot: SelectedAccountIdentity | null;
+  },
+): AccountEvaluation {
+  const sourceFresh = freshAccounts.find(
+    (account) => account.id === sourceAccountId,
+  );
+  const destinationFresh = freshAccounts.find(
+    (account) => account.id === destinationAccountId,
+  );
+  const labels = buildWorkflowReferenceLabels(
+    transferAccountReferences(
+      freshAccounts,
+      sourceSnapshot,
+      destinationSnapshot,
+    ),
+    "Account",
+  );
+  const sourceReference = sourceFresh ?? sourceSnapshot;
+  const destinationReference = destinationFresh ?? destinationSnapshot;
+  const sourceLabel = sourceReference
+    ? labels.text(sourceReference)
+    : undefined;
+  const destinationLabel = destinationReference
+    ? labels.text(destinationReference)
+    : undefined;
+  const sourceAvailable = sourceFresh?.status === "active";
+  const destinationAvailable = destinationFresh?.status === "active";
+  const sourceCurrencyChanged = Boolean(
+    sourceAvailable &&
+    sourceFresh &&
+    sourceSnapshot &&
+    sourceFresh.currency !== sourceSnapshot.currency,
+  );
+  const destinationCurrencyChanged = Boolean(
+    destinationAvailable &&
+    destinationFresh &&
+    destinationSnapshot &&
+    destinationFresh.currency !== destinationSnapshot.currency,
+  );
+  const errors: FormErrors = {};
+  if (sourceAccountId) {
+    if (!sourceAvailable) {
+      errors.sourceAccountId = errorsCopy.sourceUnavailable(sourceLabel);
+    } else if (sourceCurrencyChanged) {
+      errors.sourceAccountId = errorsCopy.sourceCurrencyChanged(sourceLabel);
+    }
+  }
+  let destinationIncompatible = false;
+  if (destinationAccountId) {
+    if (!destinationAvailable) {
+      errors.destinationAccountId =
+        errorsCopy.destinationUnavailable(destinationLabel);
+    } else if (destinationCurrencyChanged) {
+      errors.destinationAccountId =
+        errorsCopy.destinationCurrencyChanged(destinationLabel);
+    } else if (
+      sourceAvailable &&
+      sourceFresh &&
+      destinationFresh &&
+      (destinationFresh.id === sourceFresh.id ||
+        destinationFresh.currency !== sourceFresh.currency)
+    ) {
+      destinationIncompatible = true;
+      errors.destinationAccountId =
+        errorsCopy.destinationIncompatible(destinationLabel);
+    }
+  }
+  const focusField = errors.sourceAccountId
+    ? "sourceAccountId"
+    : errors.destinationAccountId
+      ? "destinationAccountId"
+      : null;
+  return {
+    destinationCurrencyChanged,
+    destinationIncompatible,
+    destinationLabel,
+    errors,
+    focusField,
+    sourceCurrencyChanged,
+    sourceLabel,
+  };
+}
+
+function trustedAccountQueryData(
+  query: TransactionDependencyQuery<AccountResponse[]> | undefined,
+): TrustedAccountQueryData | null {
+  if (
+    !query ||
+    !query.isSuccess ||
+    query.isError ||
+    query.isRefetchError ||
+    query.isFetching ||
+    query.isPending ||
+    query.isPlaceholderData ||
+    !query.isFetchedAfterMount ||
+    query.data === undefined
+  )
+    return null;
+  return { data: query.data, dataUpdatedAt: query.dataUpdatedAt };
 }
 
 function parseProblem(error: unknown) {
@@ -135,6 +292,7 @@ function serverMessage(error: unknown) {
 }
 
 export function InternalTransferFormDialog({
+  accountDependencyQuery,
   dependencyRecovery,
   accounts,
   currencies,
@@ -146,7 +304,6 @@ export function InternalTransferFormDialog({
   refreshAccounts,
   submitBlocked = false,
 }: InternalTransferFormDialogProps) {
-  const accountLabels = buildWorkflowReferenceLabels(accounts, "Account");
   const selectableSources = accounts.filter(
     (source) =>
       source.status === "active" &&
@@ -164,7 +321,7 @@ export function InternalTransferFormDialog({
   );
   const [sourceIdentity, setSourceIdentity] =
     useState<SelectedAccountIdentity | null>(() =>
-      initialSource ? selectedIdentity(initialSource, accountLabels) : null,
+      initialSource ? selectedIdentity(initialSource) : null,
     );
   const [destinationAccountId, setDestinationAccountId] = useState("");
   const [destinationIdentity, setDestinationIdentity] =
@@ -197,13 +354,40 @@ export function InternalTransferFormDialog({
   const retryAccountRefreshRef = useRef<HTMLButtonElement>(null);
   const submittingRef = useRef(false);
   const recoveryPendingRef = useRef(false);
+  const mountedRef = useRef(true);
+  const recoveryTokenRef = useRef(0);
+  const blockedBaselineRef = useRef<AccountQueryData | null>(null);
+  const accountQueryRef = useRef(accountDependencyQuery);
+  accountQueryRef.current = accountDependencyQuery;
+  const driftFocusSignatureRef = useRef("");
+  const driftUpdateSignatureRef = useRef("");
+  const focusedRetryRequestRef = useRef(0);
+  const [retryFocusRequest, setRetryFocusRequest] = useState(0);
   const sourceAccount = accounts.find(
     (account) => account.id === sourceAccountId,
   );
   const destinationAccount = accounts.find(
     (account) => account.id === destinationAccountId,
   );
-  const sourceCurrency = sourceAccount?.currency ?? sourceIdentity?.currency;
+  const sourceSnapshot =
+    sourceIdentity?.id === sourceAccountId ? sourceIdentity : null;
+  const destinationSnapshot =
+    destinationIdentity?.id === destinationAccountId
+      ? destinationIdentity
+      : null;
+  const accountLabels = buildWorkflowReferenceLabels(
+    transferAccountReferences(accounts, sourceSnapshot, destinationSnapshot),
+    "Account",
+  );
+  const sourceReference = sourceAccount ?? sourceSnapshot;
+  const destinationReference = destinationAccount ?? destinationSnapshot;
+  const sourceLabel = sourceReference
+    ? accountLabels.text(sourceReference)
+    : undefined;
+  const destinationLabel = destinationReference
+    ? accountLabels.text(destinationReference)
+    : undefined;
+  const sourceCurrency = sourceAccount?.currency ?? sourceSnapshot?.currency;
   const currency = currencies.find((item) => item.code === sourceCurrency);
   const eligibleDestinations = accounts.filter(
     (account) =>
@@ -211,28 +395,88 @@ export function InternalTransferFormDialog({
       account.id !== sourceAccountId &&
       account.currency === sourceCurrency,
   );
-  const sourceLabel =
-    sourceIdentity?.id === sourceAccountId
-      ? sourceIdentity.label
-      : sourceAccount
-        ? accountLabels.text(sourceAccount)
-        : undefined;
-  const destinationLabel =
-    destinationIdentity?.id === destinationAccountId
-      ? destinationIdentity.label
-      : destinationAccount
-        ? accountLabels.text(destinationAccount)
-        : undefined;
+  const sourceCurrencyChanged = Boolean(
+    sourceAccount?.status === "active" &&
+    sourceSnapshot &&
+    sourceAccount.currency !== sourceSnapshot.currency,
+  );
+  const destinationCurrencyChanged = Boolean(
+    destinationAccount?.status === "active" &&
+    destinationSnapshot &&
+    destinationAccount.currency !== destinationSnapshot.currency,
+  );
+  const destinationIncompatibleAfterSourceDrift = Boolean(
+    sourceCurrencyChanged &&
+    !destinationCurrencyChanged &&
+    sourceAccount?.status === "active" &&
+    destinationAccount?.status === "active" &&
+    destinationAccount.id !== sourceAccount.id &&
+    destinationAccount.currency !== sourceAccount.currency,
+  );
   const pairKey = `${sourceAccountId}|${destinationAccountId}`;
   const accountsHref = `/finance/accounts${buildFinanceSearch(
     ledgerId,
     initialDate ? { month: initialDate.slice(0, 7), date: initialDate } : {},
   )}`;
+  const applyAccountEvaluation = useCallback(
+    (
+      reason: AccountRecoveryReason,
+      freshAccounts: readonly AccountResponse[],
+    ) => {
+      const evaluation = evaluateTransferAccounts(freshAccounts, {
+        destinationAccountId,
+        destinationSnapshot,
+        sourceAccountId,
+        sourceSnapshot,
+      });
+      if (evaluation.sourceCurrencyChanged && sourceAccountId)
+        setSourceAccountIdRequiringReselection(sourceAccountId);
+      if (evaluation.destinationCurrencyChanged && destinationAccountId)
+        setDestinationAccountIdRequiringReselection(destinationAccountId);
+      setErrors((current) => {
+        const next = { ...current };
+        delete next.sourceAccountId;
+        delete next.destinationAccountId;
+        return { ...next, ...evaluation.errors };
+      });
+      setServerError(
+        reason === "passiveRefresh"
+          ? ""
+          : Object.keys(evaluation.errors).length === 0
+            ? errorsCopy.refreshed
+            : "",
+      );
+      if (evaluation.focusField) setFocusField(evaluation.focusField);
+      const focusSignature = [
+        evaluation.sourceCurrencyChanged ? sourceAccountId : "",
+        evaluation.destinationCurrencyChanged ? destinationAccountId : "",
+        evaluation.destinationIncompatible ? destinationAccountId : "",
+      ].join("|");
+      const updateSignature = `${focusSignature}|${evaluation.sourceLabel ?? ""}|${evaluation.destinationLabel ?? ""}`;
+      driftFocusSignatureRef.current = focusSignature;
+      driftUpdateSignatureRef.current = updateSignature;
+      blockedBaselineRef.current = null;
+      setAccountRecoveryReason(null);
+    },
+    [
+      destinationAccountId,
+      destinationSnapshot,
+      sourceAccountId,
+      sourceSnapshot,
+    ],
+  );
   const recoverAccounts = async (
     reason: AccountRecoveryReason,
     isCurrent: () => boolean = () => true,
+    trigger: AccountRecoveryTrigger = "manual",
   ) => {
     if (recoveryPendingRef.current) return;
+    const token = ++recoveryTokenRef.current;
+    const startingQuery = accountQueryRef.current;
+    const startingBaseline: AccountQueryData = {
+      data: startingQuery?.data,
+      dataUpdatedAt: startingQuery?.dataUpdatedAt ?? 0,
+    };
     recoveryPendingRef.current = true;
     setRecoveryPending(true);
     let result: AccountRefreshResult;
@@ -241,95 +485,41 @@ export function InternalTransferFormDialog({
     } catch {
       result = { status: "error" };
     }
-    if (!isCurrent()) {
-      recoveryPendingRef.current = false;
-      setRecoveryPending(false);
-      return;
-    }
-    if (result.status === "error") {
-      setAccountRecoveryReason(reason);
-      setServerError(errorsCopy.refreshFailed);
+    if (!mountedRef.current || token !== recoveryTokenRef.current) return;
+    const finishRecovery = () => {
       submittingRef.current = false;
       recoveryPendingRef.current = false;
       setRecoveryPending(false);
+    };
+    if (!isCurrent()) {
+      finishRecovery();
       return;
     }
-
-    const refreshed = result.accounts;
-    const refreshedSource = refreshed.find(
-      (account) => account.id === sourceAccountId,
-    );
-    const refreshedDestination = refreshed.find(
-      (account) => account.id === destinationAccountId,
-    );
-    const sourceAvailable = refreshedSource?.status === "active";
-    const destinationAvailable = refreshedDestination?.status === "active";
-    const nextErrors: FormErrors = {};
-    if (reason === "currencyMismatch") {
-      const sourceCurrencyChanged =
-        sourceAvailable &&
-        refreshedSource !== undefined &&
-        sourceIdentity !== null &&
-        refreshedSource.currency !== sourceIdentity.currency;
-      const destinationCurrencyChanged =
-        destinationAvailable &&
-        refreshedDestination !== undefined &&
-        destinationIdentity !== null &&
-        refreshedDestination.currency !== destinationIdentity.currency;
-      const pairCompatible =
-        sourceAvailable &&
-        destinationAvailable &&
-        refreshedSource !== undefined &&
-        refreshedDestination !== undefined &&
-        refreshedSource.id !== refreshedDestination.id &&
-        refreshedSource.currency === refreshedDestination.currency;
-
-      setSourceAccountIdRequiringReselection(
-        sourceCurrencyChanged ? sourceAccountId : "",
-      );
-      setDestinationAccountIdRequiringReselection(
-        destinationCurrencyChanged ? destinationAccountId : "",
-      );
-      if (!sourceAvailable) {
-        nextErrors.sourceAccountId = errorsCopy.sourceUnavailable(sourceLabel);
-      } else if (sourceCurrencyChanged) {
-        nextErrors.sourceAccountId =
-          errorsCopy.sourceCurrencyChanged(sourceLabel);
-      }
-      if (!destinationAvailable) {
-        nextErrors.destinationAccountId =
-          errorsCopy.destinationUnavailable(destinationLabel);
-      } else if (destinationCurrencyChanged) {
-        nextErrors.destinationAccountId =
-          errorsCopy.destinationCurrencyChanged(destinationLabel);
-      } else if (sourceAvailable && !pairCompatible) {
-        nextErrors.destinationAccountId =
-          errorsCopy.destinationIncompatible(destinationLabel);
-      }
-    } else {
-      if (!sourceAvailable || destinationAvailable) {
-        nextErrors.sourceAccountId = errorsCopy.sourceUnavailable(sourceLabel);
-      }
-      if (!destinationAvailable || sourceAvailable) {
-        nextErrors.destinationAccountId =
-          errorsCopy.destinationUnavailable(destinationLabel);
-      }
+    const latestTrusted = trustedAccountQueryData(accountQueryRef.current);
+    if (
+      latestTrusted &&
+      (latestTrusted.data !== startingBaseline.data ||
+        latestTrusted.dataUpdatedAt > startingBaseline.dataUpdatedAt)
+    ) {
+      applyAccountEvaluation(reason, latestTrusted.data);
+      finishRecovery();
+      return;
     }
-    setAccountRecoveryReason(null);
-    setErrors((current) => ({ ...current, ...nextErrors }));
-    setServerError(
-      Object.keys(nextErrors).length === 0 ? errorsCopy.refreshed : "",
-    );
-    setFocusField(
-      nextErrors.sourceAccountId
-        ? "sourceAccountId"
-        : nextErrors.destinationAccountId
-          ? "destinationAccountId"
-          : null,
-    );
-    submittingRef.current = false;
-    recoveryPendingRef.current = false;
-    setRecoveryPending(false);
+    if (result.status === "error") {
+      const latestQuery = accountQueryRef.current;
+      blockedBaselineRef.current = {
+        data: latestQuery?.data,
+        dataUpdatedAt: latestQuery?.dataUpdatedAt ?? 0,
+      };
+      setAccountRecoveryReason(reason);
+      setServerError(errorsCopy.refreshFailed);
+      if (trigger === "submission")
+        setRetryFocusRequest((current) => current + 1);
+      finishRecovery();
+      return;
+    }
+    applyAccountEvaluation(reason, result.accounts);
+    finishRecovery();
   };
   const create = useFinanceCreate(
     (result) => {
@@ -350,14 +540,14 @@ export function InternalTransferFormDialog({
           code === "validation_error" &&
           detail === transferCurrencyMismatchDetail
         ) {
-          await recoverAccounts("currencyMismatch", isCurrent);
+          await recoverAccounts("currencyMismatch", isCurrent, "submission");
           return;
         }
         if (
           code === "finance_account_archived" ||
           code === "finance_account_not_found"
         ) {
-          await recoverAccounts("accountReference", isCurrent);
+          await recoverAccounts("accountReference", isCurrent, "submission");
           return;
         }
         if (code === "finance_linked_record_protected") {
@@ -395,9 +585,149 @@ export function InternalTransferFormDialog({
   const workflowPending = create.pending || recoveryPending;
 
   useEffect(() => {
-    if (!accountRecoveryReason || workflowPending) return;
-    retryAccountRefreshRef.current?.focus();
-  }, [accountRecoveryReason, workflowPending]);
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      recoveryTokenRef.current += 1;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (accountDependencyQuery) return;
+    if (
+      !retryFocusRequest ||
+      focusedRetryRequestRef.current === retryFocusRequest ||
+      !accountRecoveryReason ||
+      workflowPending
+    )
+      return;
+    const button = retryAccountRefreshRef.current;
+    if (!button) return;
+    focusedRetryRequestRef.current = retryFocusRequest;
+    button.focus();
+  }, [
+    accountDependencyQuery,
+    accountRecoveryReason,
+    retryFocusRequest,
+    workflowPending,
+  ]);
+
+  useEffect(() => {
+    if (
+      !sourceAccount ||
+      !sourceSnapshot ||
+      (sourceSnapshot.name === sourceAccount.name &&
+        sourceSnapshot.status === sourceAccount.status)
+    )
+      return;
+    setSourceIdentity((current) =>
+      current?.id === sourceAccount.id
+        ? {
+            ...current,
+            name: sourceAccount.name,
+            status: sourceAccount.status,
+          }
+        : current,
+    );
+  }, [sourceAccount, sourceSnapshot]);
+
+  useEffect(() => {
+    if (
+      !destinationAccount ||
+      !destinationSnapshot ||
+      (destinationSnapshot.name === destinationAccount.name &&
+        destinationSnapshot.status === destinationAccount.status)
+    )
+      return;
+    setDestinationIdentity((current) =>
+      current?.id === destinationAccount.id
+        ? {
+            ...current,
+            name: destinationAccount.name,
+            status: destinationAccount.status,
+          }
+        : current,
+    );
+  }, [destinationAccount, destinationSnapshot]);
+
+  const trustedQueryData = trustedAccountQueryData(accountDependencyQuery);
+  const trustedQueryDataIsFresh = Boolean(
+    trustedQueryData &&
+    blockedBaselineRef.current &&
+    (trustedQueryData.data !== blockedBaselineRef.current.data ||
+      trustedQueryData.dataUpdatedAt >
+        blockedBaselineRef.current.dataUpdatedAt),
+  );
+
+  useEffect(() => {
+    if (
+      !accountRecoveryReason ||
+      recoveryPendingRef.current ||
+      !trustedQueryData ||
+      !trustedQueryDataIsFresh
+    )
+      return;
+    applyAccountEvaluation(accountRecoveryReason, trustedQueryData.data);
+  }, [
+    accountRecoveryReason,
+    applyAccountEvaluation,
+    trustedQueryData,
+    trustedQueryDataIsFresh,
+  ]);
+
+  const driftFocusSignature = [
+    sourceCurrencyChanged ? sourceAccountId : "",
+    destinationCurrencyChanged ? destinationAccountId : "",
+    destinationIncompatibleAfterSourceDrift ? destinationAccountId : "",
+  ].join("|");
+  const driftUpdateSignature = `${driftFocusSignature}|${sourceLabel ?? ""}|${destinationLabel ?? ""}`;
+
+  useEffect(() => {
+    if (!sourceCurrencyChanged && !destinationCurrencyChanged) {
+      driftFocusSignatureRef.current = "";
+      driftUpdateSignatureRef.current = "";
+      return;
+    }
+    if (
+      recoveryPendingRef.current ||
+      driftUpdateSignatureRef.current === driftUpdateSignature
+    )
+      return;
+    const shouldFocus = driftFocusSignatureRef.current !== driftFocusSignature;
+    driftFocusSignatureRef.current = driftFocusSignature;
+    driftUpdateSignatureRef.current = driftUpdateSignature;
+    const evaluation = evaluateTransferAccounts(accounts, {
+      destinationAccountId,
+      destinationSnapshot,
+      sourceAccountId,
+      sourceSnapshot,
+    });
+    if (evaluation.sourceCurrencyChanged && sourceAccountId)
+      setSourceAccountIdRequiringReselection((current) =>
+        current === sourceAccountId ? current : sourceAccountId,
+      );
+    if (evaluation.destinationCurrencyChanged && destinationAccountId)
+      setDestinationAccountIdRequiringReselection((current) =>
+        current === destinationAccountId ? current : destinationAccountId,
+      );
+    setErrors((current) => ({ ...current, ...evaluation.errors }));
+    setServerError((current) =>
+      current === errorsCopy.refreshFailed ? "" : current,
+    );
+    if (shouldFocus && evaluation.focusField)
+      setFocusField(evaluation.focusField);
+  }, [
+    accounts,
+    destinationAccountId,
+    destinationCurrencyChanged,
+    destinationIncompatibleAfterSourceDrift,
+    destinationSnapshot,
+    driftFocusSignature,
+    driftUpdateSignature,
+    sourceAccountId,
+    sourceCurrencyChanged,
+    sourceSnapshot,
+  ]);
 
   useEffect(() => {
     if (!focusField) return;
@@ -451,21 +781,37 @@ export function InternalTransferFormDialog({
 
     const nextErrors: FormErrors = {};
     const trimmedNote = note.trim();
-    if (
-      sourceAccountIdRequiringReselection &&
-      sourceAccountIdRequiringReselection === sourceAccountId
-    ) {
+    const sourceNeedsReselection =
+      sourceCurrencyChanged ||
+      Boolean(
+        sourceAccountIdRequiringReselection &&
+        sourceAccountIdRequiringReselection === sourceAccountId,
+      );
+    const destinationNeedsReselection =
+      destinationCurrencyChanged ||
+      Boolean(
+        destinationAccountIdRequiringReselection &&
+        destinationAccountIdRequiringReselection === destinationAccountId,
+      );
+    if (sourceNeedsReselection) {
       nextErrors.sourceAccountId =
         errorsCopy.sourceCurrencyChanged(sourceLabel);
     } else if (!sourceAccount || sourceAccount.status !== "active") {
       nextErrors.sourceAccountId = errorsCopy.sourceRequired;
     }
-    if (
-      destinationAccountIdRequiringReselection &&
-      destinationAccountIdRequiringReselection === destinationAccountId
-    ) {
+    if (destinationNeedsReselection) {
       nextErrors.destinationAccountId =
         errorsCopy.destinationCurrencyChanged(destinationLabel);
+    } else if (
+      sourceNeedsReselection &&
+      sourceAccount &&
+      destinationAccount &&
+      destinationAccount.status === "active" &&
+      destinationAccount.id !== sourceAccount.id &&
+      destinationAccount.currency !== sourceAccount.currency
+    ) {
+      nextErrors.destinationAccountId =
+        errorsCopy.destinationIncompatible(destinationLabel);
     } else if (
       !destinationAccount ||
       destinationAccount.status !== "active" ||
@@ -571,6 +917,16 @@ export function InternalTransferFormDialog({
           </DialogDescription>
         </DialogHeader>
         {dependencyRecovery}
+        {accountDependencyQuery ? (
+          <TransactionDependencyStatus
+            focusRetryRequest={retryFocusRequest}
+            label={glossary.account}
+            query={accountDependencyQuery}
+            retry={() =>
+              recoverAccounts(accountRecoveryReason ?? "passiveRefresh")
+            }
+          />
+        ) : null}
         {!hasCompatiblePair ? (
           <div
             className="flex flex-col items-start gap-2 rounded-lg border border-border bg-muted/50 p-3"
@@ -620,23 +976,27 @@ export function InternalTransferFormDialog({
                   );
                   setSourceAccountId(nextId);
                   setSourceIdentity(
-                    nextAccount
-                      ? selectedIdentity(nextAccount, accountLabels)
-                      : null,
+                    nextAccount ? selectedIdentity(nextAccount) : null,
                   );
                   setSourceAccountIdRequiringReselection("");
                   setProtectedPairKey(null);
-                  if (
+                  const clearedDestination = Boolean(
+                    nextId &&
                     destinationAccount &&
                     (destinationAccount.id === nextId ||
-                      destinationAccount.currency !== nextAccount?.currency)
-                  ) {
+                      destinationAccount.currency !== nextAccount?.currency),
+                  );
+                  if (clearedDestination) {
                     setDestinationAccountId("");
                     setDestinationIdentity(null);
                     setDestinationAccountIdRequiringReselection("");
                   }
                   clearError("sourceAccountId");
-                  clearError("destinationAccountId");
+                  if (
+                    clearedDestination ||
+                    !destinationAccountIdRequiringReselection
+                  )
+                    clearError("destinationAccountId");
                   clearError("amount");
                   clearError("transactionDate");
                 }}
@@ -651,19 +1011,18 @@ export function InternalTransferFormDialog({
                   (account) => account.id === sourceAccountId,
                 ) ? (
                   <NativeSelectOption disabled value={sourceAccountId}>
-                    {unavailableWorkflowReferenceLabel(
-                      sourceLabel ?? localizeTermsText(copy.selectedSource),
-                      "Account",
-                      sourceAccountId,
+                    {accountLabels.unavailableText(
+                      sourceReference ?? {
+                        id: sourceAccountId,
+                        name: localizeTermsText(copy.selectedSource),
+                        status: "active",
+                      },
                     )}
                   </NativeSelectOption>
                 ) : null}
                 {selectableSources.map((account) => (
                   <NativeSelectOption key={account.id} value={account.id}>
-                    {account.id === sourceAccountId && sourceIdentity
-                      ? sourceIdentity.label
-                      : accountLabels.text(account)}{" "}
-                    · {account.currency}
+                    {accountLabels.text(account)} · {account.currency}
                   </NativeSelectOption>
                 ))}
               </NativeSelect>
@@ -703,9 +1062,7 @@ export function InternalTransferFormDialog({
                   const hadProtectedPair = protectedPairKey !== null;
                   setDestinationAccountId(nextId);
                   setDestinationIdentity(
-                    nextAccount
-                      ? selectedIdentity(nextAccount, accountLabels)
-                      : null,
+                    nextAccount ? selectedIdentity(nextAccount) : null,
                   );
                   setDestinationAccountIdRequiringReselection("");
                   setProtectedPairKey(null);
@@ -724,20 +1081,18 @@ export function InternalTransferFormDialog({
                   (account) => account.id === destinationAccountId,
                 ) ? (
                   <NativeSelectOption disabled value={destinationAccountId}>
-                    {unavailableWorkflowReferenceLabel(
-                      destinationLabel ??
-                        localizeTermsText(copy.selectedDestination),
-                      "Account",
-                      destinationAccountId,
+                    {accountLabels.unavailableText(
+                      destinationReference ?? {
+                        id: destinationAccountId,
+                        name: localizeTermsText(copy.selectedDestination),
+                        status: "active",
+                      },
                     )}
                   </NativeSelectOption>
                 ) : null}
                 {eligibleDestinations.map((account) => (
                   <NativeSelectOption key={account.id} value={account.id}>
-                    {account.id === destinationAccountId && destinationIdentity
-                      ? destinationIdentity.label
-                      : accountLabels.text(account)}{" "}
-                    · {account.currency}
+                    {accountLabels.text(account)} · {account.currency}
                   </NativeSelectOption>
                 ))}
               </NativeSelect>
@@ -749,7 +1104,7 @@ export function InternalTransferFormDialog({
               </FieldError>
             </Field>
             <Field
-              data-disabled={workflowPending}
+              data-disabled={create.pending}
               data-invalid={Boolean(errors.amount)}
             >
               <FieldLabel htmlFor={`${formId}-amount`}>
@@ -761,7 +1116,7 @@ export function InternalTransferFormDialog({
                   errors.amount ? `${formId}-amount-error` : undefined
                 }
                 aria-invalid={Boolean(errors.amount)}
-                disabled={workflowPending}
+                disabled={create.pending}
                 id={`${formId}-amount`}
                 inputMode="decimal"
                 onChange={(event) => {
@@ -779,7 +1134,7 @@ export function InternalTransferFormDialog({
               </FieldError>
             </Field>
             <Field
-              data-disabled={workflowPending}
+              data-disabled={create.pending}
               data-invalid={Boolean(errors.transactionDate)}
             >
               <FieldLabel htmlFor={`${formId}-date`}>
@@ -790,7 +1145,7 @@ export function InternalTransferFormDialog({
                   errors.transactionDate ? `${formId}-date-error` : undefined
                 }
                 aria-invalid={Boolean(errors.transactionDate)}
-                disabled={workflowPending}
+                disabled={create.pending}
                 id={`${formId}-date`}
                 onChange={(event) => {
                   setTransactionDate(event.target.value);
@@ -805,7 +1160,7 @@ export function InternalTransferFormDialog({
               </FieldError>
             </Field>
             <Field
-              data-disabled={workflowPending}
+              data-disabled={create.pending}
               data-invalid={Boolean(errors.note)}
             >
               <FieldLabel htmlFor={`${formId}-note`}>
@@ -817,7 +1172,7 @@ export function InternalTransferFormDialog({
                   errors.note ? `${formId}-note-error` : undefined
                 }
                 aria-invalid={Boolean(errors.note)}
-                disabled={workflowPending}
+                disabled={create.pending}
                 id={`${formId}-note`}
                 onChange={(event) => {
                   setNote(event.target.value);
@@ -843,18 +1198,20 @@ export function InternalTransferFormDialog({
               <p className="text-sm text-destructive">
                 {localizeTerms(serverError || create.error || "")}
               </p>
-              <Button
-                disabled={workflowPending}
-                onClick={() => void recoverAccounts(accountRecoveryReason)}
-                ref={retryAccountRefreshRef}
-                size="sm"
-                type="button"
-                variant="outline"
-              >
-                {recoveryPending
-                  ? localizeTerms(copy.retryingAccounts)
-                  : localizeTerms(copy.retryAccounts)}
-              </Button>
+              {!accountDependencyQuery ? (
+                <Button
+                  disabled={workflowPending}
+                  onClick={() => void recoverAccounts(accountRecoveryReason)}
+                  ref={retryAccountRefreshRef}
+                  size="sm"
+                  type="button"
+                  variant="outline"
+                >
+                  {recoveryPending
+                    ? localizeTerms(copy.retryingAccounts)
+                    : localizeTerms(copy.retryAccounts)}
+                </Button>
+              ) : null}
             </div>
           ) : serverError || create.error ? (
             <p className="text-sm text-destructive" role="alert">
