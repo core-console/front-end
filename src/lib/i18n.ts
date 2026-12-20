@@ -390,6 +390,192 @@ export const messages = {
           failed: "无法记录 {internalTransfer}，请重试。",
         },
       },
+      balanceAdjustment: {
+        shared: {
+          accountNature: "{account} 性质",
+          asset: "资产",
+          liability: "负债",
+          note: "备注",
+          noteDescription: "选填，最多 500 个字符。",
+          cancel: "取消",
+          close: "关闭",
+          retry: "重试",
+          accountCurrencyDriftTitle: "{account} 币种已变化",
+          accountCurrencyDriftDescription: (
+            previous: string,
+            current: string,
+          ): LocalizedMessage =>
+            localizedValue(
+              "所选 {account} 的币种已从 {{previous}} 变为 {{current}}。旧目标金额已清空；请确认刷新后的币种，再重新输入目标余额。",
+              { previous, current },
+            ),
+          confirmAccountCurrency: "确认刷新后的 {account} 币种",
+          contextCurrencyMismatchTitle: "推导余额币种不一致",
+          contextCurrencyMismatchDescription:
+            "刷新后的推导余额币种与所选 {account} 币种不一致。旧目标金额已清空；请重新选择 {account} 或重试上下文刷新。",
+        },
+        create: {
+          title: "记录 {balanceAdjustment}",
+          description:
+            "查看所选日期由后端计算的 {account} 余额与 {account} 性质，再填写该日结束时已知的实际目标余额。",
+          account: "{account}",
+          selectAccount: "请选择 {account}",
+          selectedAccount: "所选 {account}",
+          accountDescription:
+            "仅可调整启用的 {account}；目标余额币种由所选 {account} 决定。",
+          date: "{transaction} 日期",
+          dateDescription:
+            "目标余额指该日期结束时已知的实际 {account} 余额，不表示日内先后顺序。",
+          loadingLabel: "正在加载 {balanceAdjustment} 上下文",
+          loading: "正在加载 {account} 上下文…",
+          refreshingLabel: "正在刷新 {balanceAdjustment} 上下文",
+          refreshing: "正在刷新 {account} 上下文…",
+          contextRefreshFailedTitle: "后端上下文刷新失败",
+          contextRefreshFailedDescription:
+            "无法加载刷新后的 {account} 上下文。请先重试刷新，再提交此目标余额。",
+          retryContextRefresh: "重试上下文刷新",
+          contextLoadFailedTitle: "无法加载调整上下文",
+          contextLoadFailedDescription:
+            "请先刷新后端确认的 {account} 上下文，再填写目标余额。",
+          retryContext: "重试上下文",
+          retryingContext: "正在重试上下文…",
+          target: "目标余额",
+          targetDescription: (currency?: string) =>
+            currency
+              ? `以 ${currency} 表示的该日结束时已知实际 {account} 余额。此目标仅用于本次调整，不会作为余额保存。`
+              : "加载后端确认的上下文后可用。",
+          correctionDelta: "调整金额",
+          derivedBalance: "推导比较余额",
+          accountRefreshFailedTitle: "无法刷新 {account}",
+          accountRefreshFailedDescription:
+            "请先重试 {account} 刷新，再提交此目标余额。所选 {account}、目标余额和备注已保留。",
+          retryAccountRefresh: "重试 {account} 刷新",
+          retryAccountRefreshText: "正在重试 {account} 刷新…",
+          retainedTitle: "已保留原始调整",
+          outcomeUnknownTitle: "{balanceAdjustment} 结果未知",
+          submissionTitle: "{balanceAdjustment} 提交",
+          outcomeConfirmed:
+            "结果已确认。请关闭此对话框以刷新当前 Finance 资源；不要重试此创建。",
+          outcomePending:
+            "请关闭此对话框，在 Finance 恢复中查询或重试原始提交。其 {account}、日期、目标余额以及预期余额和性质均保持不变。",
+          startAnother: "另行新建一笔调整",
+          record: "记录 {balanceAdjustment}",
+          recording: "正在记录 {balanceAdjustment}…",
+        },
+        edit: {
+          title: "编辑 {balanceAdjustment}",
+          description:
+            "查看不含此 {balanceAdjustment} 的余额与 {account} 性质，再填写该日结束时已知的实际目标余额。",
+          loadingDescription:
+            "正在加载当前 {balanceAdjustment}，随后可进行编辑。",
+          replacementPending:
+            "正在替换此 {balanceAdjustment}，请等待完成后再编辑。",
+          refreshing: "正在刷新替换后的 {balanceAdjustment}。",
+          loadError: "无法加载此 {balanceAdjustment}，请重试。",
+          mismatch: "响应与此 {balanceAdjustment} 不匹配。请重新加载其明细。",
+          selectedAccount: "所选 {account}",
+          accountDescription: (archived: boolean) =>
+            `原有已归档的 {account} 可保留在原角色中；其他选择必须是启用的 {account}。${archived ? " 所选 {account} 已归档。" : ""}`,
+          date: "{transaction} 日期",
+          dateDescription:
+            "目标余额指该日期结束时已知的实际 {account} 余额，不表示日内先后顺序。",
+          loadingContextLabel: "正在加载 {balanceAdjustment} 上下文",
+          contextLoadFailedTitle: "无法加载调整上下文",
+          contextLoadFailedDescription:
+            "请先重试再保存。缓存的上下文不能用于替换。",
+          unavailableAccountDescription: (archived: boolean) =>
+            `所选 {account} 不可用。请选择启用的 {account}${archived ? "，或保留此 {balanceAdjustment} 原有的已归档 {account}" : ""}。`,
+          retryContext: "重试上下文",
+          retryingContext: "正在重试上下文…",
+          refreshingContext: "正在刷新 {balanceAdjustment} 上下文…",
+          contextRefreshFailedTitle: "调整上下文刷新失败",
+          contextRefreshFailedDescription:
+            "请先重试刷新，再检查并提交此目标余额。",
+          retryContextRefresh: "重试上下文刷新",
+          derivedBalanceExcluding: "不含此 {balanceAdjustment} 的推导比较余额",
+          target: "目标余额",
+          targetDescription: (currency?: string) =>
+            currency
+              ? `以 ${currency} 表示的该日结束时已知实际 {account} 余额。此目标仅用于本次流程，不会作为余额保存。`
+              : "加载后端确认的上下文后可用。",
+          correctionDeltaPreview: "调整金额预览",
+          save: "保存调整",
+          saving: "正在保存调整…",
+        },
+        validation: {
+          activeAccount: "请选择启用的 {account}。",
+          anotherActiveAccount: "请选择其他启用的 {account}。",
+          accountUnavailable:
+            "所选 {account} 不可用。请选择其他启用的 {account}；目标余额和备注已保留。",
+          accountArchived: (label?: string): LocalizedMessage =>
+            label
+              ? localizedValue(
+                  "所选 {account} {{label}} 已归档。请选择其他启用的 {account}；目标余额和备注已保留。",
+                  { label },
+                )
+              : "此 {account} 已归档。请选择其他启用的 {account}；目标余额和备注已保留。",
+          accountMissing: (label?: string): LocalizedMessage =>
+            label
+              ? localizedValue(
+                  "所选 {account} {{label}} 已不可用。请选择其他启用的 {account}；目标余额和备注已保留。",
+                  { label },
+                )
+              : "此 {account} 已不可用。请选择其他启用的 {account}；目标余额和备注已保留。",
+          accountCurrencyChanged: (label?: string): LocalizedMessage =>
+            label
+              ? localizedValue(
+                  "所选 {account} {{label}} 的币种已变化。旧目标金额已清空；请确认刷新后的币种或重新选择 {account}。",
+                  { label },
+                )
+              : "所选 {account} 的币种已变化。旧目标金额已清空；请确认刷新后的币种或重新选择 {account}。",
+          validDate: "请输入有效的 {transaction} 日期。",
+          trackingDate:
+            "请选择不早于 {account} 跟踪起始日期的 {transaction} 日期。",
+          targetFormat: "请输入带符号或不带符号的普通十进制目标余额。",
+          targetIntegerDigits: "目标余额的整数位数过多。",
+          targetCurrencyUnavailable:
+            "此 {account} 上下文的目标余额币种不可用。",
+          targetFractionDigits: (currency: string, minorUnit: number) =>
+            minorUnit === 0
+              ? `${currency} 余额不能包含小数位。`
+              : `${currency} 余额最多支持 ${minorUnit} 位小数。`,
+          noteLength: "备注不能超过 500 个字符。",
+          freshContextRequired: "请先加载最新的调整上下文，再记录此目标余额。",
+        },
+        conflicts: {
+          balanceTitle: "{account} 余额已变化",
+          natureTitle: "{account} 性质已变化",
+          derivedBalanceChanged: (
+            previous: string,
+            current: string,
+          ): LocalizedMessage =>
+            localizedValue("推导比较余额已从 {{previous}} 变为 {{current}}。", {
+              previous,
+              current,
+            }),
+          natureChanged: (
+            previous: string,
+            current: string,
+          ): LocalizedMessage =>
+            localizedValue("{account} 性质已从{{previous}}变为{{current}}。", {
+              previous,
+              current,
+            }),
+          reviewGuidance:
+            "请检查刷新后的上下文。所选 {account}、目标余额和备注均已保留；仅当目标仍然正确时再明确提交。",
+        },
+        problems: {
+          unavailable: "{balanceAdjustment} 暂时不可用，请稍后重试。",
+          validation: "请检查 {balanceAdjustment} 字段后重试。",
+          createFailed: "无法记录此 {balanceAdjustment}，请重试。",
+          replaceFailed: "无法替换此 {balanceAdjustment}，请重试。",
+          uncertain:
+            "替换可能已成功，但无法验证结果。请先重新加载此 {transaction} 明细，再决定是否编辑。",
+          accountArchived:
+            "所选 {account} 已归档。只能保留原有的已归档 {account}，或选择启用的 {account}。",
+          accountMissing: "所选 {account} 不可用。请选择启用的 {account}。",
+        },
+      },
       recording: {
         actionsLabel: "{transaction} 历史操作",
         trigger: "记录 {transaction}",
@@ -736,6 +922,40 @@ export const messages = {
           currency: string,
           date: string,
         ) => `{internalTransfer} ${amount} ${currency} · ${date}`,
+        balanceAdjustmentDescription: (
+          amount: string,
+          currency: string,
+          date: string,
+        ) => `目标余额 ${amount} ${currency} · ${date}`,
+        adjustmentCreated: "{balanceAdjustment} 已创建",
+        adjustmentNoChange: "{balanceAdjustment} 无需变更",
+        adjustmentRejected: "{balanceAdjustment} 创建被拒绝",
+        adjustmentUnknown: "{balanceAdjustment} 结果未知",
+        adjustmentRetained:
+          "原始命令已保存在此浏览器中。查询结果不会创建 {balanceAdjustment}。",
+        adjustmentRejectedGuidance:
+          "{balanceAdjustment} 命令被拒绝。请检查当前 {account} 上下文后再新建提交。",
+        adjustmentUnknownGuidance:
+          "{balanceAdjustment} 结果未知。请查询结果或重试原始提交，不要再次提交草稿。",
+        adjustmentRefresh: "刷新 Finance 资源",
+        adjustmentConfirmed:
+          "{balanceAdjustment} 创建已确认。请在 {transactions} 查看其当前状态。",
+        adjustmentUnavailable:
+          "{balanceAdjustment} 创建已确认。此 {transaction} 当前不可用；不会重新创建。",
+        adjustmentNoChangeConfirmed:
+          "原始余额已与目标一致。未创建 {transaction}。后续余额变化不会改变此结果。",
+        adjustmentRefreshFailed:
+          "{balanceAdjustment} 结果已确认。当前 Finance 资源无法刷新。请重试资源刷新；不要再次提交。",
+        adjustmentDetails: (
+          accountId: string,
+          amount: string,
+          currency: string,
+          nature: string,
+        ): LocalizedMessage =>
+          localizedValue(
+            "原始 {account}：{{accountId}}；预期余额：{{amount}} {{currency}}；预期性质：{{nature}}。",
+            { accountId, amount, currency, nature },
+          ),
         titleDescription: (title: string, description: string) =>
           `${title}: ${description}`,
         saved: "结果已保存。确认结果后可移除此浏览器恢复记录。",

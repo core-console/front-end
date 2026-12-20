@@ -346,6 +346,18 @@ export function OverviewEntry({
         />
       ) : secondaryKind === "balanceAdjustment" ? (
         <BalanceAdjustmentFormDialog
+          dependencyRecovery={
+            <>
+              <TransactionDependencyStatus
+                label={messages.finance.transactionDependencies.currency}
+                query={currenciesQuery}
+              />
+              <TransactionDependencyStatus
+                label={glossary.account}
+                query={accountsQuery}
+              />
+            </>
+          }
           accounts={accounts}
           currencies={currenciesQuery.data ?? []}
           initialDate={date}
@@ -359,6 +371,7 @@ export function OverviewEntry({
               ? { accounts: result.data, status: "success" }
               : { status: "error" };
           }}
+          submitBlocked={!transferReferencesFresh}
         />
       ) : null}
     </section>

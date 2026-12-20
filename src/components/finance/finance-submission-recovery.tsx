@@ -1,4 +1,5 @@
 import {
+  isLocalizedFinanceCreate,
   submissionLabel,
   submissionDescription,
   rejectionMessage,
@@ -26,8 +27,8 @@ export function FinanceSubmissionRecovery({
   const transactionsSurface =
     location.pathname === "/finance/transactions" ||
     location.pathname.startsWith("/finance/transactions/");
-  const hasLocalizedTransaction = journal.records.some(
-    (record) => record.operation === "createFinanceTransaction",
+  const hasLocalizedTransaction = journal.records.some((record) =>
+    isLocalizedFinanceCreate(record),
   );
   const localizedContent = transactionsSurface || hasLocalizedTransaction;
   const localizedStatus = localizedContent || overview;
@@ -95,22 +96,30 @@ export function FinanceSubmissionRecovery({
           record.state === "resolved" ? record.resolution : null;
         const outcome =
           resolution?.kind === "receipt" ? resolution.receipt.outcome : null;
-        const localized = record.operation === "createFinanceTransaction";
+        const localized = isLocalizedFinanceCreate(record);
+        const adjustment = record.operation === "createBalanceAdjustment";
         const label = submissionLabel(record);
-        const description = localized
-          ? record.body.kind === "internalTransfer"
-            ? copy.internalTransferDescription(
-                record.body.amount.amount,
-                record.body.amount.currency,
+        const description =
+          record.operation === "createBalanceAdjustment"
+            ? copy.balanceAdjustmentDescription(
+                record.body.targetBalance.amount,
+                record.body.targetBalance.currency,
                 record.body.transactionDate,
               )
-            : copy.description(
-                record.body.kind,
-                record.body.economicAmount.amount,
-                record.body.economicAmount.currency,
-                record.body.transactionDate,
-              )
-          : submissionDescription(record);
+            : localized && record.operation === "createFinanceTransaction"
+              ? record.body.kind === "internalTransfer"
+                ? copy.internalTransferDescription(
+                    record.body.amount.amount,
+                    record.body.amount.currency,
+                    record.body.transactionDate,
+                  )
+                : copy.description(
+                    record.body.kind,
+                    record.body.economicAmount.amount,
+                    record.body.economicAmount.currency,
+                    record.body.transactionDate,
+                  )
+              : submissionDescription(record);
         const originalLedger = ledgers.find(
           (ledger) => ledger.id === record.targetLedgerId,
         );
@@ -121,16 +130,24 @@ export function FinanceSubmissionRecovery({
               : "Command not admitted"
             : outcome?.kind === "created"
               ? localized
-                ? copy.created
+                ? adjustment
+                  ? copy.adjustmentCreated
+                  : copy.created
                 : `${label} created`
               : outcome?.kind === "noChange"
-                ? "Balance Adjustment requires no change"
+                ? localized && adjustment
+                  ? copy.adjustmentNoChange
+                  : "Balance Adjustment requires no change"
                 : outcome?.kind === "rejected"
                   ? localized
-                    ? copy.rejected
+                    ? adjustment
+                      ? copy.adjustmentRejected
+                      : copy.rejected
                     : `${label} create rejected`
                   : localized
-                    ? copy.unknown
+                    ? adjustment
+                      ? copy.adjustmentUnknown
+                      : copy.unknown
                     : `${label} outcome unknown`;
         const accessibleTitle = localized
           ? copy.titleDescription(title, description)
@@ -147,13 +164,19 @@ export function FinanceSubmissionRecovery({
             : resolution
               ? outcome?.kind === "rejected"
                 ? localized
-                  ? localizeTerms(copy.rejectedGuidance)
+                  ? localizeTerms(
+                      adjustment
+                        ? copy.adjustmentRejectedGuidance
+                        : copy.rejectedGuidance,
+                    )
                   : `${rejectionMessage(record)} Corrected content needs a new submission.`
                 : localized
                   ? localizeTerms(copy.saved)
                   : "The outcome is saved. Acknowledge it to remove this browser recovery record."
               : localized
-                ? localizeTerms(copy.retained)
+                ? localizeTerms(
+                    adjustment ? copy.adjustmentRetained : copy.retained,
+                  )
                 : `The original command is saved in this browser. Checking its outcome does not create a ${label}.`;
         return (
           <Alert
@@ -180,10 +203,27 @@ export function FinanceSubmissionRecovery({
               ) : null}
               {record.operation === "createBalanceAdjustment" ? (
                 <p className="[overflow-wrap:anywhere]">
-                  Original Account: {record.body.accountId}; expected balance:{" "}
-                  {record.body.expectedDerivedBalance.amount}{" "}
-                  {record.body.expectedDerivedBalance.currency}; expected
-                  nature: {record.body.expectedAccountNature}.
+                  {localized ? (
+                    localizeTerms(
+                      copy.adjustmentDetails(
+                        record.body.accountId,
+                        record.body.expectedDerivedBalance.amount,
+                        record.body.expectedDerivedBalance.currency,
+                        record.body.expectedAccountNature === "asset"
+                          ? messages.finance.transactions.balanceAdjustment
+                              .shared.asset
+                          : messages.finance.transactions.balanceAdjustment
+                              .shared.liability,
+                      ),
+                    )
+                  ) : (
+                    <>
+                      Original Account: {record.body.accountId}; expected
+                      balance: {record.body.expectedDerivedBalance.amount}{" "}
+                      {record.body.expectedDerivedBalance.currency}; expected
+                      nature: {record.body.expectedAccountNature}.
+                    </>
+                  )}
                 </p>
               ) : null}
               {record.targetLedgerId ? (
@@ -283,7 +323,9 @@ export function FinanceSubmissionRecovery({
                         variant="outline"
                       >
                         {localized
-                          ? localizeTerms(copy.refresh)
+                          ? adjustment
+                            ? localizeTerms(copy.adjustmentRefresh)
+                            : localizeTerms(copy.refresh)
                           : record.operation === "createBalanceAdjustment"
                             ? "Refresh Finance resources"
                             : record.operation === "createFinanceSettlement"

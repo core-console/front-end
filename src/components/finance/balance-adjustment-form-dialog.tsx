@@ -16,9 +16,9 @@ import {
   type BalanceAdjustmentContextResponseOutput,
   type CurrencyResponse,
 } from "@/api/generated/schemas";
-import { buildAccountWorkflowLabels } from "@/components/finance/account-identity";
 import { subtractExactDecimals } from "@/components/finance/finance-decimal";
 import { formatFinanceMoney } from "@/components/finance/finance-money";
+import { buildWorkflowReferenceLabels } from "@/components/finance/transaction-form-identity";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -43,14 +43,23 @@ import {
 } from "@/components/ui/native-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  locale,
+  localizeTerms,
+  localizeTermsText,
+  messages,
+  type LocalizedMessage,
+} from "@/lib/i18n";
 import { useFinanceCreate } from "./use-finance-create";
 
 type AdjustmentField =
   "accountId" | "note" | "targetBalance" | "transactionDate";
-type FormErrors = Partial<Record<AdjustmentField, string>>;
+type FormErrors = Partial<Record<AdjustmentField, LocalizedMessage>>;
 type SelectedAccountIdentity = {
+  currency: AccountResponse["currency"];
   id: string;
-  label: string;
+  name: string;
+  status: AccountResponse["status"];
 };
 type ConflictCode =
   "account_balance_changed" | "finance_account_semantics_changed";
@@ -59,15 +68,11 @@ type ConflictReview = {
   current: BalanceAdjustmentContextResponseOutput;
   previous: BalanceAdjustmentContextResponseOutput;
 };
+type ConflictReviewState = Omit<ConflictReview, "current">;
 type ContextRecovery = {
   code: ConflictCode;
   previous: BalanceAdjustmentContextResponseOutput;
   status: "failed" | "refreshing";
-};
-type FreshContext = {
-  accountId: string;
-  context: BalanceAdjustmentContextResponseOutput;
-  transactionDate: string;
 };
 type AccountRecovery = {
   code: "finance_account_archived" | "finance_account_not_found";
@@ -86,7 +91,15 @@ type BalanceAdjustmentFormDialogProps = {
   onOpenChange: (open: boolean) => void;
   open: boolean;
   refreshAccounts: () => Promise<AccountRefreshResult>;
+  submitBlocked?: boolean;
 };
+
+const copy = messages.finance.transactions.balanceAdjustment;
+const createCopy = copy.create;
+const sharedCopy = copy.shared;
+const validationCopy = copy.validation;
+const conflictCopy = copy.conflicts;
+const problemsCopy = copy.problems;
 
 const signedPlainDecimalPattern = /^-?\d+(?:\.\d+)?$/;
 const durableIntegerDigitsMax = 131_072;
@@ -107,36 +120,12 @@ function normalizedIntegerDigitCount(value: string) {
 function transactionDateError(
   value: string,
   account: AccountResponse | undefined,
-) {
-  if (!FinanceRequestDate.safeParse(value).success) {
-    return "Enter a valid Transaction Date.";
-  }
-  if (account && value < account.trackingStartDate) {
-    return "Choose a Transaction Date on or after the Account's Tracking Start Date.";
-  }
+): LocalizedMessage | undefined {
+  if (!FinanceRequestDate.safeParse(value).success)
+    return validationCopy.validDate;
+  if (account && value < account.trackingStartDate)
+    return validationCopy.trackingDate;
   return undefined;
-}
-
-function problemMessage(error: unknown) {
-  if (
-    typeof error === "object" &&
-    error !== null &&
-    "info" in error &&
-    typeof error.info === "object" &&
-    error.info !== null &&
-    "code" in error.info
-  ) {
-    if (
-      error.info.code === "database_unavailable" ||
-      error.info.code === "database_not_configured"
-    ) {
-      return "Balance Adjustments are temporarily unavailable. Try again later.";
-    }
-    if (error.info.code === "validation_error") {
-      return "Check the Balance Adjustment fields and try again.";
-    }
-  }
-  return "The Balance Adjustment could not be recorded. Try again.";
 }
 
 function parseProblem(error: unknown) {
@@ -145,6 +134,18 @@ function parseProblem(error: unknown) {
       ? error.info
       : undefined,
   );
+}
+
+function problemMessage(error: unknown): LocalizedMessage {
+  const problem = parseProblem(error);
+  if (!problem.success) return problemsCopy.createFailed;
+  if (
+    problem.data.code === "database_unavailable" ||
+    problem.data.code === "database_not_configured"
+  )
+    return problemsCopy.unavailable;
+  if (problem.data.code === "validation_error") return problemsCopy.validation;
+  return problemsCopy.createFailed;
 }
 
 function conflictCode(error: unknown): ConflictCode | null {
@@ -165,6 +166,19 @@ function staleAccountCode(error: unknown): AccountRecovery["code"] | null {
     : null;
 }
 
+function natureText(nature: "asset" | "liability") {
+  return nature === "asset" ? sharedCopy.asset : sharedCopy.liability;
+}
+function focusMovedSince(request: { origin: Element | null }) {
+  const active = document.activeElement;
+  return (
+    active instanceof HTMLElement &&
+    active !== document.body &&
+    active !== request.origin &&
+    active.matches("input, textarea, select, button")
+  );
+}
+
 function ContextReview({
   context,
 }: {
@@ -173,15 +187,19 @@ function ContextReview({
   return (
     <div className="grid gap-2 rounded-lg border border-border bg-muted/30 p-3 text-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <span className="text-muted-foreground">Derived balance</span>
+        <span className="text-muted-foreground">
+          {localizeTerms(createCopy.derivedBalance)}
+        </span>
         <span className="font-medium">
           {formatFinanceMoney(context.derivedComparisonBalance)}
         </span>
       </div>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <span className="text-muted-foreground">Account nature</span>
+        <span className="text-muted-foreground">
+          {localizeTerms(sharedCopy.accountNature)}
+        </span>
         <span className="font-medium">
-          {context.accountNature === "asset" ? "Asset" : "Liability"}
+          {localizeTerms(natureText(context.accountNature))}
         </span>
       </div>
     </div>
@@ -196,35 +214,38 @@ function ConflictReviewAlert({ review }: { review: ConflictReview }) {
       review.current.derivedComparisonBalance.currency;
   const natureChanged =
     review.previous.accountNature !== review.current.accountNature;
-  const natureLabel = (nature: "asset" | "liability") =>
-    nature === "asset" ? "Asset" : "Liability";
 
   return (
     <Alert>
       <AlertTitle>
-        {review.code === "account_balance_changed"
-          ? "Account balance changed"
-          : "Account nature changed"}
+        {localizeTerms(
+          review.code === "account_balance_changed"
+            ? conflictCopy.balanceTitle
+            : conflictCopy.natureTitle,
+        )}
       </AlertTitle>
       <AlertDescription className="flex flex-col gap-1">
         {balanceChanged ? (
           <p>
-            Derived balance changed from{" "}
-            {formatFinanceMoney(review.previous.derivedComparisonBalance)} to{" "}
-            {formatFinanceMoney(review.current.derivedComparisonBalance)}.
+            {localizeTerms(
+              conflictCopy.derivedBalanceChanged(
+                formatFinanceMoney(review.previous.derivedComparisonBalance),
+                formatFinanceMoney(review.current.derivedComparisonBalance),
+              ),
+            )}
           </p>
         ) : null}
         {natureChanged ? (
           <p>
-            Account nature changed from{" "}
-            {natureLabel(review.previous.accountNature)} to{" "}
-            {natureLabel(review.current.accountNature)}.
+            {localizeTerms(
+              conflictCopy.natureChanged(
+                natureText(review.previous.accountNature),
+                natureText(review.current.accountNature),
+              ),
+            )}
           </p>
         ) : null}
-        <p>
-          Review the refreshed context. Your Account, target balance, and note
-          were preserved; submit again only when the target is still correct.
-        </p>
+        <p>{localizeTerms(conflictCopy.reviewGuidance)}</p>
       </AlertDescription>
     </Alert>
   );
@@ -240,8 +261,8 @@ export function BalanceAdjustmentFormDialog({
   onOpenChange,
   open,
   refreshAccounts,
+  submitBlocked = false,
 }: BalanceAdjustmentFormDialogProps) {
-  const accountLabels = buildAccountWorkflowLabels(accounts);
   const selectableAccounts = accounts.filter(
     (account) =>
       account.status === "active" &&
@@ -253,8 +274,10 @@ export function BalanceAdjustmentFormDialog({
     useState<SelectedAccountIdentity | null>(() =>
       initialAccount
         ? {
+            currency: initialAccount.currency,
             id: initialAccount.id,
-            label: accountLabels.get(initialAccount.id) ?? initialAccount.name,
+            name: initialAccount.name,
+            status: initialAccount.status,
           }
         : null,
     );
@@ -264,15 +287,13 @@ export function BalanceAdjustmentFormDialog({
   const [targetBalance, setTargetBalance] = useState("");
   const [note, setNote] = useState("");
   const [errors, setErrors] = useState<FormErrors>({});
-  const [conflictReview, setConflictReview] = useState<ConflictReview | null>(
-    null,
-  );
+  const [conflictReview, setConflictReview] =
+    useState<ConflictReviewState | null>(null);
   const [contextRecovery, setContextRecovery] =
     useState<ContextRecovery | null>(null);
   const [conflictRequirement, setConflictRequirement] = useState<
     Pick<ContextRecovery, "code" | "previous"> | undefined
   >();
-  const [freshContext, setFreshContext] = useState<FreshContext | null>(null);
   const [accountRecovery, setAccountRecovery] =
     useState<AccountRecovery | null>(null);
   const [accountIdRequiringReselection, setAccountIdRequiringReselection] =
@@ -282,6 +303,14 @@ export function BalanceAdjustmentFormDialog({
   const transactionDateRef = useRef<HTMLInputElement>(null);
   const targetBalanceRef = useRef<HTMLInputElement>(null);
   const noteRef = useRef<HTMLTextAreaElement>(null);
+  const retryContextRefreshRef = useRef<HTMLButtonElement>(null);
+  const focusRequestRef = useRef<{
+    key: string;
+    origin: Element | null;
+  } | null>(null);
+  const driftKeyRef = useRef("");
+  const mismatchKeyRef = useRef("");
+  const inactiveKeyRef = useRef("");
   const submittingRef = useRef(false);
   const finishRecoveryRef = useRef<(() => void) | null>(null);
   const selectedContextRef = useRef({ accountId, transactionDate });
@@ -289,12 +318,57 @@ export function BalanceAdjustmentFormDialog({
   const submittedContextRef =
     useRef<BalanceAdjustmentContextResponseOutput | null>(null);
   const selectedAccount = accounts.find((account) => account.id === accountId);
-  const selectedAccountLabel =
-    selectedAccountIdentity?.id === accountId
-      ? selectedAccountIdentity.label
-      : selectedAccount
-        ? accountLabels.get(selectedAccount.id)
-        : undefined;
+  const selectedAccountReference =
+    selectedAccount ??
+    (selectedAccountIdentity?.id === accountId
+      ? selectedAccountIdentity
+      : undefined);
+  const accountReferences: Array<{
+    currency?: string;
+    id: string;
+    name: string;
+    status: AccountResponse["status"];
+  }> = [...accounts];
+  if (
+    selectedAccountReference &&
+    !accountReferences.some(
+      (account) => account.id === selectedAccountReference.id,
+    )
+  )
+    accountReferences.push(selectedAccountReference);
+  const accountLabels = buildWorkflowReferenceLabels(
+    accountReferences,
+    "Account",
+  );
+  const selectedAccountLabel = selectedAccountReference
+    ? accountLabels.text(selectedAccountReference)
+    : undefined;
+  const unavailableAccountLabel = selectedAccount
+    ? accountLabels.text({ ...selectedAccount, status: "active" })
+    : selectedAccountLabel;
+  const currencyDrift =
+    open &&
+    selectedAccount &&
+    selectedAccountIdentity?.id === accountId &&
+    selectedAccount.currency !== selectedAccountIdentity.currency
+      ? {
+          accountId,
+          currency: selectedAccount.currency,
+          previousCurrency: selectedAccountIdentity.currency,
+        }
+      : null;
+  const driftKey = currencyDrift
+    ? `${currencyDrift.accountId}:${currencyDrift.previousCurrency}:${currencyDrift.currency}`
+    : "";
+  const selectedAccountInactive =
+    open &&
+    Boolean(accountId) &&
+    (selectedAccount
+      ? selectedAccount.status !== "active"
+      : selectedAccountIdentity?.id === accountId);
+  const inactiveKey = selectedAccountInactive
+    ? `${accountId}:${selectedAccount?.status ?? "missing"}`
+    : "";
   const contextEnabled = Boolean(
     open &&
     selectedAccount?.status === "active" &&
@@ -308,15 +382,14 @@ export function BalanceAdjustmentFormDialog({
     {
       query: {
         enabled: contextEnabled,
+        refetchOnMount: "always",
         retry: false,
         select: (response) => {
           const parsed = BalanceAdjustmentContextResponse.parse(response.data);
           if (
             parsed.account.id !== accountId ||
             parsed.account.status !== "active" ||
-            parsed.transactionDate !== transactionDate ||
-            parsed.derivedComparisonBalance.currency !==
-              selectedAccount?.currency
+            parsed.transactionDate !== transactionDate
           ) {
             throw new Error(
               "Balance Adjustment context did not match the selected Account and date.",
@@ -328,18 +401,33 @@ export function BalanceAdjustmentFormDialog({
     },
   );
   const refetchContext = contextQuery.refetch;
-  const context = conflictRequirement
-    ? !contextRecovery &&
-      freshContext?.accountId === accountId &&
-      freshContext.transactionDate === transactionDate
-      ? freshContext.context
-      : undefined
-    : contextQuery.data;
-  const currency = currencies.find(
-    (item) =>
-      item.code ===
-      (context ?? contextQuery.data)?.derivedComparisonBalance.currency,
+  const contextFresh =
+    contextEnabled &&
+    contextQuery.isFetchedAfterMount &&
+    contextQuery.isSuccess &&
+    !contextQuery.isError &&
+    !contextQuery.isFetching &&
+    !contextQuery.isRefetchError;
+  const contextData =
+    !contextRecovery && !currencyDrift && contextFresh
+      ? contextQuery.data
+      : undefined;
+  const contextCurrencyMismatch = Boolean(
+    contextData &&
+    selectedAccount &&
+    contextData.derivedComparisonBalance.currency !== selectedAccount.currency,
   );
+  const mismatchKey =
+    contextCurrencyMismatch && contextData && selectedAccount
+      ? `${contextData.derivedComparisonBalance.currency}:${selectedAccount.currency}`
+      : "";
+  const context =
+    contextData && !contextCurrencyMismatch ? contextData : undefined;
+  const currency = context
+    ? currencies.find(
+        (item) => item.code === context.derivedComparisonBalance.currency,
+      )
+    : undefined;
   const targetIsValid =
     signedPlainDecimalPattern.test(targetBalance) &&
     normalizedIntegerDigitCount(targetBalance) <= durableIntegerDigitsMax &&
@@ -352,12 +440,92 @@ export function BalanceAdjustmentFormDialog({
           context.derivedComparisonBalance.amount,
         )
       : null;
+  useEffect(() => {
+    if (!driftKey) {
+      driftKeyRef.current = "";
+      return;
+    }
+    if (driftKeyRef.current === driftKey) return;
+    driftKeyRef.current = driftKey;
+    setTargetBalance("");
+    setErrors((current) => {
+      if (!current.targetBalance) return current;
+      const next = { ...current };
+      delete next.targetBalance;
+      return next;
+    });
+    setConflictReview(null);
+    setConflictRequirement(undefined);
+  }, [driftKey]);
+  useEffect(() => {
+    if (!mismatchKey) {
+      mismatchKeyRef.current = "";
+      return;
+    }
+    if (mismatchKeyRef.current === mismatchKey) return;
+    mismatchKeyRef.current = mismatchKey;
+    setTargetBalance("");
+    setErrors((current) => {
+      if (!current.targetBalance) return current;
+      const next = { ...current };
+      delete next.targetBalance;
+      return next;
+    });
+    setConflictReview(null);
+    setConflictRequirement(undefined);
+  }, [mismatchKey]);
+  useEffect(() => {
+    if (!inactiveKey) {
+      inactiveKeyRef.current = "";
+      return;
+    }
+    if (inactiveKeyRef.current === inactiveKey) return;
+    inactiveKeyRef.current = inactiveKey;
+    setAccountIdRequiringReselection(accountId);
+    setErrors((current) => ({
+      ...current,
+      accountId:
+        selectedAccount?.status === "archived"
+          ? validationCopy.accountArchived(unavailableAccountLabel)
+          : validationCopy.accountMissing(unavailableAccountLabel),
+    }));
+  }, [
+    accountId,
+    inactiveKey,
+    selectedAccount?.status,
+    unavailableAccountLabel,
+  ]);
+  const confirmCurrencyDrift = () => {
+    if (!currencyDrift || !selectedAccount) return;
+    setSelectedAccountIdentity({
+      currency: selectedAccount.currency,
+      id: selectedAccount.id,
+      name: selectedAccount.name,
+      status: selectedAccount.status,
+    });
+    driftKeyRef.current = "";
+    setTargetBalance("");
+    setErrors((current) => {
+      if (!current.targetBalance) return current;
+      const next = { ...current };
+      delete next.targetBalance;
+      return next;
+    });
+    setConflictReview(null);
+    setConflictRequirement(undefined);
+    setContextRecovery(null);
+    if (selectedAccount.status === "active")
+      void contextQuery.refetch({ cancelRefetch: true });
+  };
   const refreshConflictContext = ({
     code,
     previous,
   }: Pick<ContextRecovery, "code" | "previous">) => {
+    focusRequestRef.current = {
+      key: `${accountId}:${transactionDate}`,
+      origin: document.activeElement,
+    };
     setConflictRequirement({ code, previous });
-    setFreshContext(null);
     setConflictReview(null);
     setContextRecovery({ code, previous, status: "refreshing" });
     return new Promise<void>((resolve) => {
@@ -386,7 +554,7 @@ export function BalanceAdjustmentFormDialog({
 
     let current = true;
     const { code, previous } = contextRecovery;
-    void refetchContext({ cancelRefetch: false }).then((refreshed) => {
+    void refetchContext({ cancelRefetch: true }).then((refreshed) => {
       if (
         !current ||
         selectedContextRef.current.accountId !== accountId ||
@@ -400,15 +568,10 @@ export function BalanceAdjustmentFormDialog({
         refreshed.data?.account.id === accountId &&
         refreshed.data.transactionDate === transactionDate
       ) {
-        setFreshContext({
-          accountId,
-          context: refreshed.data,
-          transactionDate,
-        });
         setConflictReview(
           previous.account.id === accountId &&
             previous.transactionDate === transactionDate
-            ? { code, current: refreshed.data, previous }
+            ? { code, previous }
             : null,
         );
         setContextRecovery(null);
@@ -455,8 +618,8 @@ export function BalanceAdjustmentFormDialog({
         ...current,
         accountId:
           code === "finance_account_archived"
-            ? `The selected Account — ${selectedAccountLabel ?? "Selected Account"} — was archived. Choose another active Account; your target balance and note have been kept.`
-            : `The selected Account — ${selectedAccountLabel ?? "Selected Account"} — is no longer available. Choose another active Account; your target balance and note have been kept.`,
+            ? validationCopy.accountArchived(selectedAccountLabel)
+            : validationCopy.accountMissing(selectedAccountLabel),
       }));
       setFocusAccount(true);
     }
@@ -512,6 +675,88 @@ export function BalanceAdjustmentFormDialog({
     setFocusAccount(false);
   }, [accounts, focusAccount, workflowPending]);
 
+  useEffect(() => {
+    if (!open) focusRequestRef.current = null;
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const request = focusRequestRef.current;
+    if (!request || focusMovedSince(request)) {
+      if (request) focusRequestRef.current = null;
+      return;
+    }
+    if (
+      request.key !== `${accountId}:${transactionDate}` ||
+      workflowPending ||
+      !context
+    )
+      return;
+    const target = targetBalanceRef.current;
+    if (!target || target.disabled || !target.isConnected) return;
+    focusRequestRef.current = null;
+    target.focus();
+  }, [accountId, context, open, transactionDate, workflowPending]);
+
+  useEffect(() => {
+    if (!open) return;
+    const request = focusRequestRef.current;
+    if (!request || focusMovedSince(request)) {
+      if (request) focusRequestRef.current = null;
+      return;
+    }
+    if (
+      request.key !== `${accountId}:${transactionDate}` ||
+      workflowPending ||
+      contextRecovery?.status !== "failed"
+    )
+      return;
+    const button = retryContextRefreshRef.current;
+    if (!button || button.disabled || !button.isConnected) return;
+    focusRequestRef.current = null;
+    button.focus();
+  }, [
+    accountId,
+    contextRecovery?.status,
+    open,
+    transactionDate,
+    workflowPending,
+  ]);
+
+  const retryConflictRefresh = () => {
+    if (contextRecovery?.status !== "failed") return;
+    void refreshConflictContext(contextRecovery);
+  };
+
+  const contextAccountCode =
+    contextEnabled && (contextQuery.isError || contextQuery.isRefetchError)
+      ? staleAccountCode(contextQuery.error)
+      : null;
+  useEffect(() => {
+    if (
+      !open ||
+      !contextAccountCode ||
+      accountIdRequiringReselection === accountId
+    )
+      return;
+    setAccountIdRequiringReselection(accountId);
+    setErrors((current) => ({
+      ...current,
+      accountId:
+        contextAccountCode === "finance_account_archived"
+          ? validationCopy.accountArchived(selectedAccountLabel)
+          : validationCopy.accountMissing(selectedAccountLabel),
+    }));
+    void refreshAccounts();
+  }, [
+    accountId,
+    accountIdRequiringReselection,
+    contextAccountCode,
+    open,
+    refreshAccounts,
+    selectedAccountLabel,
+  ]);
+
   const clearError = (field: AdjustmentField) => {
     create.edited();
     setErrors((current) => {
@@ -526,6 +771,7 @@ export function BalanceAdjustmentFormDialog({
     if (
       submittingRef.current ||
       workflowPending ||
+      submitBlocked ||
       create.unresolved ||
       !create.ready
     )
@@ -534,37 +780,32 @@ export function BalanceAdjustmentFormDialog({
     const nextErrors: FormErrors = {};
     const trimmedNote = note.trim();
     if (accountIdRequiringReselection === accountId) {
-      nextErrors.accountId =
-        errors.accountId ?? "Choose another active Account.";
+      nextErrors.accountId = validationCopy.anotherActiveAccount;
     } else if (!selectedAccount || selectedAccount.status !== "active") {
-      nextErrors.accountId = "Choose an active Account.";
+      nextErrors.accountId = validationCopy.activeAccount;
     }
     const dateError = transactionDateError(transactionDate, selectedAccount);
     if (dateError) nextErrors.transactionDate = dateError;
     if (!signedPlainDecimalPattern.test(targetBalance)) {
-      nextErrors.targetBalance =
-        "Enter a signed or unsigned plain decimal balance.";
+      nextErrors.targetBalance = validationCopy.targetFormat;
     } else if (
       normalizedIntegerDigitCount(targetBalance) > durableIntegerDigitsMax
     ) {
-      nextErrors.targetBalance = "Target balance has too many integer digits.";
+      nextErrors.targetBalance = validationCopy.targetIntegerDigits;
+    } else if (!context) {
+      nextErrors.targetBalance = validationCopy.freshContextRequired;
     } else if (!currency) {
-      nextErrors.targetBalance =
-        "Target currency is unavailable for this Account context.";
+      nextErrors.targetBalance = validationCopy.targetCurrencyUnavailable;
     } else if (
       (targetBalance.split(".")[1]?.length ?? 0) > currency.minorUnit
     ) {
-      nextErrors.targetBalance =
-        currency.minorUnit === 0
-          ? `${currency.code} balances cannot include fractional digits.`
-          : `${currency.code} balances support at most ${currency.minorUnit} fractional digits.`;
+      nextErrors.targetBalance = validationCopy.targetFractionDigits(
+        currency.code,
+        currency.minorUnit,
+      );
     }
     if ([...trimmedNote].length > 500) {
-      nextErrors.note = "Note must be 500 characters or fewer.";
-    }
-    if (!context || contextQuery.isError || contextQuery.isRefetchError) {
-      nextErrors.targetBalance =
-        "Load fresh adjustment context before recording this target balance.";
+      nextErrors.note = validationCopy.noteLength;
     }
 
     setErrors(nextErrors);
@@ -622,19 +863,20 @@ export function BalanceAdjustmentFormDialog({
       <DialogContent
         aria-busy={workflowPending}
         className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-md"
+        closeLabel={localizeTermsText(sharedCopy.close)}
         finalFocus={false}
+        lang={locale}
         showCloseButton={!workflowPending}
       >
         <DialogHeader>
-          <DialogTitle>Record balance adjustment</DialogTitle>
+          <DialogTitle>{localizeTerms(createCopy.title)}</DialogTitle>
           <DialogDescription>
-            Review the backend-derived Account balance and Nature before setting
-            a known actual target balance.
+            {localizeTerms(createCopy.description)}
           </DialogDescription>
         </DialogHeader>
         {dependencyRecovery}
         <form
-          aria-label="Record balance adjustment"
+          aria-label={localizeTermsText(createCopy.title)}
           className="flex flex-col gap-4"
           noValidate
           onSubmit={handleSubmit}
@@ -643,20 +885,28 @@ export function BalanceAdjustmentFormDialog({
             {create.error && !create.rejected ? (
               <Alert variant="destructive">
                 <AlertTitle>
-                  {create.unresolved && !create.succeeded
-                    ? "Balance Adjustment outcome unknown"
-                    : "Balance Adjustment submission"}
+                  {localizeTerms(
+                    create.unresolved && !create.succeeded
+                      ? createCopy.outcomeUnknownTitle
+                      : createCopy.submissionTitle,
+                  )}
                 </AlertTitle>
-                <AlertDescription>{create.error}</AlertDescription>
+                <AlertDescription>
+                  {localizeTerms(create.error)}
+                </AlertDescription>
               </Alert>
             ) : null}
             {create.unresolved ? (
               <Alert>
-                <AlertTitle>Original adjustment retained</AlertTitle>
+                <AlertTitle>
+                  {localizeTerms(createCopy.retainedTitle)}
+                </AlertTitle>
                 <AlertDescription>
-                  {create.succeeded
-                    ? "The outcome is confirmed. Close this dialog to refresh current Finance resources; do not retry the create."
-                    : "Close this dialog to check or retry the original submission in Finance recovery. Its Account, date, target and expected balance and nature remain unchanged."}
+                  {localizeTerms(
+                    create.succeeded
+                      ? createCopy.outcomeConfirmed
+                      : createCopy.outcomePending,
+                  )}
                   <Button
                     disabled={workflowPending || create.integrityBlocked}
                     onClick={() => create.startAnother()}
@@ -664,7 +914,7 @@ export function BalanceAdjustmentFormDialog({
                     type="button"
                     variant="outline"
                   >
-                    Intentionally create another adjustment
+                    {localizeTerms(createCopy.startAnother)}
                   </Button>
                 </AlertDescription>
               </Alert>
@@ -673,7 +923,9 @@ export function BalanceAdjustmentFormDialog({
               data-disabled={workflowPending}
               data-invalid={Boolean(errors.accountId)}
             >
-              <FieldLabel htmlFor={`${formId}-account`}>Account</FieldLabel>
+              <FieldLabel htmlFor={`${formId}-account`}>
+                {localizeTerms(createCopy.account)}
+              </FieldLabel>
               <NativeSelect
                 aria-describedby={`${formId}-account-description`}
                 aria-errormessage={
@@ -685,6 +937,7 @@ export function BalanceAdjustmentFormDialog({
                 id={`${formId}-account`}
                 onChange={(event) => {
                   const nextId = event.target.value;
+                  focusRequestRef.current = null;
                   selectedContextRef.current = {
                     accountId: nextId,
                     transactionDate,
@@ -696,10 +949,10 @@ export function BalanceAdjustmentFormDialog({
                   setSelectedAccountIdentity(
                     nextAccount
                       ? {
+                          currency: nextAccount.currency,
                           id: nextAccount.id,
-                          label:
-                            accountLabels.get(nextAccount.id) ??
-                            nextAccount.name,
+                          name: nextAccount.name,
+                          status: nextAccount.status,
                         }
                       : null,
                   );
@@ -712,6 +965,9 @@ export function BalanceAdjustmentFormDialog({
                   setAccountRecovery(null);
                   setAccountIdRequiringReselection("");
                   setTargetBalance("");
+                  inactiveKeyRef.current = "";
+                  driftKeyRef.current = "";
+                  mismatchKeyRef.current = "";
                   clearError("accountId");
                   clearError("targetBalance");
                   clearError("transactionDate");
@@ -730,28 +986,33 @@ export function BalanceAdjustmentFormDialog({
                 value={accountId}
               >
                 <NativeSelectOption value="">
-                  Select an Account
+                  {localizeTermsText(createCopy.selectAccount)}
                 </NativeSelectOption>
                 {accountId &&
                 !selectableAccounts.some(
                   (account) => account.id === accountId,
                 ) ? (
                   <NativeSelectOption disabled value={accountId}>
-                    {selectedAccountLabel ?? "Selected Account"} (unavailable)
+                    {accountLabels.unavailableText(
+                      selectedAccountReference ?? {
+                        id: accountId,
+                        name: localizeTermsText(createCopy.selectedAccount),
+                        status: "active",
+                      },
+                    )}
                   </NativeSelectOption>
                 ) : null}
                 {selectableAccounts.map((account) => (
                   <NativeSelectOption key={account.id} value={account.id}>
-                    {accountLabels.get(account.id)} · {account.currency}
+                    {accountLabels.text(account)} · {account.currency}
                   </NativeSelectOption>
                 ))}
               </NativeSelect>
               <FieldDescription id={`${formId}-account-description`}>
-                Only active Accounts can be adjusted. The selected Account
-                supplies target currency.
+                {localizeTerms(createCopy.accountDescription)}
               </FieldDescription>
               <FieldError id={`${formId}-account-error`}>
-                {errors.accountId}
+                {errors.accountId ? localizeTerms(errors.accountId) : null}
               </FieldError>
             </Field>
             <Field
@@ -759,7 +1020,7 @@ export function BalanceAdjustmentFormDialog({
               data-invalid={Boolean(errors.transactionDate)}
             >
               <FieldLabel htmlFor={`${formId}-date`}>
-                Transaction date
+                {localizeTerms(createCopy.date)}
               </FieldLabel>
               <Input
                 aria-describedby={`${formId}-date-description`}
@@ -771,6 +1032,7 @@ export function BalanceAdjustmentFormDialog({
                 id={`${formId}-date`}
                 onChange={(event) => {
                   const nextDate = event.target.value;
+                  focusRequestRef.current = null;
                   selectedContextRef.current = {
                     accountId,
                     transactionDate: nextDate,
@@ -800,84 +1062,105 @@ export function BalanceAdjustmentFormDialog({
                 value={transactionDate}
               />
               <FieldDescription id={`${formId}-date-description`}>
-                Target balance means the known end-of-day Account Balance on
-                this date; Finance does not imply intra-day ordering.
+                {localizeTerms(createCopy.dateDescription)}
               </FieldDescription>
               <FieldError id={`${formId}-date-error`}>
-                {errors.transactionDate}
+                {errors.transactionDate
+                  ? localizeTerms(errors.transactionDate)
+                  : null}
               </FieldError>
             </Field>
             {contextRecovery?.status === "refreshing" ? (
               <div
-                aria-label="Refreshing authoritative Balance Adjustment context"
+                aria-label={localizeTermsText(createCopy.refreshingLabel)}
                 className="flex flex-col gap-2"
                 role="status"
               >
                 <p className="text-sm text-muted-foreground">
-                  Refreshing authoritative Account context…
+                  {localizeTerms(createCopy.refreshing)}
                 </p>
                 <Skeleton className="h-5 w-full" />
                 <Skeleton className="h-5 w-full" />
               </div>
             ) : contextRecovery?.status === "failed" ? (
               <Alert variant="destructive">
-                <AlertTitle>Authoritative context refresh failed</AlertTitle>
+                <AlertTitle>
+                  {localizeTerms(createCopy.contextRefreshFailedTitle)}
+                </AlertTitle>
                 <AlertDescription>
                   <p>
-                    The refreshed Account context could not be loaded. Retry the
-                    refresh before submitting this target again.
+                    {localizeTerms(createCopy.contextRefreshFailedDescription)}
                   </p>
                   <Button
                     className="mt-2"
-                    onClick={() => void refreshConflictContext(contextRecovery)}
+                    onClick={retryConflictRefresh}
+                    ref={retryContextRefreshRef}
                     size="sm"
                     type="button"
                     variant="outline"
                   >
-                    Retry context refresh
+                    {localizeTerms(createCopy.retryContextRefresh)}
                   </Button>
                 </AlertDescription>
               </Alert>
-            ) : contextQuery.isPending && contextEnabled ? (
+            ) : contextQuery.isError || contextQuery.isRefetchError ? (
+              <Alert variant="destructive">
+                <AlertTitle>
+                  {localizeTerms(createCopy.contextLoadFailedTitle)}
+                </AlertTitle>
+                <AlertDescription>
+                  <p>
+                    {localizeTerms(createCopy.contextLoadFailedDescription)}
+                  </p>
+                  <Button
+                    className="mt-2"
+                    disabled={contextQuery.isFetching}
+                    focusableWhenDisabled
+                    onClick={() =>
+                      void contextQuery.refetch({ cancelRefetch: false })
+                    }
+                    size="sm"
+                    type="button"
+                    variant="outline"
+                  >
+                    {localizeTerms(
+                      contextQuery.isFetching
+                        ? createCopy.retryingContext
+                        : createCopy.retryContext,
+                    )}
+                  </Button>
+                </AlertDescription>
+              </Alert>
+            ) : contextEnabled &&
+              (contextQuery.isPending || contextQuery.isFetching) ? (
               <div
-                aria-label="Loading Balance Adjustment context"
+                aria-label={localizeTermsText(createCopy.loadingLabel)}
                 className="flex flex-col gap-2"
                 role="status"
               >
                 <Skeleton className="h-5 w-full" />
                 <Skeleton className="h-5 w-full" />
               </div>
-            ) : contextQuery.isError ? (
-              <Alert variant="destructive">
-                <AlertTitle>Adjustment context could not be loaded</AlertTitle>
-                <AlertDescription>
-                  Refresh the authoritative Account context before entering a
-                  target balance.
-                  <Button
-                    className="mt-2"
-                    onClick={() => void contextQuery.refetch()}
-                    size="sm"
-                    type="button"
-                    variant="outline"
-                  >
-                    Retry context
-                  </Button>
-                </AlertDescription>
-              </Alert>
             ) : context ? (
               <ContextReview context={context} />
             ) : null}
-            {conflictReview ? (
-              <ConflictReviewAlert review={conflictReview} />
+            {conflictReview && context ? (
+              <ConflictReviewAlert
+                review={{ ...conflictReview, current: context }}
+              />
             ) : null}
-            {accountRecovery?.status === "failed" ? (
+            {accountRecovery?.status === "refreshing" ? (
+              <p role="status">
+                {localizeTerms(createCopy.retryAccountRefreshText)}
+              </p>
+            ) : accountRecovery?.status === "failed" ? (
               <Alert variant="destructive">
-                <AlertTitle>Accounts could not be refreshed</AlertTitle>
+                <AlertTitle>
+                  {localizeTerms(createCopy.accountRefreshFailedTitle)}
+                </AlertTitle>
                 <AlertDescription>
                   <p>
-                    Retry the Account refresh before submitting this target
-                    again. The selected Account, target balance, and note remain
-                    unchanged.
+                    {localizeTerms(createCopy.accountRefreshFailedDescription)}
                   </p>
                   <Button
                     className="mt-2"
@@ -888,17 +1171,77 @@ export function BalanceAdjustmentFormDialog({
                     type="button"
                     variant="outline"
                   >
-                    Retry Account refresh
+                    {localizeTerms(createCopy.retryAccountRefresh)}
+                  </Button>
+                </AlertDescription>
+              </Alert>
+            ) : null}
+            {currencyDrift ? (
+              <Alert>
+                <AlertTitle>
+                  {localizeTerms(sharedCopy.accountCurrencyDriftTitle)}
+                </AlertTitle>
+                <AlertDescription>
+                  <p>
+                    {localizeTerms(
+                      sharedCopy.accountCurrencyDriftDescription(
+                        currencyDrift.previousCurrency,
+                        currencyDrift.currency,
+                      ),
+                    )}
+                  </p>
+                  <Button
+                    className="mt-2"
+                    disabled={workflowPending}
+                    onClick={confirmCurrencyDrift}
+                    size="sm"
+                    type="button"
+                    variant="outline"
+                  >
+                    {localizeTerms(sharedCopy.confirmAccountCurrency)}
+                  </Button>
+                </AlertDescription>
+              </Alert>
+            ) : null}
+            {!currencyDrift &&
+            !selectedAccountInactive &&
+            contextCurrencyMismatch ? (
+              <Alert variant="destructive">
+                <AlertTitle>
+                  {localizeTerms(sharedCopy.contextCurrencyMismatchTitle)}
+                </AlertTitle>
+                <AlertDescription>
+                  <p>
+                    {localizeTerms(
+                      sharedCopy.contextCurrencyMismatchDescription,
+                    )}
+                  </p>
+                  <Button
+                    className="mt-2"
+                    disabled={contextQuery.isFetching || !contextEnabled}
+                    focusableWhenDisabled
+                    onClick={() =>
+                      void contextQuery.refetch({ cancelRefetch: true })
+                    }
+                    size="sm"
+                    type="button"
+                    variant="outline"
+                  >
+                    {localizeTerms(
+                      contextQuery.isFetching
+                        ? createCopy.retryingContext
+                        : createCopy.retryContext,
+                    )}
                   </Button>
                 </AlertDescription>
               </Alert>
             ) : null}
             <Field
-              data-disabled={!contextQuery.data || workflowPending}
+              data-disabled={!context || workflowPending}
               data-invalid={Boolean(errors.targetBalance)}
             >
               <FieldLabel htmlFor={`${formId}-target`}>
-                Target balance
+                {localizeTerms(createCopy.target)}
               </FieldLabel>
               <Input
                 aria-describedby={`${formId}-target-description`}
@@ -906,7 +1249,7 @@ export function BalanceAdjustmentFormDialog({
                   errors.targetBalance ? `${formId}-target-error` : undefined
                 }
                 aria-invalid={Boolean(errors.targetBalance)}
-                disabled={!contextQuery.data || workflowPending}
+                disabled={!context || workflowPending}
                 id={`${formId}-target`}
                 inputMode="decimal"
                 onChange={(event) => {
@@ -917,17 +1260,19 @@ export function BalanceAdjustmentFormDialog({
                 value={targetBalance}
               />
               <FieldDescription id={`${formId}-target-description`}>
-                {contextQuery.data
-                  ? `Known actual Account Balance in ${contextQuery.data.derivedComparisonBalance.currency}. This target is workflow input only.`
-                  : "Available after authoritative context loads."}
+                {localizeTerms(createCopy.targetDescription(currency?.code))}
               </FieldDescription>
               <FieldError id={`${formId}-target-error`}>
-                {errors.targetBalance}
+                {errors.targetBalance
+                  ? localizeTerms(errors.targetBalance)
+                  : null}
               </FieldError>
             </Field>
             {context && previewAmount !== null ? (
               <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
-                <span className="text-muted-foreground">Correction delta</span>
+                <span className="text-muted-foreground">
+                  {localizeTerms(createCopy.correctionDelta)}
+                </span>
                 <span className="font-medium">
                   {previewAmount.startsWith("-") ||
                   /^0(?:\.0+)?$/.test(previewAmount)
@@ -944,7 +1289,9 @@ export function BalanceAdjustmentFormDialog({
               data-disabled={workflowPending}
               data-invalid={Boolean(errors.note)}
             >
-              <FieldLabel htmlFor={`${formId}-note`}>Note</FieldLabel>
+              <FieldLabel htmlFor={`${formId}-note`}>
+                {localizeTerms(sharedCopy.note)}
+              </FieldLabel>
               <Textarea
                 aria-describedby={`${formId}-note-description`}
                 aria-errormessage={
@@ -962,9 +1309,11 @@ export function BalanceAdjustmentFormDialog({
                 value={note}
               />
               <FieldDescription id={`${formId}-note-description`}>
-                Optional, up to 500 characters.
+                {localizeTerms(sharedCopy.noteDescription)}
               </FieldDescription>
-              <FieldError id={`${formId}-note-error`}>{errors.note}</FieldError>
+              <FieldError id={`${formId}-note-error`}>
+                {errors.note ? localizeTerms(errors.note) : null}
+              </FieldError>
             </Field>
           </FieldGroup>
           <DialogFooter>
@@ -974,7 +1323,7 @@ export function BalanceAdjustmentFormDialog({
               type="button"
               variant="outline"
             >
-              Cancel
+              {localizeTerms(sharedCopy.cancel)}
             </Button>
             <Button
               disabled={
@@ -982,6 +1331,7 @@ export function BalanceAdjustmentFormDialog({
                 !create.ready ||
                 create.unresolved ||
                 workflowPending ||
+                submitBlocked ||
                 selectedAccount?.status !== "active" ||
                 contextQuery.isRefetchError ||
                 contextRecovery?.status === "failed" ||
@@ -990,7 +1340,9 @@ export function BalanceAdjustmentFormDialog({
               }
               type="submit"
             >
-              {workflowPending ? "Recording adjustment…" : "Record adjustment"}
+              {localizeTerms(
+                create.pending ? createCopy.recording : createCopy.record,
+              )}
             </Button>
           </DialogFooter>
         </form>

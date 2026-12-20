@@ -2228,12 +2228,10 @@ describe("Finance Overview", () => {
     const adjustment = screen.getByRole("dialog", {
       name: /Balance Adjustment/i,
     });
-    expect(within(adjustment).getByLabelText("Transaction date")).toHaveValue(
+    expect(within(adjustment).getByLabelText("Transaction 日期")).toHaveValue(
       "2026-08-17",
     );
-    await user.click(
-      within(adjustment).getByRole("button", { name: "Cancel" }),
-    );
+    await user.click(within(adjustment).getByRole("button", { name: "取消" }));
     await waitFor(() => expect(menu).toHaveFocus());
   });
 
@@ -2326,18 +2324,18 @@ describe("Finance Overview", () => {
         await screen.findByRole("menuitem", { name: "Balance Adjustment" }),
       );
       const dialog = screen.getByRole("dialog", {
-        name: "Record balance adjustment",
+        name: "记录 Balance Adjustment",
       });
       await within(dialog).findByText("20.00 CNY");
       return dialog;
     };
     let dialog = await openAdjustment();
     await user.type(
-      within(dialog).getByRole("textbox", { name: "Target balance" }),
+      within(dialog).getByRole("textbox", { name: "目标余额" }),
       "20.00",
     );
     await user.click(
-      within(dialog).getByRole("button", { name: "Record adjustment" }),
+      within(dialog).getByRole("button", { name: "记录 Balance Adjustment" }),
     );
     const announcement = await screen.findByRole("status", {
       name: "Finance Overview 状态通知",
@@ -2360,11 +2358,11 @@ describe("Finance Overview", () => {
 
     dialog = await openAdjustment();
     await user.type(
-      within(dialog).getByRole("textbox", { name: "Target balance" }),
+      within(dialog).getByRole("textbox", { name: "目标余额" }),
       "25.00",
     );
     await user.click(
-      within(dialog).getByRole("button", { name: "Record adjustment" }),
+      within(dialog).getByRole("button", { name: "记录 Balance Adjustment" }),
     );
     await waitFor(() =>
       expect(announcement).toHaveTextContent("已记录 Balance Adjustment。"),
@@ -3443,15 +3441,15 @@ describe("Finance Overview", () => {
         }),
       );
       const dialog = await screen.findByRole("dialog", {
-        name: "Edit Balance Adjustment",
+        name: "编辑 Balance Adjustment",
       });
       const target = within(dialog).getByRole("textbox", {
-        name: "Target balance",
+        name: "目标余额",
       });
       await waitFor(() => expect(target).toBeEnabled());
       await user.type(target, outcome === "updated" ? "27.00" : "25.00");
       await user.click(
-        within(dialog).getByRole("button", { name: "Save adjustment" }),
+        within(dialog).getByRole("button", { name: "保存调整" }),
       );
       await waitFor(() => expect(requests).toBe(2));
       expect(screen.getByText("正在更新日历活动。")).toBeInTheDocument();

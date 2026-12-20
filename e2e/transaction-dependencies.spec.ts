@@ -131,10 +131,10 @@ async function installApi(
 const editCopy = (kind: string) =>
   kind === "balanceAdjustment"
     ? {
-        dialogName: "Edit Balance Adjustment",
-        amountLabel: "Target balance",
-        noteLabel: "Note",
-        saveLabel: "Save adjustment",
+        dialogName: "编辑 Balance Adjustment",
+        amountLabel: "目标余额",
+        noteLabel: "备注",
+        saveLabel: "保存调整",
       }
     : {
         dialogName:
@@ -177,11 +177,11 @@ const createCopy = (kind: string) =>
           }
         : {
             menuName: "Balance Adjustment",
-            dialogName: "Record balance adjustment",
-            amountLabel: "Target balance",
-            dateLabel: "Transaction date",
-            noteLabel: "Note",
-            submitLabel: "Record adjustment",
+            dialogName: "记录 Balance Adjustment",
+            amountLabel: "目标余额",
+            dateLabel: "Transaction 日期",
+            noteLabel: "备注",
+            submitLabel: "记录 Balance Adjustment",
           };
 
 for (const [kind, dependency, label] of [

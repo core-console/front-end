@@ -3483,17 +3483,17 @@ test("renders accessible responsive Finance Transactions with opaque pagination"
   await recordTransaction.click();
   await page.getByRole("menuitem", { name: "Balance Adjustment" }).click();
   const adjustmentDialog = page.getByRole("dialog", {
-    name: "Record balance adjustment",
+    name: "记录 Balance Adjustment",
   });
   await expect(adjustmentDialog.getByLabel("Account")).toHaveValue(
     financeAccounts[0]!.id,
   );
   await expect(adjustmentDialog.getByText("18,420.35 CNY")).toBeVisible();
-  await expect(adjustmentDialog.getByText("Asset")).toBeVisible();
+  await expect(adjustmentDialog.getByText("资产")).toBeVisible();
   await expect(
-    adjustmentDialog.getByText(/known end-of-day Account Balance/),
+    adjustmentDialog.getByText(/目标余额指该日期结束时已知的实际/),
   ).toBeVisible();
-  await adjustmentDialog.getByLabel("Target balance").fill("18421.35");
+  await adjustmentDialog.getByLabel("目标余额").fill("18421.35");
   await expect(adjustmentDialog.getByText("+1.00 CNY")).toBeVisible();
   expect(
     await adjustmentDialog.evaluate(
@@ -3948,14 +3948,14 @@ test("replaces an archived Account Adjustment in an accessible narrow dialog", a
     `/finance/transactions/${adjustment.id}?ledger=${financeLedgers[0]!.id}`,
   );
   await page.getByRole("button", { name: /^编辑：Balance Adjustment/ }).click();
-  const dialog = page.getByRole("dialog", { name: "Edit Balance Adjustment" });
+  const dialog = page.getByRole("dialog", { name: "编辑 Balance Adjustment" });
   await expect(dialog.getByRole("combobox", { name: "Account" })).toHaveValue(
     archivedAccount.id,
   );
-  await expect(dialog.getByRole("option", { name: /archived/ })).toBeAttached();
+  await expect(dialog.getByRole("option", { name: /已归档/ })).toBeAttached();
   await expect(dialog.getByText("9,007,199,254,740,993.25 USD")).toBeVisible();
   await dialog
-    .getByRole("textbox", { name: "Target balance" })
+    .getByRole("textbox", { name: "目标余额" })
     .fill("9007199254740994.25");
   await expect(dialog.getByText("+1.00 USD")).toBeVisible();
   expect(
@@ -3973,7 +3973,7 @@ test("replaces an archived Account Adjustment in an accessible narrow dialog", a
     }),
   ).toBe(true);
   await expectNoAccessibilityViolations(page, dialog, testInfo);
-  await dialog.getByRole("button", { name: "Save adjustment" }).click();
+  await dialog.getByRole("button", { name: "保存调整" }).click();
   await expect(
     page.getByRole("region", { name: "Transactions" }).getByRole("status"),
   ).toContainText("已更新Balance Adjustment。");
@@ -4374,15 +4374,15 @@ test("carries a new Ledger through setup, four entries, history, detail, and nav
   await record.click();
   await page.getByRole("menuitem", { name: "Balance Adjustment" }).click();
   const adjustmentDialog = page.getByRole("dialog", {
-    name: "Record balance adjustment",
+    name: "记录 Balance Adjustment",
   });
-  await adjustmentDialog.getByLabel("Transaction date").fill("2026-08-13");
+  await adjustmentDialog.getByLabel("Transaction 日期").fill("2026-08-13");
   await adjustmentDialog
-    .getByRole("textbox", { name: "Target balance" })
+    .getByRole("textbox", { name: "目标余额" })
     .fill("18421.35");
-  await adjustmentDialog.getByRole("textbox", { name: "Note" }).fill("Counted");
+  await adjustmentDialog.getByRole("textbox", { name: "备注" }).fill("Counted");
   await adjustmentDialog
-    .getByRole("button", { name: "Record adjustment" })
+    .getByRole("button", { name: "记录 Balance Adjustment" })
     .click();
   await expect(adjustmentDialog).not.toBeVisible();
   expect(submitted).toHaveLength(4);
@@ -4604,25 +4604,25 @@ test("keeps an Adjustment draft and exact context through a browser conflict", a
     .click();
   await page.getByRole("menuitem", { name: "Balance Adjustment" }).click();
   const dialog = page.getByRole("dialog", {
-    name: "Record balance adjustment",
+    name: "记录 Balance Adjustment",
   });
-  const target = dialog.getByRole("textbox", { name: "Target balance" });
-  const note = dialog.getByRole("textbox", { name: "Note" });
+  const target = dialog.getByRole("textbox", { name: "目标余额" });
+  const note = dialog.getByRole("textbox", { name: "备注" });
   await target.fill("25.00");
   await note.fill("Counted independently");
   await expect(dialog.getByText("+5.00 CNY")).toBeVisible();
-  await dialog.getByRole("button", { name: "Record adjustment" }).click();
+  await dialog.getByRole("button", { name: "记录 Balance Adjustment" }).click();
   const conflict = dialog.getByRole("alert");
-  await expect(conflict).toContainText("Account balance changed");
+  await expect(conflict).toContainText("余额已变化");
   await expect(conflict).toContainText(
-    "Derived balance changed from 20.00 CNY to 27.50 CNY.",
+    "推导比较余额已从 20.00 CNY 变为 27.50 CNY。",
   );
   await expect(dialog.getByText("-2.50 CNY")).toBeVisible();
   await expect(target).toHaveValue("25.00");
   await expect(note).toHaveValue("Counted independently");
   expect(submitted).toHaveLength(1);
   await expectNoAccessibilityViolations(page, dialog, testInfo);
-  await dialog.getByRole("button", { name: "Record adjustment" }).click();
+  await dialog.getByRole("button", { name: "记录 Balance Adjustment" }).click();
   await expect(dialog).not.toBeVisible();
   expect(submitted).toEqual([
     expect.objectContaining({
@@ -5310,11 +5310,11 @@ test("restores Overview dialog invokers and announces detail deletion on return"
     await page.getByRole("menuitem", { name: kind, exact: true }).click();
     const transfer = kind === "Internal Transfer";
     const dialog = page.getByRole("dialog", {
-      name: transfer ? "记录 Internal Transfer" : "Record balance adjustment",
+      name: transfer ? "记录 Internal Transfer" : "记录 Balance Adjustment",
       exact: true,
     });
     await expect(
-      dialog.getByLabel(transfer ? "Transaction 日期" : "Transaction date"),
+      dialog.getByLabel(transfer ? "Transaction 日期" : "Transaction 日期"),
     ).toHaveValue("2026-08-16");
     if (transfer)
       await dialog.getByRole("button", { name: "取消", exact: true }).click();

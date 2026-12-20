@@ -755,6 +755,18 @@ export function TransactionsDestination({
       query={currenciesQuery}
     />
   );
+  const adjustmentDependencyRecovery = (
+    <>
+      <TransactionDependencyStatus
+        label={messages.finance.transactionDependencies.currency}
+        query={currenciesQuery}
+      />
+      <TransactionDependencyStatus
+        label={glossary.account}
+        query={accountsQuery}
+      />
+    </>
+  );
 
   return (
     <div className="flex min-w-0 flex-col gap-4" lang={locale}>
@@ -878,7 +890,7 @@ export function TransactionsDestination({
       </p>
       {dialogKind === "balanceAdjustment" ? (
         <BalanceAdjustmentFormDialog
-          dependencyRecovery={dependencyRecovery}
+          dependencyRecovery={adjustmentDependencyRecovery}
           accounts={accountsQuery.data ?? []}
           currencies={currenciesQuery.data ?? []}
           ledgerId={ledgerId}
@@ -893,6 +905,7 @@ export function TransactionsDestination({
               ? { accounts: result.data, status: "success" }
               : { status: "error" };
           }}
+          submitBlocked={!transferReferencesFresh}
         />
       ) : dialogKind === "internalTransfer" ? (
         <InternalTransferFormDialog
