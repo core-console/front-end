@@ -214,9 +214,28 @@ then restoring the fix; source at the published commit contains only the fix.
 
 ## Validation
 
-Focused and full results for the published commit are recorded in the pull
-request and final handoff. No live financial writes were performed; all API
-state is deterministic synthetic routing in Vitest/MSW and Playwright.
+Run against the final source content:
+
+- `pnpm check`: passed — toolchain check, OpenAPI lint/drift (7 existing
+  warnings), Prettier, Oxlint (existing warnings only), TypeScript, **44 Vitest
+  files / 1398 tests passed**, production build and production build check.
+- `pnpm exec vitest run src/routes/finance-transaction-detail.test.tsx
+--testTimeout=15000`: **1 file / 140 tests passed** (includes the held-refresh,
+  failed-refresh, and fresh-restore regression).
+- `pnpm exec playwright test e2e/ui-02-integration.spec.ts --reporter=line`:
+  **4 passed** (ordinary matrix, stress matrix, integrated journey, uncertain
+  vs failed-refresh synthetic responses), including all axe checks.
+- `pnpm e2e --reporter=line`: **268 passed, 51 skipped, 0 failed** across the
+  full Chromium suite, including all existing UI-02 history/filter/detail/
+  dialog/transfer/adjustment/deletion/submission specs. The 51 skipped are the
+  pre-existing conditional/real-backend integration scenarios.
+- `git diff --check`: clean.
+
+No live financial writes were performed; all API state is deterministic
+synthetic routing in Vitest/MSW and Playwright. The changes are frontend-only
+and do not touch Backend, Database, OpenAPI, generated API code, durable
+submission storage, CI rules, or validation infrastructure, so no protected
+validation process was triggered.
 
 ## Remaining gaps
 
