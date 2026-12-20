@@ -170,17 +170,17 @@ it("resolves noChange before a failed active Account refresh and preserves succe
   );
   const { user, form } = await openAdjustment("overview");
   await user.click(
-    within(form).getByRole("button", { name: "Record adjustment" }),
+    within(form).getByRole("button", { name: "记录 Balance Adjustment" }),
   );
   await waitFor(() =>
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
   );
   expect(
-    await screen.findByText(/Current Finance resources could not refresh/),
+    await screen.findByText(/结果已确认。当前 Finance 资源无法刷新/),
   ).toBeVisible();
   expect((await readSubmissions(namespace))[0]?.state).toBe("resolved");
   expect(
-    screen.queryByRole("button", { name: "Retry original submission" }),
+    screen.queryByRole("button", { name: "重试原始提交" }),
   ).not.toBeInTheDocument();
 });
 
@@ -200,17 +200,21 @@ it("keeps created success separate from current resource absence and failed read
       HttpResponse.json({}, { status: 503 }),
     ),
   );
-  const { user, form } = await openAdjustment();
+  const { user, form, queryClient } = await openAdjustment();
   await user.click(
-    within(form).getByRole("button", { name: "Record adjustment" }),
+    within(form).getByRole("button", { name: "记录 Balance Adjustment" }),
   );
   expect(
-    await within(form).findByText(/The outcome is confirmed/),
+    await within(form).findByText(/当前 Finance 资源无法刷新/),
   ).toBeVisible();
   expect(
-    within(form).queryByText("Balance Adjustment outcome unknown"),
+    within(form).queryByText("Balance Adjustment 结果未知"),
   ).not.toBeInTheDocument();
   expect((await readSubmissions(namespace))[0]?.state).toBe("resolved");
+  const history = queryClient.getQueryData<{
+    pages: { items: Array<{ kind: string; targetBalance?: unknown }> }[];
+  }>(getListFinanceTransactionsQueryKey(ledger.id));
+  expect(history?.pages.flatMap((page) => page.items) ?? []).toEqual([]);
 });
 
 it("retains terminal noChange for the original owner without completing a new owner's workflow", async () => {
@@ -235,7 +239,7 @@ it("retains terminal noChange for the original owner without completing a new ow
   );
   const { user, form, queryClient } = await openAdjustment("overview");
   await user.click(
-    within(form).getByRole("button", { name: "Record adjustment" }),
+    within(form).getByRole("button", { name: "记录 Balance Adjustment" }),
   );
   await waitFor(() =>
     expect(queryClient.getQueryData(getGetCurrentUserQueryKey())).toMatchObject(
@@ -277,16 +281,16 @@ async function openAdjustment(
     await screen.findByRole("menuitem", { name: "Balance Adjustment" }),
   );
   const form = await screen.findByRole("dialog", {
-    name: "Record balance adjustment",
+    name: "记录 Balance Adjustment",
   });
-  fireEvent.change(within(form).getByLabelText("Transaction date"), {
+  fireEvent.change(within(form).getByLabelText("Transaction 日期"), {
     target: { value: date },
   });
-  const target = within(form).getByLabelText("Target balance");
+  const target = within(form).getByLabelText("目标余额");
   await waitFor(() => expect(target).toBeEnabled());
   await user.type(target, adjustmentTestBody.targetBalance.amount);
   await user.type(
-    within(form).getByLabelText("Note", { exact: true }),
+    within(form).getByLabelText("备注", { exact: true }),
     adjustmentTestBody.note!,
   );
   return { ...rendered, user, form, trigger };
@@ -320,7 +324,7 @@ it.each(["transactions", "overview"] as const)(
     );
     const { user, form } = await openAdjustment(origin);
     await user.click(
-      within(form).getByRole("button", { name: "Record adjustment" }),
+      within(form).getByRole("button", { name: "记录 Balance Adjustment" }),
     );
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
@@ -344,11 +348,11 @@ it.each(["transactions", "overview"] as const)(
     expect(reads).toBe(0);
     expect(
       screen.getByRole("status", {
-        name: /Balance Adjustment requires no change/,
+        name: /Balance Adjustment 无需变更/,
       }),
     ).toBeVisible();
     expect(
-      screen.queryByRole("button", { name: "Retry original submission" }),
+      screen.queryByRole("button", { name: "重试原始提交" }),
     ).not.toBeInTheDocument();
   },
 );
@@ -515,41 +519,39 @@ it.each(["created", "noChange"] as const)(
     );
     const { user, form, router } = await openAdjustment();
     await user.click(
-      within(form).getByRole("button", { name: "Record adjustment" }),
+      within(form).getByRole("button", { name: "记录 Balance Adjustment" }),
     );
     await waitFor(() =>
       expect(
-        within(form).getByRole("button", { name: "Record adjustment" }),
+        within(form).getByRole("button", { name: "记录 Balance Adjustment" }),
       ).toBeDisabled(),
     );
-    await user.clear(within(form).getByLabelText("Target balance"));
-    await user.type(within(form).getByLabelText("Target balance"), "12.34");
-    fireEvent.change(within(form).getByLabelText("Transaction date"), {
+    await user.clear(within(form).getByLabelText("目标余额"));
+    await user.type(within(form).getByLabelText("目标余额"), "12.34");
+    fireEvent.change(within(form).getByLabelText("Transaction 日期"), {
       target: { value: "2026-10-06" },
     });
     await user.selectOptions(
       within(form).getByLabelText("Account", { exact: true }),
       accounts[1].id,
     );
-    await user.clear(within(form).getByLabelText("Note", { exact: true }));
+    await user.clear(within(form).getByLabelText("备注", { exact: true }));
     await user.type(
-      within(form).getByLabelText("Note", { exact: true }),
+      within(form).getByLabelText("备注", { exact: true }),
       "New draft",
     );
     expect(posts).toHaveLength(1);
-    await user.click(within(form).getByRole("button", { name: "Cancel" }));
+    await user.click(within(form).getByRole("button", { name: "取消" }));
     await act(() =>
       router.navigate(`/finance/categories?ledger=${otherLedger.id}`),
     );
     const retry = await screen.findByRole("button", {
-      name: "Retry original submission",
+      name: "重试原始提交",
     });
     await waitFor(() => expect(retry).toBeEnabled());
     fireEvent.click(retry);
     await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "Acknowledge outcome" }),
-      ).toBeEnabled(),
+      expect(screen.getByRole("button", { name: "确认结果" })).toBeEnabled(),
     );
     expect(posts).toHaveLength(2);
     expect(posts[1]).toEqual(posts[0]);
@@ -559,7 +561,7 @@ it.each(["created", "noChange"] as const)(
       body: adjustmentTestBody,
     });
     expect(
-      screen.queryByRole("button", { name: "Retry original submission" }),
+      screen.queryByRole("button", { name: "重试原始提交" }),
     ).not.toBeInTheDocument();
   },
 );
@@ -594,18 +596,18 @@ it.each([
     const { user, form } = await openAdjustment("overview");
     const before = contexts;
     await user.click(
-      within(form).getByRole("button", { name: "Record adjustment" }),
+      within(form).getByRole("button", { name: "记录 Balance Adjustment" }),
     );
     await waitFor(() =>
       expect(
-        within(form).getByRole("button", { name: "Record adjustment" }),
+        within(form).getByRole("button", { name: "记录 Balance Adjustment" }),
       ).toBeDisabled(),
     );
     expect(contexts).toBe(before);
     expect((await readSubmissions(namespace))[0]?.state).toBe("unresolved");
     expect(posts).toBe(1);
     expect(
-      screen.queryByText("Review the refreshed context.", { exact: false }),
+      screen.queryByText("请检查刷新后的上下文", { exact: false }),
     ).not.toBeInTheDocument();
   },
 );
@@ -657,16 +659,12 @@ it.each([
     );
     const { user, form } = await openAdjustment("overview");
     const button = within(form).getByRole("button", {
-      name: "Record adjustment",
+      name: "记录 Balance Adjustment",
     });
     await user.click(button);
     await waitFor(() => expect(button).toBeEnabled());
-    expect(
-      await within(form).findByText("Review the refreshed context.", {
-        exact: false,
-      }),
-    ).toBeVisible();
-    expect(within(form).getByLabelText("Target balance")).toHaveValue("-0.00");
+    expect(await within(form).findByText(/请检查刷新后的上下文/)).toBeVisible();
+    expect(within(form).getByLabelText("目标余额")).toHaveValue("-0.00");
     await user.click(button);
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
@@ -730,12 +728,12 @@ it.each(["created", "noChange"] as const)(
       expect((await readSubmission(record))?.state).toBe("resolved"),
     );
     expect(
-      await screen.findByRole("button", { name: "Acknowledge outcome" }),
+      await screen.findByRole("button", { name: "确认结果" }),
     ).toBeVisible();
     expect(posts).toBe(0);
     expect(detailReads).toBe(kind === "created" ? 1 : 0);
     expect(
-      screen.queryByRole("button", { name: "Retry original submission" }),
+      screen.queryByRole("button", { name: "重试原始提交" }),
     ).not.toBeInTheDocument();
   },
 );
@@ -769,12 +767,10 @@ it.each(["unfinished", "absent", "mismatch"] as const)(
       );
     renderRoute(`/finance/categories?ledger=${ledger.id}`);
     expect(
-      await screen.findByRole("button", { name: "Retry original submission" }),
+      await screen.findByRole("button", { name: "重试原始提交" }),
     ).toBeVisible();
     await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "Check outcome" }),
-      ).toBeEnabled(),
+      expect(screen.getByRole("button", { name: "查询结果" })).toBeEnabled(),
     );
     expect((await readSubmission(record))?.state).toBe("unresolved");
   },
@@ -793,11 +789,9 @@ it("blocks dispatch when durable adjustment preparation fails", async () => {
     throw new DOMException("Quota", "QuotaExceededError");
   });
   await user.click(
-    within(form).getByRole("button", { name: "Record adjustment" }),
+    within(form).getByRole("button", { name: "记录 Balance Adjustment" }),
   );
-  expect(
-    await within(form).findByText(/Browser storage write failed/),
-  ).toBeVisible();
+  expect(await within(form).findByText(/浏览器存储写入失败/)).toBeVisible();
   expect(posts).toBe(0);
 });
 
@@ -819,11 +813,11 @@ it("keeps terminal evidence pending when its resolution write fails, then resolv
       throw new DOMException("Quota", "QuotaExceededError");
     });
   await user.click(
-    within(form).getByRole("button", { name: "Record adjustment" }),
+    within(form).getByRole("button", { name: "记录 Balance Adjustment" }),
   );
   await waitFor(() =>
     expect(
-      within(form).getByRole("button", { name: "Record adjustment" }),
+      within(form).getByRole("button", { name: "记录 Balance Adjustment" }),
     ).toBeDisabled(),
   );
   expect((await readSubmissions(namespace))[0]?.state).toBe("unresolved");
@@ -833,13 +827,11 @@ it("keeps terminal evidence pending when its resolution write fails, then resolv
       HttpResponse.json({ state: "terminal", receipt: adjustmentReceipt(key) }),
     ),
   );
-  await user.click(within(form).getByRole("button", { name: "Cancel" }));
-  await user.click(
-    await screen.findByRole("button", { name: "Check outcome" }),
-  );
+  await user.click(within(form).getByRole("button", { name: "取消" }));
+  await user.click(await screen.findByRole("button", { name: "查询结果" }));
   await waitFor(() =>
     expect(
-      screen.queryByRole("button", { name: "Retry original submission" }),
+      screen.queryByRole("button", { name: "重试原始提交" }),
     ).not.toBeInTheDocument(),
   );
 });
@@ -891,7 +883,7 @@ it.each(["replacement", "deletion"] as const)(
     });
     await waitFor(() =>
       expect(
-        screen.getByRole("button", { name: "Refresh Finance resources" }),
+        screen.getByRole("button", { name: "刷新 Finance 资源" }),
       ).toBeEnabled(),
     );
     expect(

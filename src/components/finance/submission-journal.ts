@@ -24,6 +24,15 @@ import {
 
 const recoveryCopy = messages.finance.quickEntry.recovery;
 
+export function isLocalizedFinanceCreate(
+  record: Pick<FinanceSubmission, "operation">,
+) {
+  return (
+    record.operation === "createFinanceTransaction" ||
+    record.operation === "createBalanceAdjustment"
+  );
+}
+
 export const submissionDatabaseName = "core-console.finance.submissions";
 const storeName = "submissions";
 export const journalChangedEvent = "finance-submissions-changed";
@@ -311,7 +320,7 @@ export function rejectionMessage(record: FinanceSubmission) {
   if (record.operation === "createFinanceTransaction")
     return recoveryCopy.rejectedGuidance;
   if (record.operation === "createBalanceAdjustment")
-    return "The Balance Adjustment command was rejected. Review current Account context before creating a new submission.";
+    return recoveryCopy.adjustmentRejectedGuidance;
   return record.operation === "createFinanceAccount"
     ? "The Account command was rejected. Review the draft before creating a new submission."
     : `A ${submissionLabel(record)} with this name already exists.`;

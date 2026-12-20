@@ -93,6 +93,7 @@ import {
   SubmissionRecoveryError,
   type FinanceSubmission,
   type SubmissionNamespace,
+  isLocalizedFinanceCreate,
   submissionLabel,
   rejectionMessage,
 } from "./submission-journal";
@@ -122,7 +123,7 @@ const submissionMessage = (
   record: FinanceSubmission,
   english: string,
   chinese: string,
-) => (record.operation === "createFinanceTransaction" ? chinese : english);
+) => (isLocalizedFinanceCreate(record) ? chinese : english);
 
 export function FinanceSubmissionsProvider({ children }: PropsWithChildren) {
   const queryClient = useQueryClient();
@@ -318,18 +319,14 @@ export function FinanceSubmissionsProvider({ children }: PropsWithChildren) {
             record,
             outcome.kind === "created" ? outcome.resource.id : undefined,
             () => matches(record),
-            () =>
-              showMessage(
-                record,
-                "Balance Adjustment outcome is confirmed. Current Finance resources could not refresh. Retry the resource refresh; do not submit again.",
-              ),
+            () => showMessage(record, recoveryCopy.adjustmentRefreshFailed),
           );
           const message =
             outcome.kind === "noChange"
-              ? "The original balance already matched the target. No Transaction was created. Later balance changes do not change this outcome."
+              ? recoveryCopy.adjustmentNoChangeConfirmed
               : resource.transaction
-                ? "Balance Adjustment creation is confirmed. View Transactions for its current state."
-                : "Balance Adjustment creation is confirmed. The Transaction is currently unavailable; it will not be recreated.";
+                ? recoveryCopy.adjustmentConfirmed
+                : recoveryCopy.adjustmentUnavailable;
           showMessage(record, message);
           return { ...resource, message };
         }
@@ -770,7 +767,7 @@ export function FinanceSubmissionsProvider({ children }: PropsWithChildren) {
       } catch {
         const message =
           record.operation === "createBalanceAdjustment"
-            ? "Balance Adjustment outcome is confirmed. Current Finance resources could not refresh. Retry the resource refresh; do not submit again."
+            ? recoveryCopy.adjustmentRefreshFailed
             : record.operation === "createFinanceSettlement"
               ? "Settlement is confirmed. Its source could not refresh. Retry the resource read; do not confirm again."
               : record.operation === "createFinanceAdvance"
@@ -904,10 +901,15 @@ export function FinanceSubmissionsProvider({ children }: PropsWithChildren) {
         resolution = errorResolution(record, errorBody(error));
         if (!resolution) {
           const problem = nonterminalProblem(error);
+          const unknownEnglish = `The ${submissionLabel(record)} outcome is unknown. Check the outcome or retry the original submission. Do not submit the draft again.`;
+          const unknownLocalized =
+            record.operation === "createBalanceAdjustment"
+              ? recoveryCopy.adjustmentUnknownGuidance
+              : recoveryCopy.unknownGuidance;
           let message = submissionMessage(
             record,
-            `The ${submissionLabel(record)} outcome is unknown. Check the outcome or retry the original submission. Do not submit the draft again.`,
-            recoveryCopy.unknownGuidance,
+            unknownEnglish,
+            unknownLocalized,
           );
           if (problem.success) {
             const code = problem.data.code;
@@ -1008,7 +1010,7 @@ export function FinanceSubmissionsProvider({ children }: PropsWithChildren) {
         .catch((error: unknown) => {
           showMessage(
             record,
-            messageFor(error, record.operation === "createFinanceTransaction"),
+            messageFor(error, isLocalizedFinanceCreate(record)),
           );
         })
         .finally(() => {
@@ -1144,10 +1146,7 @@ export function FinanceSubmissionsProvider({ children }: PropsWithChildren) {
           try {
             submitted = await dispatch(record);
           } catch (error) {
-            const message = messageFor(
-              error,
-              record.operation === "createFinanceTransaction",
-            );
+            const message = messageFor(error, isLocalizedFinanceCreate(record));
             showMessage(record, message);
             submitted = { record, message };
           }

@@ -229,17 +229,15 @@ async function create(
     .first()
     .click();
   await page.getByRole("menuitem", { name: "Balance Adjustment" }).click();
-  const form = page.getByRole("dialog", { name: "Record balance adjustment" });
-  await form.getByLabel("Transaction date").fill(date);
+  const form = page.getByRole("dialog", { name: "记录 Balance Adjustment" });
+  await form.getByLabel("Transaction 日期").fill(date);
   await form
-    .getByLabel("Target balance")
+    .getByLabel("目标余额")
     .fill(adjustmentTestBody.targetBalance.amount);
-  await form.getByLabel("Note", { exact: true }).fill(adjustmentTestBody.note!);
-  await form.getByRole("button", { name: "Record adjustment" }).click();
+  await form.getByLabel("备注", { exact: true }).fill(adjustmentTestBody.note!);
+  await form.getByRole("button", { name: "记录 Balance Adjustment" }).click();
   if (expectUnknown)
-    await expect(form.getByRole("alert").first()).toContainText(
-      "outcome is unknown",
-    );
+    await expect(form.getByRole("alert").first()).toContainText("结果未知");
   return form;
 }
 
@@ -258,7 +256,7 @@ test("aborted IndexedDB preparation sends no initial Adjustment POST", async ({
     };
   });
   const form = await create(page, "transactions", false);
-  await expect(form.getByRole("alert")).toContainText("storage write failed");
+  await expect(form.getByRole("alert")).toContainText("浏览器存储写入失败");
   expect(api.posts).toEqual([]);
   expect(await stored(page)).toEqual([]);
   expect(errors).toEqual([]);
@@ -278,12 +276,12 @@ for (const origin of ["transactions", "overview"] as const) {
         owner: submissionTestUser.id,
         version: "1",
       });
-      await form.getByLabel("Target balance").fill("12.34");
-      await form.getByLabel("Note", { exact: true }).fill("New transient note");
+      await form.getByLabel("目标余额").fill("12.34");
+      await form.getByLabel("备注", { exact: true }).fill("New transient note");
       await expect(
-        form.getByRole("button", { name: "Record adjustment" }),
+        form.getByRole("button", { name: "记录 Balance Adjustment" }),
       ).toBeDisabled();
-      await form.getByRole("button", { name: "Cancel" }).click();
+      await form.getByRole("button", { name: "取消" }).click();
       await expect(form).not.toBeVisible();
       const axe = await new AxeBuilder({ page })
         .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
@@ -295,18 +293,16 @@ for (const origin of ["transactions", "overview"] as const) {
       expect((await stored(page))[0]!.body).toEqual(adjustmentTestBody);
       api.allowRetry();
       await expect(
-        page.getByRole("button", { name: "Retry original submission" }),
+        page.getByRole("button", { name: "重试原始提交" }),
       ).toBeEnabled();
-      await page
-        .getByRole("button", { name: "Retry original submission" })
-        .focus();
+      await page.getByRole("button", { name: "重试原始提交" }).focus();
       await page.keyboard.press("Enter");
       await expect(
         page.getByRole("status", {
           name:
             kind === "created"
-              ? /^Balance Adjustment created:/
-              : /^Balance Adjustment requires no change:/,
+              ? /^Balance Adjustment 已创建:/
+              : /^Balance Adjustment 无需变更:/,
         }),
       ).toBeVisible();
       await expect
@@ -319,7 +315,7 @@ for (const origin of ["transactions", "overview"] as const) {
           path: "test-results/t09-no-change-recovery.png",
           fullPage: true,
         });
-      await page.getByRole("button", { name: "Acknowledge outcome" }).click();
+      await page.getByRole("button", { name: "确认结果" }).click();
       await expect.poll(() => stored(page)).toEqual([]);
       expect(errors).toEqual([]);
     });
@@ -337,7 +333,7 @@ test("noChange lookup remains success after later balances change, without execu
   await page.reload();
   await expect(
     page.getByRole("status", {
-      name: /^Balance Adjustment requires no change:/,
+      name: /^Balance Adjustment 无需变更:/,
     }),
   ).toBeVisible();
   expect(api.posts).toHaveLength(1);
@@ -359,8 +355,8 @@ test("late adjustment completion cannot close or focus a newer workflow", async 
   await page.getByRole("button", { name: "其他 Transaction 操作" }).click();
   await page.getByRole("menuitem", { name: "Balance Adjustment" }).click();
   const form = page.getByRole("dialog");
-  await form.getByLabel("Target balance").fill("-0.00");
-  await form.getByRole("button", { name: "Record adjustment" }).click();
+  await form.getByLabel("目标余额").fill("-0.00");
+  await form.getByRole("button", { name: "记录 Balance Adjustment" }).click();
   await expect.poll(() => api.posts.length).toBe(1);
   await page.goBack();
   await page.getByRole("link", { name: "Overview", exact: true }).click();
@@ -369,7 +365,7 @@ test("late adjustment completion cannot close or focus a newer workflow", async 
   await quick.getByLabel("金额", { exact: true }).focus();
   api.releaseResponse();
   await expect(
-    page.getByRole("status", { name: /^Balance Adjustment created:/ }),
+    page.getByRole("status", { name: /^Balance Adjustment 已创建:/ }),
   ).toBeVisible();
   await expect(quick.getByLabel("金额", { exact: true })).toHaveValue("19.99");
   await expect(quick.getByLabel("金额", { exact: true })).toBeFocused();
@@ -406,7 +402,7 @@ for (const kind of ["created", "noChange"] as const) {
       const restoredErrors = errorsFor(restored);
       await restored.goto(`/finance/categories?ledger=${otherLedger.id}`);
       await expect(
-        restored.getByRole("button", { name: "Acknowledge outcome" }),
+        restored.getByRole("button", { name: "确认结果" }),
       ).toBeVisible();
       expect((await stored(restored))[0]).toMatchObject({
         submissionId: original.submissionId,

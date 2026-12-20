@@ -92,7 +92,9 @@ test("an incompatible database key schema fails closed before preparation", asyn
 });
 
 for (const entry of entries) {
-  const localized = entry.operation === "createFinanceTransaction";
+  const localized =
+    entry.operation === "createFinanceTransaction" ||
+    entry.operation === "createBalanceAdjustment";
   const copy = {
     region: localized ? "Finance 提交记录" : "Finance submission recovery",
     retry: localized ? "重试原始提交" : "Retry original submission",

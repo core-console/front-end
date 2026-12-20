@@ -215,7 +215,7 @@ function editActionName(
 
 function editDialogName(kind: string) {
   return kind === "Balance Adjustment"
-    ? "Edit Balance Adjustment"
+    ? "编辑 Balance Adjustment"
     : kind === "Income"
       ? "编辑收入"
       : kind === "Expense"
@@ -224,15 +224,15 @@ function editDialogName(kind: string) {
 }
 
 function editAmountLabel(kind: string) {
-  return kind === "Balance Adjustment" ? "Target balance" : "金额";
+  return kind === "Balance Adjustment" ? "目标余额" : "金额";
 }
 
-function editNoteLabel(kind: string) {
-  return kind === "Balance Adjustment" ? "Note" : "备注";
+function editNoteLabel(_kind: string) {
+  return "备注";
 }
 
 function editSaveLabel(kind: string) {
-  return kind === "Balance Adjustment" ? "Save adjustment" : "保存更改";
+  return kind === "Balance Adjustment" ? "保存调整" : "保存更改";
 }
 
 function statusTextMatcher(text: string) {
@@ -549,14 +549,14 @@ describe("Finance Transaction detail", () => {
         );
       }
       const dialog = await screen.findByRole("dialog", {
-        name: "Edit Balance Adjustment",
+        name: "编辑 Balance Adjustment",
       });
       const labelledBy = dialog.getAttribute("aria-labelledby");
       const describedBy = dialog.getAttribute("aria-describedby");
       const expectAccessibleDialog = () => {
-        expect(dialog).toHaveAccessibleName("Edit Balance Adjustment");
+        expect(dialog).toHaveAccessibleName("编辑 Balance Adjustment");
         expect(dialog).toHaveAccessibleDescription(
-          "Review the balance excluding this Adjustment and the Account nature. Set a known actual end-of-day target balance.",
+          "查看不含此 Balance Adjustment 的余额与 Account 性质，再填写该日结束时已知的实际目标余额。",
         );
         expect(dialog).toHaveAttribute("aria-labelledby", labelledBy);
         expect(dialog).toHaveAttribute("aria-describedby", describedBy);
@@ -567,17 +567,17 @@ describe("Finance Transaction detail", () => {
         }
       };
       const target = within(dialog).getByRole("textbox", {
-        name: "Target balance",
+        name: "目标余额",
       });
       await waitFor(() => expect(target).toBeEnabled());
       expectAccessibleDialog();
       await user.type(target, "30.00");
-      const note = within(dialog).getByRole("textbox", { name: "Note" });
+      const note = within(dialog).getByRole("textbox", { name: "备注" });
       await user.clear(note);
       await user.type(note, "Keep the pinned draft");
       holdAccounts = true;
       await user.click(
-        within(dialog).getByRole("button", { name: "Save adjustment" }),
+        within(dialog).getByRole("button", { name: "保存调整" }),
       );
       await waitFor(() => expect(puts).toBe(1));
       const detailKey = getGetFinanceTransactionQueryKey(
@@ -602,10 +602,10 @@ describe("Finance Transaction detail", () => {
         expect(note).toHaveValue("Keep the pinned draft");
         expect(dialog).toHaveAttribute("aria-busy", "true");
         expect(
-          within(dialog).getByRole("button", { name: "Cancel" }),
+          within(dialog).getByRole("button", { name: "取消" }),
         ).toBeDisabled();
         expect(
-          within(dialog).getByRole("button", { name: "Saving adjustment…" }),
+          within(dialog).getByRole("button", { name: "正在保存调整…" }),
         ).toBeDisabled();
         await user.keyboard("{Escape}");
         expect(dialog).toBeInTheDocument();
@@ -619,7 +619,7 @@ describe("Finance Transaction detail", () => {
             expect(dialog).toHaveAttribute("aria-busy", "false"),
           );
           expect(
-            within(dialog).getByRole("button", { name: "Cancel" }),
+            within(dialog).getByRole("button", { name: "取消" }),
           ).toBeEnabled();
           expect(
             queryStatusText("已更新Balance Adjustment。"),
@@ -630,19 +630,19 @@ describe("Finance Transaction detail", () => {
           expectAccessibleDialog();
           detailResponse = adjustment;
           await user.click(
-            within(dialog).getByRole("button", { name: "Retry" }),
+            within(dialog).getByRole("button", { name: "重试" }),
           );
           const recoveredTarget = await within(dialog).findByRole("textbox", {
-            name: "Target balance",
+            name: "目标余额",
           });
           await waitFor(() => expect(recoveredTarget).toBeEnabled());
           expectAccessibleDialog();
           expect(recoveredTarget).toHaveValue("30.00");
           expect(
-            within(dialog).getByRole("textbox", { name: "Note" }),
+            within(dialog).getByRole("textbox", { name: "备注" }),
           ).toHaveValue("Keep the pinned draft");
           await user.click(
-            within(dialog).getByRole("button", { name: "Save adjustment" }),
+            within(dialog).getByRole("button", { name: "保存调整" }),
           );
         }
         // Mutation settlement is not the end of authority: reconciliation still
@@ -659,7 +659,7 @@ describe("Finance Transaction detail", () => {
         expect(target).toBeVisible();
         expect(dialog).toHaveAttribute("aria-busy", "true");
         expect(
-          within(dialog).getByRole("button", { name: "Cancel" }),
+          within(dialog).getByRole("button", { name: "取消" }),
         ).toBeDisabled();
         detailResponse = updated;
         releaseAccounts();
@@ -673,7 +673,7 @@ describe("Finance Transaction detail", () => {
               : "已更新Balance Adjustment。";
         await waitFor(() => {
           expect(
-            screen.queryByRole("dialog", { name: "Edit Balance Adjustment" }),
+            screen.queryByRole("dialog", { name: "编辑 Balance Adjustment" }),
           ).not.toBeInTheDocument();
           expect(screen.getByRole("status")).toHaveTextContent(message);
         });
@@ -719,17 +719,17 @@ describe("Finance Transaction detail", () => {
               }),
             );
           const nextDialog = await screen.findByRole("dialog", {
-            name: "Edit Balance Adjustment",
+            name: "编辑 Balance Adjustment",
           });
           await waitFor(() =>
             expect(
               within(nextDialog).getByRole("textbox", {
-                name: "Target balance",
+                name: "目标余额",
               }),
             ).toBeEnabled(),
           );
           await user.click(
-            within(nextDialog).getByRole("button", { name: "Cancel" }),
+            within(nextDialog).getByRole("button", { name: "取消" }),
           );
           await waitFor(() => expect(nextDialog).not.toBeInTheDocument());
         }
@@ -807,16 +807,14 @@ describe("Finance Transaction detail", () => {
       await screen.findByRole("button", { name: /^编辑：Balance Adjustment/ }),
     );
     const dialog = await screen.findByRole("dialog", {
-      name: "Edit Balance Adjustment",
+      name: "编辑 Balance Adjustment",
     });
     const target = within(dialog).getByRole("textbox", {
-      name: "Target balance",
+      name: "目标余额",
     });
     await waitFor(() => expect(target).toBeEnabled());
     await user.type(target, "30.00");
-    await user.click(
-      within(dialog).getByRole("button", { name: "Save adjustment" }),
-    );
+    await user.click(within(dialog).getByRole("button", { name: "保存调整" }));
     try {
       await waitFor(() => expect(recoveryReads).toBe(1));
       server.use(
@@ -836,7 +834,7 @@ describe("Finance Transaction detail", () => {
       expect(target).toHaveValue("30.00");
       expect(dialog).toHaveAttribute("aria-busy", "true");
       expect(
-        within(dialog).getByRole("button", { name: "Cancel" }),
+        within(dialog).getByRole("button", { name: "取消" }),
       ).toBeDisabled();
       // Record the cache at the observable authority-release boundary, rather
       // than allowing a later child effect or history refetch to repair it.
@@ -855,7 +853,7 @@ describe("Finance Transaction detail", () => {
         releaseRecovery();
         await waitFor(() => {
           expect(
-            screen.queryByRole("dialog", { name: "Edit Balance Adjustment" }),
+            screen.queryByRole("dialog", { name: "编辑 Balance Adjustment" }),
           ).not.toBeInTheDocument();
           expect(screen.getByRole("status")).toHaveTextContent(
             "此 Transaction 不可用，可能已被移除。",
@@ -921,26 +919,24 @@ describe("Finance Transaction detail", () => {
       ),
     );
     const dialog = await screen.findByRole("dialog", {
-      name: "Edit Balance Adjustment",
+      name: "编辑 Balance Adjustment",
     });
     expect(
       within(dialog).getByRole("combobox", { name: "Account" }),
     ).toHaveValue(account.id);
     expect(
-      within(dialog).getByRole("option", { name: /Cash.*\(archived\)/ }),
+      within(dialog).getByRole("option", { name: /Cash.*（已归档）/ }),
     ).toBeInTheDocument();
     await waitFor(() =>
       expect(
-        within(dialog).getByRole("textbox", { name: "Target balance" }),
+        within(dialog).getByRole("textbox", { name: "目标余额" }),
       ).toBeEnabled(),
     );
     await user.type(
-      within(dialog).getByRole("textbox", { name: "Target balance" }),
+      within(dialog).getByRole("textbox", { name: "目标余额" }),
       "9007199254740994.25",
     );
-    await user.click(
-      within(dialog).getByRole("button", { name: "Save adjustment" }),
-    );
+    await user.click(within(dialog).getByRole("button", { name: "保存调整" }));
     await waitFor(() => expect(requests).toHaveLength(1));
     expect(requests[0]).toEqual({
       accountId: account.id,
@@ -964,13 +960,13 @@ describe("Finance Transaction detail", () => {
   it.each([
     {
       code: "account_balance_changed",
-      title: "Account balance changed",
+      title: /余额已变化/,
       amount: "9007199254740995.25",
       nature: "asset",
     },
     {
       code: "finance_account_semantics_changed",
-      title: "Account nature changed",
+      title: /性质已变化/,
       amount: money.amount,
       nature: "liability",
     },
@@ -1032,29 +1028,27 @@ describe("Finance Transaction detail", () => {
         ),
       );
       const dialog = await screen.findByRole("dialog", {
-        name: "Edit Balance Adjustment",
+        name: "编辑 Balance Adjustment",
       });
       const target = within(dialog).getByRole("textbox", {
-        name: "Target balance",
+        name: "目标余额",
       });
       await waitFor(() => expect(target).toBeEnabled());
       await user.type(target, "9007199254740994.25");
       await user.click(
-        within(dialog).getByRole("button", { name: "Save adjustment" }),
+        within(dialog).getByRole("button", { name: "保存调整" }),
       );
       expect(await within(dialog).findByText(title)).toBeVisible();
       expect(target).toHaveValue("9007199254740994.25");
-      expect(within(dialog).getByRole("textbox", { name: "Note" })).toHaveValue(
+      expect(within(dialog).getByRole("textbox", { name: "备注" })).toHaveValue(
         "Exact note",
       );
       expect(bodies).toHaveLength(1);
       expect(
-        within(dialog).getByText(
-          /submit again only if the target remains correct/i,
-        ),
+        within(dialog).getByText(/仅当目标仍然正确时再明确提交/),
       ).toBeVisible();
       await user.click(
-        within(dialog).getByRole("button", { name: "Save adjustment" }),
+        within(dialog).getByRole("button", { name: "保存调整" }),
       );
       await waitFor(() => expect(bodies).toHaveLength(2));
       expect(bodies[1]).toMatchObject({
@@ -1097,16 +1091,14 @@ describe("Finance Transaction detail", () => {
       ),
     );
     const dialog = await screen.findByRole("dialog", {
-      name: "Edit Balance Adjustment",
+      name: "编辑 Balance Adjustment",
     });
     const target = within(dialog).getByRole("textbox", {
-      name: "Target balance",
+      name: "目标余额",
     });
     await waitFor(() => expect(target).toBeEnabled());
     await user.type(target, "25.00");
-    await user.click(
-      within(dialog).getByRole("button", { name: "Save adjustment" }),
-    );
+    await user.click(within(dialog).getByRole("button", { name: "保存调整" }));
     expect(
       await screen.findByRole("heading", { name: "Transaction 不可用" }),
     ).toBeVisible();
@@ -1176,16 +1168,14 @@ describe("Finance Transaction detail", () => {
       ),
     );
     const dialog = await screen.findByRole("dialog", {
-      name: "Edit Balance Adjustment",
+      name: "编辑 Balance Adjustment",
     });
     const target = within(dialog).getByRole("textbox", {
-      name: "Target balance",
+      name: "目标余额",
     });
     await waitFor(() => expect(target).toBeEnabled());
     await user.type(target, "25.00");
-    await user.click(
-      within(dialog).getByRole("button", { name: "Save adjustment" }),
-    );
+    await user.click(within(dialog).getByRole("button", { name: "保存调整" }));
     await waitFor(() => expect(puts).toBe(1));
 
     detailMissing = true;
@@ -1205,10 +1195,10 @@ describe("Finance Transaction detail", () => {
       await Promise.resolve();
     });
     expect(
-      screen.getByRole("dialog", { name: "Edit Balance Adjustment" }),
+      screen.getByRole("dialog", { name: "编辑 Balance Adjustment" }),
     ).toBeVisible();
     expect(
-      within(dialog).getByRole("textbox", { name: "Target balance" }),
+      within(dialog).getByRole("textbox", { name: "目标余额" }),
     ).toHaveValue("25.00");
     expect(
       screen.queryByText("此 Transaction 不可用，可能已被移除。"),
@@ -1218,7 +1208,7 @@ describe("Finance Transaction detail", () => {
     releasePut();
     await waitFor(() => {
       expect(
-        screen.queryByRole("dialog", { name: "Edit Balance Adjustment" }),
+        screen.queryByRole("dialog", { name: "编辑 Balance Adjustment" }),
       ).not.toBeInTheDocument();
       expect(
         screen.getByRole("heading", { name: "Transaction 不可用" }),
@@ -1304,15 +1294,15 @@ describe("Finance Transaction detail", () => {
         ),
       );
       const dialog = await screen.findByRole("dialog", {
-        name: "Edit Balance Adjustment",
+        name: "编辑 Balance Adjustment",
       });
       const target = within(dialog).getByRole("textbox", {
-        name: "Target balance",
+        name: "目标余额",
       });
       await waitFor(() => expect(target).toBeEnabled());
       await user.type(target, "25.00");
       await user.click(
-        within(dialog).getByRole("button", { name: "Save adjustment" }),
+        within(dialog).getByRole("button", { name: "保存调整" }),
       );
       await waitFor(() => expect(puts).toBe(1));
 
@@ -1336,10 +1326,10 @@ describe("Finance Transaction detail", () => {
         await Promise.resolve();
       });
       expect(
-        screen.getByRole("dialog", { name: "Edit Balance Adjustment" }),
+        screen.getByRole("dialog", { name: "编辑 Balance Adjustment" }),
       ).toBeVisible();
       expect(
-        within(dialog).getByRole("textbox", { name: "Target balance" }),
+        within(dialog).getByRole("textbox", { name: "目标余额" }),
       ).toHaveValue("25.00");
       expect(
         screen.queryByText("此 Transaction 不可用，可能已被移除。"),
@@ -1349,7 +1339,7 @@ describe("Finance Transaction detail", () => {
       releasePut();
       await waitFor(() => {
         expect(
-          screen.queryByRole("dialog", { name: "Edit Balance Adjustment" }),
+          screen.queryByRole("dialog", { name: "编辑 Balance Adjustment" }),
         ).not.toBeInTheDocument();
         expect(
           screen.getByRole("heading", { name: "Transaction 不可用" }),
@@ -1487,24 +1477,20 @@ describe("Finance Transaction detail", () => {
         }),
       );
       const dialog = await screen.findByRole("dialog", {
-        name: "Edit Balance Adjustment",
+        name: "编辑 Balance Adjustment",
       });
       const target = within(dialog).getByRole("textbox", {
-        name: "Target balance",
+        name: "目标余额",
       });
       await waitFor(() => expect(target).toBeEnabled());
       await user.type(target, "25.00");
       await user.click(
-        within(dialog).getByRole("button", { name: "Save adjustment" }),
+        within(dialog).getByRole("button", { name: "保存调整" }),
       );
       await waitFor(() => expect(puts).toBe(1));
       if (order === "after") {
         releasePut();
-        expect(
-          await within(dialog).findByText(
-            "Adjustment could not be replaced. Try again.",
-          ),
-        ).toBeVisible();
+        expect(await within(dialog).findByText(/无法替换此/)).toBeVisible();
       }
       if (source === "detail") detailMissing = true;
       else contextMissing = true;
@@ -1523,7 +1509,7 @@ describe("Finance Transaction detail", () => {
       });
       if (order === "before") {
         expect(
-          screen.getByRole("dialog", { name: "Edit Balance Adjustment" }),
+          screen.getByRole("dialog", { name: "编辑 Balance Adjustment" }),
         ).toBeVisible();
         releasePut();
       }
@@ -1659,16 +1645,16 @@ describe("Finance Transaction detail", () => {
         ),
       );
       const dialog = await screen.findByRole("dialog", {
-        name: "Edit Balance Adjustment",
+        name: "编辑 Balance Adjustment",
       });
       const target = within(dialog).getByRole("textbox", {
-        name: "Target balance",
+        name: "目标余额",
       });
       await waitFor(() => expect(target).toBeEnabled());
       await user.type(target, outcome === "updated" ? "30.00" : "25.00");
       holdAccounts = true;
       await user.click(
-        within(dialog).getByRole("button", { name: "Save adjustment" }),
+        within(dialog).getByRole("button", { name: "保存调整" }),
       );
       await waitFor(() => expect(heldAccountReads).toBeGreaterThan(0));
       expect(puts).toBe(1);
@@ -1688,7 +1674,7 @@ describe("Finance Transaction detail", () => {
       });
       expect(missingReads).toBeGreaterThan(0);
       expect(
-        screen.getByRole("dialog", { name: "Edit Balance Adjustment" }),
+        screen.getByRole("dialog", { name: "编辑 Balance Adjustment" }),
       ).toBeVisible();
       releaseAccounts();
       if (outcome === "updated") {
@@ -1697,7 +1683,7 @@ describe("Finance Transaction detail", () => {
             "已更新Balance Adjustment。",
           );
           expect(
-            screen.queryByRole("dialog", { name: "Edit Balance Adjustment" }),
+            screen.queryByRole("dialog", { name: "编辑 Balance Adjustment" }),
           ).not.toBeInTheDocument();
         });
         expect(
@@ -1775,16 +1761,14 @@ describe("Finance Transaction detail", () => {
       ),
     );
     const dialog = await screen.findByRole("dialog", {
-      name: "Edit Balance Adjustment",
+      name: "编辑 Balance Adjustment",
     });
     const target = within(dialog).getByRole("textbox", {
-      name: "Target balance",
+      name: "目标余额",
     });
     await waitFor(() => expect(target).toBeEnabled());
     await user.type(target, "25.00");
-    await user.click(
-      within(dialog).getByRole("button", { name: "Save adjustment" }),
-    );
+    await user.click(within(dialog).getByRole("button", { name: "保存调整" }));
     await waitFor(() => expect(puts).toBe(1));
 
     let readStarted = false;
@@ -1818,15 +1802,15 @@ describe("Finance Transaction detail", () => {
       screen.getByRole("status", { name: "正在加载 Transaction 明细" }),
     ).toBeVisible();
     expect(
-      screen.getByRole("dialog", { name: "Edit Balance Adjustment" }),
+      screen.getByRole("dialog", { name: "编辑 Balance Adjustment" }),
     ).toBeVisible();
     expect(
-      within(dialog).getByRole("textbox", { name: "Target balance" }),
+      within(dialog).getByRole("textbox", { name: "目标余额" }),
     ).toHaveValue("25.00");
     releasePut();
     await waitFor(() => {
       expect(
-        screen.queryByRole("dialog", { name: "Edit Balance Adjustment" }),
+        screen.queryByRole("dialog", { name: "编辑 Balance Adjustment" }),
       ).not.toBeInTheDocument();
       expect(screen.getByRole("status")).toHaveTextContent(
         "已移除Balance Adjustment。",
@@ -1898,30 +1882,26 @@ describe("Finance Transaction detail", () => {
       ),
     );
     const dialog = await screen.findByRole("dialog", {
-      name: "Edit Balance Adjustment",
+      name: "编辑 Balance Adjustment",
     });
     const target = within(dialog).getByRole("textbox", {
-      name: "Target balance",
+      name: "目标余额",
     });
     await waitFor(() => expect(target).toBeEnabled());
     await user.type(target, "25.00");
-    await user.click(
-      within(dialog).getByRole("button", { name: "Save adjustment" }),
-    );
-    expect(
-      await within(dialog).findByText("Authoritative context refresh failed"),
-    ).toBeVisible();
+    await user.click(within(dialog).getByRole("button", { name: "保存调整" }));
+    expect(await within(dialog).findByText("调整上下文刷新失败")).toBeVisible();
     expect(target).toHaveValue("25.00");
     expect(
-      within(dialog).getByRole("button", { name: "Save adjustment" }),
+      within(dialog).getByRole("button", { name: "保存调整" }),
     ).toBeDisabled();
     expect(puts).toBe(1);
     await user.click(
-      within(dialog).getByRole("button", { name: "Retry context refresh" }),
+      within(dialog).getByRole("button", { name: "重试上下文刷新" }),
     );
     await waitFor(() =>
       expect(
-        within(dialog).getByRole("button", { name: "Save adjustment" }),
+        within(dialog).getByRole("button", { name: "保存调整" }),
       ).toBeEnabled(),
     );
     expect(puts).toBe(1);
@@ -1986,10 +1966,10 @@ describe("Finance Transaction detail", () => {
       "编辑",
     );
     const dialog = await screen.findByRole("dialog", {
-      name: "Edit Balance Adjustment",
+      name: "编辑 Balance Adjustment",
     });
     const target = within(dialog).getByRole("textbox", {
-      name: "Target balance",
+      name: "目标余额",
     });
     await waitFor(() => expect(target).toBeEnabled());
     await user.type(target, "60.00");
@@ -1997,20 +1977,18 @@ describe("Finance Transaction detail", () => {
       within(dialog).getByRole("combobox", { name: "Account" }),
       otherAccount.id,
     );
-    await user.clear(within(dialog).getByLabelText("Transaction date"));
+    await user.clear(within(dialog).getByLabelText("Transaction 日期"));
     await user.type(
-      within(dialog).getByLabelText("Transaction date"),
+      within(dialog).getByLabelText("Transaction 日期"),
       "2026-08-17",
     );
     await waitFor(() =>
       expect(
-        within(dialog).getByRole("button", { name: "Save adjustment" }),
+        within(dialog).getByRole("button", { name: "保存调整" }),
       ).toBeEnabled(),
     );
     expect(target).toHaveValue("60.00");
-    await user.click(
-      within(dialog).getByRole("button", { name: "Save adjustment" }),
-    );
+    await user.click(within(dialog).getByRole("button", { name: "保存调整" }));
     await waitFor(() => expect(requests).toHaveLength(1));
     expect(contexts).toContain(`${otherAccount.id}:2026-08-17`);
     expect(requests[0]).toMatchObject({
@@ -2083,16 +2061,14 @@ describe("Finance Transaction detail", () => {
       ),
     );
     let dialog = await screen.findByRole("dialog", {
-      name: "Edit Balance Adjustment",
+      name: "编辑 Balance Adjustment",
     });
     const target = within(dialog).getByRole("textbox", {
-      name: "Target balance",
+      name: "目标余额",
     });
     await waitFor(() => expect(target).toBeEnabled());
     await user.type(target, "25.00");
-    await user.click(
-      within(dialog).getByRole("button", { name: "Save adjustment" }),
-    );
+    await user.click(within(dialog).getByRole("button", { name: "保存调整" }));
     await waitFor(() => expect(puts).toBe(1));
     await act(async () => {
       await router.navigate(`/finance/transactions?ledger=${ledgerId}`);
@@ -2106,17 +2082,17 @@ describe("Finance Transaction detail", () => {
       await screen.findByRole("button", { name: /^编辑：Balance Adjustment/ }),
     );
     dialog = await screen.findByRole("dialog", {
-      name: "Edit Balance Adjustment",
+      name: "编辑 Balance Adjustment",
     });
-    expect(within(dialog).getByText(/Replacement in progress/)).toBeVisible();
+    expect(within(dialog).getByText(/正在替换此/)).toBeVisible();
     expect(
-      within(dialog).queryByRole("button", { name: "Save adjustment" }),
+      within(dialog).queryByRole("button", { name: "保存调整" }),
     ).not.toBeInTheDocument();
     expect(puts).toBe(1);
     releasePut();
     await waitFor(() =>
       expect(
-        within(dialog).getByRole("textbox", { name: "Target balance" }),
+        within(dialog).getByRole("textbox", { name: "目标余额" }),
       ).toBeEnabled(),
     );
     expect(puts).toBe(1);
@@ -2155,7 +2131,7 @@ describe("Finance Transaction detail", () => {
       await screen.findByRole("heading", { name: "Transaction 不可用" }),
     ).toBeVisible();
     expect(
-      screen.queryByRole("dialog", { name: "Edit Balance Adjustment" }),
+      screen.queryByRole("dialog", { name: "编辑 Balance Adjustment" }),
     ).not.toBeInTheDocument();
     expect(
       screen
@@ -2216,18 +2192,20 @@ describe("Finance Transaction detail", () => {
       ),
     );
     const dialog = await screen.findByRole("dialog", {
-      name: "Edit Balance Adjustment",
+      name: "编辑 Balance Adjustment",
     });
     expect(
       await within(dialog).findByText(
-        "The selected Account is unavailable. Choose an active Account.",
+        (_, element) =>
+          element?.getAttribute("data-slot") === "field-error" &&
+          element.textContent === "所选 Account 不可用。请选择启用的 Account。",
       ),
     ).toBeVisible();
     expect(
       within(dialog).getByRole("combobox", { name: "Account" }),
     ).toHaveValue(account.id);
     expect(
-      within(dialog).getByRole("button", { name: "Save adjustment" }),
+      within(dialog).getByRole("button", { name: "保存调整" }),
     ).toBeDisabled();
     expect(puts).toBe(0);
     await user.selectOptions(
@@ -2236,7 +2214,7 @@ describe("Finance Transaction detail", () => {
     );
     await waitFor(() =>
       expect(
-        within(dialog).getByRole("textbox", { name: "Target balance" }),
+        within(dialog).getByRole("textbox", { name: "目标余额" }),
       ).toBeEnabled(),
     );
     expect(
@@ -2295,37 +2273,35 @@ describe("Finance Transaction detail", () => {
       ),
     );
     const dialog = await screen.findByRole("dialog", {
-      name: "Edit Balance Adjustment",
+      name: "编辑 Balance Adjustment",
     });
     const target = within(dialog).getByRole("textbox", {
-      name: "Target balance",
+      name: "目标余额",
     });
     await waitFor(() => expect(target).toBeEnabled());
     await user.type(target, "25.00");
-    await user.clear(within(dialog).getByRole("textbox", { name: "Note" }));
+    await user.clear(within(dialog).getByRole("textbox", { name: "备注" }));
     await user.type(
-      within(dialog).getByRole("textbox", { name: "Note" }),
+      within(dialog).getByRole("textbox", { name: "备注" }),
       "Keep this draft",
     );
     expect(within(dialog).getByText("+5.00 USD")).toBeVisible();
-    await user.click(
-      within(dialog).getByRole("button", { name: "Save adjustment" }),
-    );
+    await user.click(within(dialog).getByRole("button", { name: "保存调整" }));
     await waitFor(() => expect(accountReads).toBeGreaterThan(1));
     expect(puts).toBe(1);
     expect(
       within(dialog).getByRole("combobox", { name: "Account" }),
     ).toHaveValue(account.id);
     expect(target).toHaveValue("25.00");
-    expect(within(dialog).getByRole("textbox", { name: "Note" })).toHaveValue(
+    expect(within(dialog).getByRole("textbox", { name: "备注" })).toHaveValue(
       "Keep this draft",
     );
     expect(within(dialog).queryByText("+5.00 USD")).not.toBeInTheDocument();
     expect(
-      within(dialog).getByRole("button", { name: "Save adjustment" }),
+      within(dialog).getByRole("button", { name: "保存调整" }),
     ).toBeDisabled();
     expect(
-      within(dialog).getByRole("option", { name: /unavailable/ }),
+      within(dialog).getByRole("option", { name: /不可用/ }),
     ).toBeDisabled();
     await user.selectOptions(
       within(dialog).getByRole("combobox", { name: "Account" }),
@@ -2333,10 +2309,1474 @@ describe("Finance Transaction detail", () => {
     );
     await waitFor(() =>
       expect(
-        within(dialog).getByRole("button", { name: "Save adjustment" }),
+        within(dialog).getByRole("button", { name: "保存调整" }),
       ).toBeEnabled(),
     );
     expect(puts).toBe(1);
+  });
+
+  it("offers only active alternatives and retains an archived original Balance Adjustment Account", async () => {
+    const user = userEvent.setup();
+    const originalAccount = {
+      id: account.id,
+      name: "Old cash",
+      status: "archived" as const,
+    };
+    const archivedAlternative = {
+      id: "33333333-3333-4333-8333-333333333334",
+      name: "Old savings",
+      status: "archived" as const,
+    };
+    const activeAlternative = {
+      id: otherAccount.id,
+      name: "Operating cash",
+      status: "active" as const,
+    };
+    const baseAdjustment = transactions[3] as Extract<
+      FinanceTransactionResponse,
+      { kind: "balanceAdjustment" }
+    >;
+    const adjustment = {
+      ...baseAdjustment,
+      account: originalAccount,
+    } satisfies FinanceTransactionResponse;
+    const accountsFixture = [
+      fullAccountRecord(originalAccount),
+      fullAccountRecord(archivedAlternative),
+      fullAccountRecord(activeAlternative),
+    ];
+    const puts: unknown[] = [];
+    mockLedger();
+    server.use(
+      getGetFinanceTransactionMockHandler(adjustment),
+      getListFinanceAccountsMockHandler(accountsFixture),
+      getListFinanceCategoriesMockHandler([]),
+      getListFinanceCurrenciesMockHandler([{ code: "USD", minorUnit: 2 }]),
+      getListFinanceTransactionsMockHandler({
+        items: [adjustment],
+        nextCursor: null,
+      }),
+      http.get(
+        "*/api/finance/ledgers/:ledgerId/accounts/:accountId/balance-adjustment-context",
+        ({ params, request }) => {
+          const selectedAccount = accountsFixture.find(
+            (item) => item.id === params.accountId,
+          )!;
+          return HttpResponse.json({
+            account: {
+              id: selectedAccount.id,
+              name: selectedAccount.name,
+              status: selectedAccount.status,
+            },
+            accountNature: "asset",
+            derivedComparisonBalance: { amount: "25.00", currency: "USD" },
+            transactionDate: new URL(request.url).searchParams.get(
+              "transactionDate",
+            ),
+          });
+        },
+      ),
+      http.put(
+        "*/api/finance/ledgers/:ledgerId/balance-adjustments/:transactionId",
+        async ({ request }) => {
+          puts.push(await request.json());
+          return HttpResponse.json({
+            outcome: "updated",
+            transaction: { ...adjustment, account: activeAlternative },
+          });
+        },
+      ),
+    );
+    renderRoute(`/finance/transactions/${transactionId}?ledger=${ledgerId}`);
+    await user.click(
+      await screen.findByRole(
+        "button",
+        { name: /^编辑：Balance Adjustment/ },
+        { timeout: 5_000 },
+      ),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "编辑 Balance Adjustment",
+    });
+    const accountSelect = within(dialog).getByRole("combobox", {
+      name: "Account",
+    });
+    expect(accountSelect).toHaveValue(originalAccount.id);
+    await waitFor(() =>
+      expect(
+        within(accountSelect).getByRole("option", {
+          name: /Old cash.*已归档/,
+        }),
+      ).toBeInTheDocument(),
+    );
+    await waitFor(() =>
+      expect(
+        within(accountSelect).getByRole("option", {
+          name: /Operating cash/,
+        }),
+      ).toBeInTheDocument(),
+    );
+    expect(
+      within(accountSelect).queryByRole("option", { name: /Old savings/ }),
+    ).not.toBeInTheDocument();
+    const target = within(dialog).getByRole("textbox", {
+      name: "目标余额",
+    });
+    await waitFor(() => expect(target).toBeEnabled());
+    await user.selectOptions(accountSelect, activeAlternative.id);
+    await waitFor(() => expect(target).toBeEnabled());
+    await user.type(target, "30.00");
+    await user.click(within(dialog).getByRole("button", { name: "保存调整" }));
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0]).toMatchObject({
+      accountId: activeAlternative.id,
+      expectedDerivedBalance: { amount: "25.00", currency: "USD" },
+      targetBalance: { amount: "30.00", currency: "USD" },
+    });
+    expect(await findStatusText("已更新Balance Adjustment。")).toBeVisible();
+  });
+
+  it("validates signed targets, currency precision and note in replacement without sending PUT", async () => {
+    const user = userEvent.setup();
+    const adjustment = transactions[3]!;
+    const puts: unknown[] = [];
+    mockLedger();
+    mockEditReferences();
+    server.use(
+      getGetFinanceTransactionMockHandler(adjustment),
+      http.get(
+        "*/api/finance/ledgers/:ledgerId/accounts/:accountId/balance-adjustment-context",
+        () =>
+          HttpResponse.json({
+            account,
+            accountNature: "asset",
+            derivedComparisonBalance: { amount: "25.00", currency: "USD" },
+            transactionDate: adjustment.transactionDate,
+          }),
+      ),
+      http.put(
+        "*/api/finance/ledgers/:ledgerId/balance-adjustments/:transactionId",
+        async ({ request }) => {
+          puts.push(await request.json());
+          return HttpResponse.json({
+            outcome: "updated",
+            transaction: { ...adjustment, note: "Replacement note" },
+          });
+        },
+      ),
+    );
+    renderRoute(`/finance/transactions/${transactionId}?ledger=${ledgerId}`);
+    await user.click(
+      await screen.findByRole(
+        "button",
+        { name: /^编辑：Balance Adjustment/ },
+        { timeout: 5_000 },
+      ),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "编辑 Balance Adjustment",
+    });
+    const target = within(dialog).getByRole("textbox", {
+      name: "目标余额",
+    });
+    await waitFor(() => expect(target).toBeEnabled());
+    const form = target.closest("form")!;
+    const note = within(dialog).getByRole("textbox", { name: "备注" });
+
+    await user.type(target, "12.345");
+    fireEvent.submit(form);
+    expect(
+      within(dialog).getByText("USD 余额最多支持 2 位小数。"),
+    ).toBeVisible();
+    expect(target).toHaveFocus();
+    expect(puts).toEqual([]);
+
+    await user.clear(target);
+    await user.type(target, "12.");
+    fireEvent.submit(form);
+    expect(
+      within(dialog).getByText("请输入带符号或不带符号的普通十进制目标余额。"),
+    ).toBeVisible();
+    expect(target).toHaveFocus();
+    expect(puts).toEqual([]);
+
+    await user.clear(target);
+    await user.type(target, "-12.50");
+    fireEvent.change(note, { target: { value: "x".repeat(501) } });
+    fireEvent.submit(form);
+    expect(within(dialog).getByText("备注不能超过 500 个字符。")).toBeVisible();
+    expect(note).toHaveFocus();
+    expect(puts).toEqual([]);
+    expect(
+      within(dialog).getByRole("button", { name: "保存调整" }),
+    ).toBeEnabled();
+
+    fireEvent.change(note, { target: { value: "  Replacement note  " } });
+    await user.click(within(dialog).getByRole("button", { name: "保存调整" }));
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0]).toEqual({
+      accountId: account.id,
+      expectedAccountNature: "asset",
+      expectedDerivedBalance: { amount: "25.00", currency: "USD" },
+      note: "Replacement note",
+      targetBalance: { amount: "-12.50", currency: "USD" },
+      transactionDate: "2026-08-16",
+    });
+    expect(await findStatusText("已更新Balance Adjustment。")).toBeVisible();
+  });
+
+  it("blocks a passively archived replacement Account until explicit reselection", async () => {
+    const user = userEvent.setup();
+    const activeOriginal = {
+      id: account.id,
+      name: "Operating cash",
+      status: "active" as const,
+    };
+    const activeAlternative = {
+      id: otherAccount.id,
+      name: "Reserve cash",
+      status: "active" as const,
+    };
+    const baseAdjustment = transactions[3] as Extract<
+      FinanceTransactionResponse,
+      { kind: "balanceAdjustment" }
+    >;
+    const adjustment = {
+      ...baseAdjustment,
+      account: activeOriginal,
+    } satisfies FinanceTransactionResponse;
+    let archived = false;
+    const accountsFixture = () => [
+      fullAccountRecord(
+        archived ? { ...activeOriginal, status: "archived" } : activeOriginal,
+      ),
+      fullAccountRecord(activeAlternative),
+    ];
+    const puts: unknown[] = [];
+    mockLedger();
+    server.use(
+      getGetFinanceTransactionMockHandler(adjustment),
+      http.get("*/api/finance/ledgers/:ledgerId/accounts", () =>
+        HttpResponse.json(accountsFixture()),
+      ),
+      getListFinanceCategoriesMockHandler([]),
+      getListFinanceCurrenciesMockHandler([{ code: "USD", minorUnit: 2 }]),
+      http.get(
+        "*/api/finance/ledgers/:ledgerId/accounts/:accountId/balance-adjustment-context",
+        ({ params, request }) => {
+          const selectedAccount = accountsFixture().find(
+            (item) => item.id === params.accountId,
+          )!;
+          return HttpResponse.json({
+            account: {
+              id: selectedAccount.id,
+              name: selectedAccount.name,
+              status: selectedAccount.status,
+            },
+            accountNature: "asset",
+            derivedComparisonBalance: { amount: "25.00", currency: "USD" },
+            transactionDate: new URL(request.url).searchParams.get(
+              "transactionDate",
+            ),
+          });
+        },
+      ),
+      http.put(
+        "*/api/finance/ledgers/:ledgerId/balance-adjustments/:transactionId",
+        async ({ request }) => {
+          puts.push(await request.json());
+          return HttpResponse.json({
+            outcome: "updated",
+            transaction: {
+              ...adjustment,
+              account: activeAlternative,
+              correctionDelta: { amount: "5.00", currency: "USD" },
+            },
+          });
+        },
+      ),
+    );
+    const { queryClient } = renderRoute(
+      `/finance/transactions/${transactionId}?ledger=${ledgerId}`,
+    );
+    await user.click(
+      await screen.findByRole(
+        "button",
+        { name: /^编辑：Balance Adjustment/ },
+        { timeout: 5_000 },
+      ),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "编辑 Balance Adjustment",
+    });
+    const target = within(dialog).getByRole("textbox", {
+      name: "目标余额",
+    });
+    await waitFor(() => expect(target).toBeEnabled());
+    const note = within(dialog).getByRole("textbox", { name: "备注" });
+    await user.type(target, "30.00");
+    await user.clear(note);
+    await user.type(note, "Keep passive draft");
+    expect(within(dialog).getByText("+5.00 USD")).toBeVisible();
+
+    archived = true;
+    await act(async () => {
+      await queryClient.refetchQueries({
+        queryKey: getListFinanceAccountsQueryKey(ledgerId),
+        exact: true,
+      });
+    });
+    expect(
+      await within(dialog).findByText(
+        (_, element) =>
+          element?.getAttribute("data-slot") === "field-error" &&
+          element.textContent ===
+            "所选 Account Operating cash 已归档。请选择其他启用的 Account；目标余额和备注已保留。",
+      ),
+    ).toBeVisible();
+    expect(within(dialog).queryByText("+5.00 USD")).not.toBeInTheDocument();
+    expect(target).toBeDisabled();
+    expect(target).toHaveValue("30.00");
+    expect(note).toHaveValue("Keep passive draft");
+    expect(
+      within(dialog).getByRole("button", { name: "保存调整" }),
+    ).toBeDisabled();
+    expect(puts).toEqual([]);
+
+    const accountSelect = within(dialog).getByRole("combobox", {
+      name: "Account",
+    });
+    await user.selectOptions(accountSelect, activeAlternative.id);
+    await waitFor(() => expect(target).toBeEnabled());
+    expect(target).toHaveValue("30.00");
+    expect(note).toHaveValue("Keep passive draft");
+    expect(within(dialog).getByText("+5.00 USD")).toBeVisible();
+    await user.click(within(dialog).getByRole("button", { name: "保存调整" }));
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0]).toMatchObject({
+      accountId: activeAlternative.id,
+      expectedDerivedBalance: { amount: "25.00", currency: "USD" },
+      targetBalance: { amount: "30.00", currency: "USD" },
+    });
+  });
+
+  it("uses the latest context after replacement conflict and blocks stale preview during a later refresh", async () => {
+    const user = userEvent.setup();
+    const adjustment = transactions[3]!;
+    let contextReads = 0;
+    let backgroundStarted = false;
+    let releaseBackground!: () => void;
+    const backgroundGate = new Promise<void>((resolve) => {
+      releaseBackground = resolve;
+    });
+    const puts: unknown[] = [];
+    mockLedger();
+    mockEditReferences();
+    server.use(
+      getGetFinanceTransactionMockHandler(adjustment),
+      http.get(
+        "*/api/finance/ledgers/:ledgerId/accounts/:accountId/balance-adjustment-context",
+        async ({ request }) => {
+          contextReads += 1;
+          if (contextReads >= 3) {
+            backgroundStarted = true;
+            await backgroundGate;
+          }
+          return HttpResponse.json({
+            account,
+            accountNature: contextReads >= 3 ? "liability" : "asset",
+            derivedComparisonBalance: {
+              amount:
+                contextReads === 1
+                  ? "20.00"
+                  : contextReads === 2
+                    ? "24.00"
+                    : "26.50",
+              currency: "USD",
+            },
+            transactionDate: new URL(request.url).searchParams.get(
+              "transactionDate",
+            ),
+          });
+        },
+      ),
+      http.put(
+        "*/api/finance/ledgers/:ledgerId/balance-adjustments/:transactionId",
+        async ({ request }) => {
+          puts.push(await request.json());
+          if (puts.length === 1)
+            return HttpResponse.json(
+              {
+                code: "account_balance_changed",
+                detail: "Balance changed.",
+                status: 409,
+                title: "Conflict",
+                type: "about:blank",
+              },
+              { status: 409 },
+            );
+          return HttpResponse.json({
+            outcome: "updated",
+            transaction: {
+              ...adjustment,
+              note: "Keep latest context",
+              correctionDelta: { amount: "-1.50", currency: "USD" },
+            },
+          });
+        },
+      ),
+    );
+    const { queryClient } = renderRoute(
+      `/finance/transactions/${transactionId}?ledger=${ledgerId}`,
+    );
+    await user.click(
+      await screen.findByRole(
+        "button",
+        { name: /^编辑：Balance Adjustment/ },
+        { timeout: 5_000 },
+      ),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "编辑 Balance Adjustment",
+    });
+    const target = within(dialog).getByRole("textbox", {
+      name: "目标余额",
+    });
+    await waitFor(() => expect(target).toBeEnabled());
+    const note = within(dialog).getByRole("textbox", { name: "备注" });
+    const save = within(dialog).getByRole("button", { name: "保存调整" });
+    await user.type(target, "25.00");
+    await user.clear(note);
+    await user.type(note, "Keep latest context");
+    expect(within(dialog).getByText("+5.00 USD")).toBeVisible();
+    await user.click(save);
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(await within(dialog).findByText("24.00 USD")).toBeVisible();
+    expect(within(dialog).getByText("+1.00 USD")).toBeVisible();
+    expect(await within(dialog).findByText(/余额已变化/)).toBeVisible();
+    expect(
+      within(dialog).getByText("推导比较余额已从 20.00 USD 变为 24.00 USD。"),
+    ).toBeVisible();
+    await waitFor(() => expect(target).toHaveFocus());
+    expect(target).toHaveValue("25.00");
+    expect(note).toHaveValue("Keep latest context");
+    expect(contextReads).toBe(2);
+
+    note.focus();
+    expect(note).toHaveFocus();
+    act(() => {
+      void queryClient.refetchQueries({
+        queryKey: getGetBalanceAdjustmentContextQueryKey(ledgerId, account.id, {
+          transactionDate: adjustment.transactionDate,
+          replacingTransactionId: transactionId,
+        }),
+        exact: true,
+      });
+    });
+    await waitFor(() => expect(backgroundStarted).toBe(true));
+    expect(within(dialog).queryByText("+1.00 USD")).not.toBeInTheDocument();
+    expect(target).toBeDisabled();
+    expect(save).toBeDisabled();
+    expect(target).toHaveValue("25.00");
+    expect(note).toHaveValue("Keep latest context");
+    expect(note).toHaveFocus();
+    expect(
+      within(dialog).getByText(
+        (_, element) =>
+          element?.textContent === "正在刷新 Balance Adjustment 上下文…",
+      ),
+    ).toBeVisible();
+    await act(async () => {
+      releaseBackground();
+      await Promise.resolve();
+    });
+    expect(await within(dialog).findByText("26.50 USD")).toBeVisible();
+    expect(within(dialog).getByText("负债")).toBeVisible();
+    expect(
+      within(dialog).getByText("推导比较余额已从 20.00 USD 变为 26.50 USD。"),
+    ).toBeVisible();
+    expect(within(dialog).getByText(/性质已从资产变为负债/)).toBeVisible();
+    expect(within(dialog).getByText("-1.50 USD")).toBeVisible();
+    await waitFor(() => expect(target).toBeEnabled());
+    expect(save).toBeEnabled();
+    expect(note).toHaveFocus();
+    await user.click(save);
+    await waitFor(() => expect(puts).toHaveLength(2));
+    expect(puts[0]).toMatchObject({
+      expectedAccountNature: "asset",
+      expectedDerivedBalance: { amount: "20.00", currency: "USD" },
+      note: "Keep latest context",
+      targetBalance: { amount: "25.00", currency: "USD" },
+    });
+    expect(puts[1]).toMatchObject({
+      expectedAccountNature: "liability",
+      expectedDerivedBalance: { amount: "26.50", currency: "USD" },
+      note: "Keep latest context",
+      targetBalance: { amount: "25.00", currency: "USD" },
+    });
+    expect(await findStatusText("已更新Balance Adjustment。")).toBeVisible();
+  });
+
+  it("hides replacement preview when a later context refresh fails and recovers through retry", async () => {
+    const user = userEvent.setup();
+    const adjustment = transactions[3]!;
+    let contextReads = 0;
+    const puts: unknown[] = [];
+    mockLedger();
+    mockEditReferences();
+    server.use(
+      getGetFinanceTransactionMockHandler(adjustment),
+      http.get(
+        "*/api/finance/ledgers/:ledgerId/accounts/:accountId/balance-adjustment-context",
+        ({ request }) => {
+          contextReads += 1;
+          if (contextReads === 3)
+            return HttpResponse.json(
+              {
+                code: "database_unavailable",
+                detail: "Unavailable",
+                status: 503,
+                title: "Service Unavailable",
+                type: "about:blank",
+              },
+              { status: 503 },
+            );
+          return HttpResponse.json({
+            account,
+            accountNature: "asset",
+            derivedComparisonBalance: {
+              amount:
+                contextReads === 1
+                  ? "20.00"
+                  : contextReads === 2
+                    ? "24.00"
+                    : "26.00",
+              currency: "USD",
+            },
+            transactionDate: new URL(request.url).searchParams.get(
+              "transactionDate",
+            ),
+          });
+        },
+      ),
+      http.put(
+        "*/api/finance/ledgers/:ledgerId/balance-adjustments/:transactionId",
+        async ({ request }) => {
+          puts.push(await request.json());
+          if (puts.length === 1)
+            return HttpResponse.json(
+              {
+                code: "account_balance_changed",
+                detail: "Balance changed.",
+                status: 409,
+                title: "Conflict",
+                type: "about:blank",
+              },
+              { status: 409 },
+            );
+          return HttpResponse.json({
+            outcome: "updated",
+            transaction: {
+              ...adjustment,
+              note: "Keep failed refresh",
+              correctionDelta: { amount: "-1.00", currency: "USD" },
+            },
+          });
+        },
+      ),
+    );
+    const { queryClient } = renderRoute(
+      `/finance/transactions/${transactionId}?ledger=${ledgerId}`,
+    );
+    await user.click(
+      await screen.findByRole(
+        "button",
+        { name: /^编辑：Balance Adjustment/ },
+        { timeout: 5_000 },
+      ),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "编辑 Balance Adjustment",
+    });
+    const target = within(dialog).getByRole("textbox", {
+      name: "目标余额",
+    });
+    await waitFor(() => expect(target).toBeEnabled());
+    const note = within(dialog).getByRole("textbox", { name: "备注" });
+    const save = within(dialog).getByRole("button", { name: "保存调整" });
+    await user.type(target, "25.00");
+    await user.clear(note);
+    await user.type(note, "Keep failed refresh");
+    await user.click(save);
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(await within(dialog).findByText("24.00 USD")).toBeVisible();
+    expect(within(dialog).getByText("+1.00 USD")).toBeVisible();
+    expect(contextReads).toBe(2);
+
+    await act(async () => {
+      await queryClient.refetchQueries({
+        queryKey: getGetBalanceAdjustmentContextQueryKey(ledgerId, account.id, {
+          transactionDate: adjustment.transactionDate,
+          replacingTransactionId: transactionId,
+        }),
+        exact: true,
+      });
+    });
+    expect(await within(dialog).findByText("无法加载调整上下文")).toBeVisible();
+    expect(within(dialog).queryByText("+1.00 USD")).not.toBeInTheDocument();
+    expect(target).toBeDisabled();
+    expect(save).toBeDisabled();
+    expect(target).toHaveValue("25.00");
+    expect(note).toHaveValue("Keep failed refresh");
+    expect(contextReads).toBe(3);
+    expect(puts).toHaveLength(1);
+
+    await user.click(
+      within(dialog).getByRole("button", { name: "重试上下文" }),
+    );
+    expect(await within(dialog).findByText("26.00 USD")).toBeVisible();
+    expect(within(dialog).getByText("-1.00 USD")).toBeVisible();
+    expect(
+      within(dialog).getByText("推导比较余额已从 20.00 USD 变为 26.00 USD。"),
+    ).toBeVisible();
+    await waitFor(() => expect(target).toBeEnabled());
+    expect(save).toBeEnabled();
+    expect(contextReads).toBe(4);
+    expect(puts).toHaveLength(1);
+    await user.click(save);
+    await waitFor(() => expect(puts).toHaveLength(2));
+    expect(puts[1]).toMatchObject({
+      expectedDerivedBalance: { amount: "26.00", currency: "USD" },
+      targetBalance: { amount: "25.00", currency: "USD" },
+      note: "Keep failed refresh",
+    });
+  });
+
+  it("moves focus through replacement conflict refresh success, failure, repeated failure and retry success", async () => {
+    const user = userEvent.setup();
+    const adjustment = transactions[3]!;
+    let contextReads = 0;
+    let releaseFinal!: () => void;
+    const finalGate = new Promise<void>((resolve) => {
+      releaseFinal = resolve;
+    });
+    const puts: unknown[] = [];
+    mockLedger();
+    mockEditReferences();
+    server.use(
+      getGetFinanceTransactionMockHandler(adjustment),
+      http.get(
+        "*/api/finance/ledgers/:ledgerId/accounts/:accountId/balance-adjustment-context",
+        async ({ request }) => {
+          contextReads += 1;
+          if (contextReads === 3 || contextReads === 4)
+            return HttpResponse.json(
+              {
+                code: "database_unavailable",
+                detail: "Unavailable",
+                status: 503,
+                title: "Service Unavailable",
+                type: "about:blank",
+              },
+              { status: 503 },
+            );
+          if (contextReads === 5) await finalGate;
+          return HttpResponse.json({
+            account,
+            accountNature: "asset",
+            derivedComparisonBalance: {
+              amount:
+                contextReads === 1
+                  ? "20.00"
+                  : contextReads === 2
+                    ? "24.00"
+                    : "26.00",
+              currency: "USD",
+            },
+            transactionDate: new URL(request.url).searchParams.get(
+              "transactionDate",
+            ),
+          });
+        },
+      ),
+      http.put(
+        "*/api/finance/ledgers/:ledgerId/balance-adjustments/:transactionId",
+        async ({ request }) => {
+          puts.push(await request.json());
+          if (puts.length < 3)
+            return HttpResponse.json(
+              {
+                code: "account_balance_changed",
+                detail: "Balance changed.",
+                status: 409,
+                title: "Conflict",
+                type: "about:blank",
+              },
+              { status: 409 },
+            );
+          return HttpResponse.json({
+            outcome: "updated",
+            transaction: {
+              ...adjustment,
+              note: "Focus draft",
+              correctionDelta: { amount: "-1.00", currency: "USD" },
+            },
+          });
+        },
+      ),
+    );
+    renderRoute(`/finance/transactions/${transactionId}?ledger=${ledgerId}`);
+    await user.click(
+      await screen.findByRole(
+        "button",
+        { name: /^编辑：Balance Adjustment/ },
+        { timeout: 5_000 },
+      ),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "编辑 Balance Adjustment",
+    });
+    const target = within(dialog).getByRole("textbox", {
+      name: "目标余额",
+    });
+    await waitFor(() => expect(target).toBeEnabled());
+    const note = within(dialog).getByRole("textbox", { name: "备注" });
+    const save = within(dialog).getByRole("button", { name: "保存调整" });
+    await user.type(target, "25.00");
+    await user.clear(note);
+    await user.type(note, "Focus draft");
+    await user.click(save);
+    expect(await within(dialog).findByText("24.00 USD")).toBeVisible();
+    await waitFor(() => expect(target).toBeEnabled());
+    await waitFor(() => expect(target).toHaveFocus());
+    expect(contextReads).toBe(2);
+    expect(target).toHaveValue("25.00");
+    expect(note).toHaveValue("Focus draft");
+
+    await user.click(save);
+    expect(await within(dialog).findByText("调整上下文刷新失败")).toBeVisible();
+    const firstRetry = within(dialog).getByRole("button", {
+      name: "重试上下文刷新",
+    });
+    await waitFor(() => expect(firstRetry).toHaveFocus());
+    expect(target).toBeDisabled();
+    expect(target).toHaveValue("25.00");
+    expect(note).toHaveValue("Focus draft");
+    expect(puts).toHaveLength(2);
+    expect(contextReads).toBe(3);
+
+    await user.click(firstRetry);
+    await waitFor(() => expect(contextReads).toBe(4));
+    const secondRetry = await within(dialog).findByRole("button", {
+      name: "重试上下文刷新",
+    });
+    await waitFor(() => expect(secondRetry).toHaveFocus());
+    expect(target).toBeDisabled();
+    expect(target).toHaveValue("25.00");
+    expect(note).toHaveValue("Focus draft");
+
+    await user.click(secondRetry);
+    expect(
+      await within(dialog).findByText(
+        (_, element) =>
+          element?.textContent === "正在刷新 Balance Adjustment 上下文…",
+      ),
+    ).toBeVisible();
+    expect(target).toBeDisabled();
+    expect(target).not.toHaveFocus();
+    expect(contextReads).toBe(5);
+    await act(async () => {
+      releaseFinal();
+      await Promise.resolve();
+    });
+    expect(await within(dialog).findByText("26.00 USD")).toBeVisible();
+    await waitFor(() => expect(target).toBeEnabled());
+    await waitFor(() => expect(target).toHaveFocus());
+    expect(target).toHaveValue("25.00");
+    expect(note).toHaveValue("Focus draft");
+    expect(within(dialog).getByText("-1.00 USD")).toBeVisible();
+    await user.click(save);
+    await waitFor(() => expect(puts).toHaveLength(3));
+    expect(puts[2]).toMatchObject({
+      expectedDerivedBalance: { amount: "26.00", currency: "USD" },
+      targetBalance: { amount: "25.00", currency: "USD" },
+      note: "Focus draft",
+    });
+  });
+
+  it("does not steal focus from another field when a delayed retry refresh succeeds", async () => {
+    const user = userEvent.setup();
+    const adjustment = transactions[3]!;
+    let contextReads = 0;
+    let releaseRetry!: () => void;
+    const retryGate = new Promise<void>((resolve) => {
+      releaseRetry = resolve;
+    });
+    mockLedger();
+    mockEditReferences();
+    server.use(
+      getGetFinanceTransactionMockHandler(adjustment),
+      http.get(
+        "*/api/finance/ledgers/:ledgerId/accounts/:accountId/balance-adjustment-context",
+        async ({ request }) => {
+          contextReads += 1;
+          if (contextReads === 2)
+            return HttpResponse.json(
+              {
+                code: "database_unavailable",
+                detail: "Unavailable",
+                status: 503,
+                title: "Service Unavailable",
+                type: "about:blank",
+              },
+              { status: 503 },
+            );
+          if (contextReads === 3) await retryGate;
+          return HttpResponse.json({
+            account,
+            accountNature: "asset",
+            derivedComparisonBalance: {
+              amount: contextReads === 1 ? "20.00" : "24.00",
+              currency: "USD",
+            },
+            transactionDate: new URL(request.url).searchParams.get(
+              "transactionDate",
+            ),
+          });
+        },
+      ),
+      http.put(
+        "*/api/finance/ledgers/:ledgerId/balance-adjustments/:transactionId",
+        () =>
+          HttpResponse.json(
+            {
+              code: "account_balance_changed",
+              detail: "Balance changed.",
+              status: 409,
+              title: "Conflict",
+              type: "about:blank",
+            },
+            { status: 409 },
+          ),
+      ),
+    );
+    renderRoute(`/finance/transactions/${transactionId}?ledger=${ledgerId}`);
+    await user.click(
+      await screen.findByRole(
+        "button",
+        { name: /^编辑：Balance Adjustment/ },
+        { timeout: 5_000 },
+      ),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "编辑 Balance Adjustment",
+    });
+    const target = within(dialog).getByRole("textbox", {
+      name: "目标余额",
+    });
+    await waitFor(() => expect(target).toBeEnabled());
+    const note = within(dialog).getByRole("textbox", { name: "备注" });
+    await user.type(target, "25.00");
+    await user.click(within(dialog).getByRole("button", { name: "保存调整" }));
+    const retry = await within(dialog).findByRole("button", {
+      name: "重试上下文刷新",
+    });
+    await waitFor(() => expect(retry).toHaveFocus());
+    await user.click(retry);
+    expect(contextReads).toBe(3);
+    note.focus();
+    expect(note).toHaveFocus();
+    await act(async () => {
+      releaseRetry();
+      await Promise.resolve();
+    });
+    expect(await within(dialog).findByText("24.00 USD")).toBeVisible();
+    await waitFor(() => expect(target).toBeEnabled());
+    expect(note).toHaveFocus();
+    expect(target).not.toHaveFocus();
+  });
+
+  it("ignores a late conflict refresh after the draft identity changes and keeps date focus", async () => {
+    const user = userEvent.setup();
+    const adjustment = transactions[3]!;
+    let contextReads = 0;
+    let releaseRetry!: () => void;
+    const retryGate = new Promise<void>((resolve) => {
+      releaseRetry = resolve;
+    });
+    mockLedger();
+    mockEditReferences();
+    server.use(
+      getGetFinanceTransactionMockHandler(adjustment),
+      http.get(
+        "*/api/finance/ledgers/:ledgerId/accounts/:accountId/balance-adjustment-context",
+        async ({ request }) => {
+          contextReads += 1;
+          const transactionDate = new URL(request.url).searchParams.get(
+            "transactionDate",
+          );
+          if (contextReads === 2)
+            return HttpResponse.json(
+              {
+                code: "database_unavailable",
+                detail: "Unavailable",
+                status: 503,
+                title: "Service Unavailable",
+                type: "about:blank",
+              },
+              { status: 503 },
+            );
+          if (contextReads === 3) await retryGate;
+          return HttpResponse.json({
+            account,
+            accountNature: "asset",
+            derivedComparisonBalance: {
+              amount: contextReads >= 4 ? "30.00" : "24.00",
+              currency: "USD",
+            },
+            transactionDate,
+          });
+        },
+      ),
+      http.put(
+        "*/api/finance/ledgers/:ledgerId/balance-adjustments/:transactionId",
+        () =>
+          HttpResponse.json(
+            {
+              code: "account_balance_changed",
+              detail: "Balance changed.",
+              status: 409,
+              title: "Conflict",
+              type: "about:blank",
+            },
+            { status: 409 },
+          ),
+      ),
+    );
+    renderRoute(`/finance/transactions/${transactionId}?ledger=${ledgerId}`);
+    await user.click(
+      await screen.findByRole(
+        "button",
+        { name: /^编辑：Balance Adjustment/ },
+        { timeout: 5_000 },
+      ),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "编辑 Balance Adjustment",
+    });
+    const target = within(dialog).getByRole("textbox", {
+      name: "目标余额",
+    });
+    await waitFor(() => expect(target).toBeEnabled());
+    await user.type(target, "25.00");
+    await user.click(within(dialog).getByRole("button", { name: "保存调整" }));
+    const retry = await within(dialog).findByRole("button", {
+      name: "重试上下文刷新",
+    });
+    await waitFor(() => expect(retry).toHaveFocus());
+    await user.click(retry);
+    expect(contextReads).toBe(3);
+    const dateInput = within(dialog).getByLabelText("Transaction 日期");
+    dateInput.focus();
+    fireEvent.change(dateInput, { target: { value: "2026-08-17" } });
+    await waitFor(() => expect(contextReads).toBeGreaterThanOrEqual(4));
+    expect(await within(dialog).findByText("30.00 USD")).toBeVisible();
+    expect(within(dialog).queryByText("24.00 USD")).not.toBeInTheDocument();
+    expect(within(dialog).getByText("-5.00 USD")).toBeVisible();
+    await act(async () => {
+      releaseRetry();
+      await Promise.resolve();
+    });
+    expect(within(dialog).queryByText("24.00 USD")).not.toBeInTheDocument();
+    expect(within(dialog).getByText("30.00 USD")).toBeVisible();
+    expect(within(dialog).getByText("-5.00 USD")).toBeVisible();
+    expect(dateInput).toHaveFocus();
+  });
+
+  it("clears the target when switching to another currency Account and submits exact new currency", async () => {
+    const user = userEvent.setup();
+    const cnyAccountId = "22222222-2222-4222-8222-222222222227";
+    const usdAccount = {
+      id: account.id,
+      name: "Dollar cash",
+      status: "active" as const,
+    };
+    const cnyAccount = {
+      id: cnyAccountId,
+      name: "Yuan cash",
+      status: "active" as const,
+    };
+    const baseAdjustment = transactions[3] as Extract<
+      FinanceTransactionResponse,
+      { kind: "balanceAdjustment" }
+    >;
+    const adjustment = {
+      ...baseAdjustment,
+      account: usdAccount,
+    } satisfies FinanceTransactionResponse;
+    const accountsFixture = [
+      fullAccountRecord(usdAccount),
+      fullAccountRecord({ ...cnyAccount, currency: "CNY" }),
+    ];
+    const puts: unknown[] = [];
+    mockLedger();
+    server.use(
+      getGetFinanceTransactionMockHandler(adjustment),
+      getListFinanceAccountsMockHandler(accountsFixture),
+      getListFinanceCategoriesMockHandler([]),
+      getListFinanceCurrenciesMockHandler([
+        { code: "CNY", minorUnit: 2 },
+        { code: "USD", minorUnit: 2 },
+      ]),
+      http.get(
+        "*/api/finance/ledgers/:ledgerId/accounts/:accountId/balance-adjustment-context",
+        ({ params, request }) => {
+          const selectedAccount = accountsFixture.find(
+            (item) => item.id === params.accountId,
+          )!;
+          return HttpResponse.json({
+            account: {
+              id: selectedAccount.id,
+              name: selectedAccount.name,
+              status: selectedAccount.status,
+            },
+            accountNature: "asset",
+            derivedComparisonBalance: {
+              amount: selectedAccount.currency === "CNY" ? "100.00" : "20.00",
+              currency: selectedAccount.currency,
+            },
+            transactionDate: new URL(request.url).searchParams.get(
+              "transactionDate",
+            ),
+          });
+        },
+      ),
+      http.put(
+        "*/api/finance/ledgers/:ledgerId/balance-adjustments/:transactionId",
+        async ({ request }) => {
+          puts.push(await request.json());
+          return HttpResponse.json({
+            outcome: "updated",
+            transaction: {
+              ...adjustment,
+              account: cnyAccount,
+              correctionDelta: { amount: "50.00", currency: "CNY" },
+            },
+          });
+        },
+      ),
+    );
+    renderRoute(`/finance/transactions/${transactionId}?ledger=${ledgerId}`);
+    await user.click(
+      await screen.findByRole(
+        "button",
+        { name: /^编辑：Balance Adjustment/ },
+        { timeout: 5_000 },
+      ),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "编辑 Balance Adjustment",
+    });
+    const accountSelect = within(dialog).getByRole("combobox", {
+      name: "Account",
+    });
+    await waitFor(() => expect(accountSelect).toHaveValue(usdAccount.id));
+    const target = within(dialog).getByRole("textbox", {
+      name: "目标余额",
+    });
+    await waitFor(() => expect(target).toBeEnabled());
+    const note = within(dialog).getByRole("textbox", { name: "备注" });
+    await user.type(target, "30.00");
+    await user.clear(note);
+    await user.type(note, "Keep target note");
+    expect(within(dialog).getByText("+10.00 USD")).toBeVisible();
+
+    await user.selectOptions(accountSelect, cnyAccountId);
+    expect(target).toHaveValue("");
+    expect(
+      within(dialog).getByRole("button", { name: "保存调整" }),
+    ).toBeDisabled();
+    expect(within(dialog).queryByText("+50.00 CNY")).not.toBeInTheDocument();
+    expect(await within(dialog).findByText("100.00 CNY")).toBeVisible();
+    await waitFor(() => expect(target).toBeEnabled());
+    expect(note).toHaveValue("Keep target note");
+    await user.type(target, "150.00");
+    expect(within(dialog).getByText("+50.00 CNY")).toBeVisible();
+    await user.click(within(dialog).getByRole("button", { name: "保存调整" }));
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0]).toEqual({
+      accountId: cnyAccountId,
+      expectedAccountNature: "asset",
+      expectedDerivedBalance: { amount: "100.00", currency: "CNY" },
+      note: "Keep target note",
+      targetBalance: { amount: "150.00", currency: "CNY" },
+      transactionDate: adjustment.transactionDate,
+    });
+  });
+
+  it("blocks replacement when the context currency differs from the selected Account currency", async () => {
+    const user = userEvent.setup();
+    const adjustment = transactions[3]!;
+    let mismatch = true;
+    const puts: unknown[] = [];
+    mockLedger();
+    mockEditReferences();
+    server.use(
+      getGetFinanceTransactionMockHandler(adjustment),
+      http.get(
+        "*/api/finance/ledgers/:ledgerId/accounts/:accountId/balance-adjustment-context",
+        ({ request }) =>
+          HttpResponse.json({
+            account,
+            accountNature: "asset",
+            derivedComparisonBalance: mismatch
+              ? { amount: "20.00", currency: "CNY" }
+              : { amount: "25.00", currency: "USD" },
+            transactionDate: new URL(request.url).searchParams.get(
+              "transactionDate",
+            ),
+          }),
+      ),
+      http.put(
+        "*/api/finance/ledgers/:ledgerId/balance-adjustments/:transactionId",
+        async ({ request }) => {
+          puts.push(await request.json());
+          return HttpResponse.json({
+            outcome: "updated",
+            transaction: {
+              ...adjustment,
+              note: "Exact note",
+              correctionDelta: { amount: "5.00", currency: "USD" },
+            },
+          });
+        },
+      ),
+    );
+    renderRoute(`/finance/transactions/${transactionId}?ledger=${ledgerId}`);
+    await user.click(
+      await screen.findByRole(
+        "button",
+        { name: /^编辑：Balance Adjustment/ },
+        { timeout: 5_000 },
+      ),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "编辑 Balance Adjustment",
+    });
+    expect(await within(dialog).findByText("推导余额币种不一致")).toBeVisible();
+    expect(
+      within(dialog).getByText(
+        (_, element) =>
+          element?.textContent ===
+          "刷新后的推导余额币种与所选 Account 币种不一致。旧目标金额已清空；请重新选择 Account 或重试上下文刷新。",
+      ),
+    ).toBeVisible();
+    const target = within(dialog).getByRole("textbox", {
+      name: "目标余额",
+    });
+    expect(target).toBeDisabled();
+    expect(within(dialog).queryByText("20.00 CNY")).not.toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "保存调整" }),
+    ).toBeDisabled();
+    expect(puts).toEqual([]);
+
+    mismatch = false;
+    await user.click(
+      within(dialog).getByRole("button", { name: "重试上下文" }),
+    );
+    expect(await within(dialog).findByText("25.00 USD")).toBeVisible();
+    await waitFor(() => expect(target).toBeEnabled());
+    await user.type(target, "30.00");
+    expect(within(dialog).getByText("+5.00 USD")).toBeVisible();
+    await user.click(within(dialog).getByRole("button", { name: "保存调整" }));
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0]).toMatchObject({
+      expectedDerivedBalance: { amount: "25.00", currency: "USD" },
+      targetBalance: { amount: "30.00", currency: "USD" },
+    });
+  });
+
+  it("clears the target and requires confirmation when a passive refresh changes the Account currency", async () => {
+    const user = userEvent.setup();
+    const activeOriginal = {
+      id: account.id,
+      name: "Operating cash",
+      status: "active" as const,
+    };
+    const baseAdjustment = transactions[3] as Extract<
+      FinanceTransactionResponse,
+      { kind: "balanceAdjustment" }
+    >;
+    const adjustment = {
+      ...baseAdjustment,
+      account: activeOriginal,
+    } satisfies FinanceTransactionResponse;
+    let accountCurrency: "CNY" | "USD" = "USD";
+    const accountsFixture = () => [
+      fullAccountRecord({
+        ...activeOriginal,
+        currency: accountCurrency,
+      }),
+      fullAccountRecord({
+        id: otherAccount.id,
+        name: "Reserve cash",
+        status: "active",
+      }),
+    ];
+    const puts: unknown[] = [];
+    mockLedger();
+    server.use(
+      getGetFinanceTransactionMockHandler(adjustment),
+      http.get("*/api/finance/ledgers/:ledgerId/accounts", () =>
+        HttpResponse.json(accountsFixture()),
+      ),
+      getListFinanceCategoriesMockHandler([]),
+      getListFinanceCurrenciesMockHandler([
+        { code: "CNY", minorUnit: 2 },
+        { code: "USD", minorUnit: 2 },
+      ]),
+      http.get(
+        "*/api/finance/ledgers/:ledgerId/accounts/:accountId/balance-adjustment-context",
+        ({ params, request }) => {
+          const selectedAccount = accountsFixture().find(
+            (item) => item.id === params.accountId,
+          )!;
+          return HttpResponse.json({
+            account: {
+              id: selectedAccount.id,
+              name: selectedAccount.name,
+              status: selectedAccount.status,
+            },
+            accountNature: "asset",
+            derivedComparisonBalance: {
+              amount: selectedAccount.currency === "CNY" ? "100.00" : "20.00",
+              currency: selectedAccount.currency,
+            },
+            transactionDate: new URL(request.url).searchParams.get(
+              "transactionDate",
+            ),
+          });
+        },
+      ),
+      http.put(
+        "*/api/finance/ledgers/:ledgerId/balance-adjustments/:transactionId",
+        async ({ request }) => {
+          puts.push(await request.json());
+          return HttpResponse.json({
+            outcome: "updated",
+            transaction: {
+              ...adjustment,
+              correctionDelta: { amount: "50.00", currency: "CNY" },
+            },
+          });
+        },
+      ),
+    );
+    const { queryClient } = renderRoute(
+      `/finance/transactions/${transactionId}?ledger=${ledgerId}`,
+    );
+    await user.click(
+      await screen.findByRole(
+        "button",
+        { name: /^编辑：Balance Adjustment/ },
+        { timeout: 5_000 },
+      ),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "编辑 Balance Adjustment",
+    });
+    const target = within(dialog).getByRole("textbox", {
+      name: "目标余额",
+    });
+    await waitFor(() => expect(target).toBeEnabled());
+    const note = within(dialog).getByRole("textbox", { name: "备注" });
+    await user.type(target, "30.00");
+    await user.clear(note);
+    await user.type(note, "Keep drift note");
+    expect(within(dialog).getByText("+10.00 USD")).toBeVisible();
+
+    accountCurrency = "CNY";
+    await act(async () => {
+      await queryClient.refetchQueries({
+        queryKey: getListFinanceAccountsQueryKey(ledgerId),
+        exact: true,
+      });
+    });
+    expect(await within(dialog).findByText(/币种已变化/)).toBeVisible();
+    expect(within(dialog).getByText(/旧目标金额已清空/)).toBeVisible();
+    expect(target).toHaveValue("");
+    expect(target).toBeDisabled();
+    expect(within(dialog).queryByText("+10.00 USD")).not.toBeInTheDocument();
+    expect(note).toHaveValue("Keep drift note");
+    expect(
+      within(dialog).getByRole("button", { name: "保存调整" }),
+    ).toBeDisabled();
+    expect(puts).toEqual([]);
+
+    await user.click(
+      within(dialog).getByRole("button", {
+        name: "确认刷新后的 Account 币种",
+      }),
+    );
+    expect(await within(dialog).findByText("100.00 CNY")).toBeVisible();
+    await waitFor(() => expect(target).toBeEnabled());
+    expect(target).toHaveValue("");
+    expect(note).toHaveValue("Keep drift note");
+    expect(
+      within(dialog).getByRole("button", { name: "保存调整" }),
+    ).toBeDisabled();
+    await user.type(target, "150.00");
+    expect(within(dialog).getByText("+50.00 CNY")).toBeVisible();
+    await user.click(within(dialog).getByRole("button", { name: "保存调整" }));
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0]).toEqual({
+      accountId: account.id,
+      expectedAccountNature: "asset",
+      expectedDerivedBalance: { amount: "100.00", currency: "CNY" },
+      note: "Keep drift note",
+      targetBalance: { amount: "150.00", currency: "CNY" },
+      transactionDate: adjustment.transactionDate,
+    });
+  });
+
+  it("keeps the Account role error when confirming a simultaneous archived currency drift", async () => {
+    const user = userEvent.setup();
+    const activeOriginal = {
+      id: account.id,
+      name: "Operating cash",
+      status: "active" as const,
+    };
+    const reserve = {
+      id: otherAccount.id,
+      name: "Reserve cash",
+      status: "active" as const,
+    };
+    const baseAdjustment = transactions[3] as Extract<
+      FinanceTransactionResponse,
+      { kind: "balanceAdjustment" }
+    >;
+    const adjustment = {
+      ...baseAdjustment,
+      account: activeOriginal,
+    } satisfies FinanceTransactionResponse;
+    let archivedAndChanged = false;
+    const accountsFixture = () => [
+      fullAccountRecord(
+        archivedAndChanged
+          ? { ...activeOriginal, currency: "CNY", status: "archived" }
+          : activeOriginal,
+      ),
+      fullAccountRecord(reserve),
+    ];
+    const puts: unknown[] = [];
+    mockLedger();
+    server.use(
+      getGetFinanceTransactionMockHandler(adjustment),
+      getListFinanceAccountsMockHandler(() => accountsFixture()),
+      getListFinanceCategoriesMockHandler([]),
+      getListFinanceCurrenciesMockHandler([
+        { code: "CNY", minorUnit: 2 },
+        { code: "USD", minorUnit: 2 },
+      ]),
+      http.get(
+        "*/api/finance/ledgers/:ledgerId/accounts/:accountId/balance-adjustment-context",
+        ({ params, request }) => {
+          const selectedAccount = accountsFixture().find(
+            (item) => item.id === params.accountId,
+          )!;
+          return HttpResponse.json({
+            account: {
+              id: selectedAccount.id,
+              name: selectedAccount.name,
+              status: selectedAccount.status,
+            },
+            accountNature: "asset",
+            derivedComparisonBalance: {
+              amount: selectedAccount.currency === "CNY" ? "100.00" : "20.00",
+              currency: selectedAccount.currency,
+            },
+            transactionDate: new URL(request.url).searchParams.get(
+              "transactionDate",
+            ),
+          });
+        },
+      ),
+      http.put(
+        "*/api/finance/ledgers/:ledgerId/balance-adjustments/:transactionId",
+        async ({ request }) => {
+          puts.push(await request.json());
+          return HttpResponse.json({ outcome: "removed", transaction: null });
+        },
+      ),
+    );
+    const { queryClient } = renderRoute(
+      `/finance/transactions/${transactionId}?ledger=${ledgerId}`,
+    );
+    await user.click(
+      await screen.findByRole(
+        "button",
+        { name: /^编辑：Balance Adjustment/ },
+        { timeout: 5_000 },
+      ),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "编辑 Balance Adjustment",
+    });
+    const target = within(dialog).getByRole("textbox", {
+      name: "目标余额",
+    });
+    await waitFor(() => expect(target).toBeEnabled());
+    const note = within(dialog).getByRole("textbox", { name: "备注" });
+    await user.type(target, "30.00");
+    await user.clear(note);
+    await user.type(note, "Keep role error");
+    expect(within(dialog).getByText("+10.00 USD")).toBeVisible();
+
+    archivedAndChanged = true;
+    await act(async () => {
+      await queryClient.refetchQueries({
+        queryKey: getListFinanceAccountsQueryKey(ledgerId),
+        exact: true,
+      });
+    });
+    const expectedError =
+      "所选 Account Operating cash 已归档。请选择其他启用的 Account；目标余额和备注已保留。";
+    expect(
+      await within(dialog).findByText(
+        (_, element) =>
+          element?.getAttribute("data-slot") === "field-error" &&
+          element.textContent === expectedError,
+      ),
+    ).toBeVisible();
+    expect(await within(dialog).findByText(/币种已变化/)).toBeVisible();
+    expect(target).toHaveValue("");
+    expect(target).toBeDisabled();
+    await user.click(
+      within(dialog).getByRole("button", {
+        name: "确认刷新后的 Account 币种",
+      }),
+    );
+    expect(
+      within(dialog).getByText(
+        (_, element) =>
+          element?.getAttribute("data-slot") === "field-error" &&
+          element.textContent === expectedError,
+      ),
+    ).toBeVisible();
+    expect(
+      within(dialog).getByRole("combobox", { name: "Account" }),
+    ).toHaveAttribute("aria-invalid", "true");
+    expect(within(dialog).queryByText(/币种已变化/)).not.toBeInTheDocument();
+    expect(
+      within(dialog).queryByText("推导余额币种不一致"),
+    ).not.toBeInTheDocument();
+    expect(note).toHaveValue("Keep role error");
+    expect(target).toBeDisabled();
+    expect(
+      within(dialog).getByRole("button", { name: "保存调整" }),
+    ).toBeDisabled();
+    expect(puts).toEqual([]);
   });
 
   it("removes a stale history Adjustment when initial edit detail is not found", async () => {
@@ -2421,14 +3861,14 @@ describe("Finance Transaction detail", () => {
         ),
       );
       const dialog = await screen.findByRole("dialog", {
-        name: "Edit Balance Adjustment",
+        name: "编辑 Balance Adjustment",
       });
       const target = within(dialog).getByRole("textbox", {
-        name: "Target balance",
+        name: "目标余额",
       });
       await waitFor(() => expect(target).toBeEnabled());
       await user.type(target, "25.00");
-      const note = within(dialog).getByRole("textbox", { name: "Note" });
+      const note = within(dialog).getByRole("textbox", { name: "备注" });
       await user.clear(note);
       await user.type(note, "Keep this draft");
 
@@ -2465,9 +3905,9 @@ describe("Finance Transaction detail", () => {
       });
       await waitFor(() => expect(started).toBe(true));
       expect(
-        within(dialog).getByRole("textbox", { name: "Target balance" }),
+        within(dialog).getByRole("textbox", { name: "目标余额" }),
       ).toHaveValue("25.00");
-      expect(within(dialog).getByRole("textbox", { name: "Note" })).toHaveValue(
+      expect(within(dialog).getByRole("textbox", { name: "备注" })).toHaveValue(
         "Keep this draft",
       );
       releaseFetch();
@@ -2484,9 +3924,9 @@ describe("Finance Transaction detail", () => {
         { timeout: 10_000 },
       );
       expect(
-        within(dialog).getByRole("textbox", { name: "Target balance" }),
+        within(dialog).getByRole("textbox", { name: "目标余额" }),
       ).toHaveValue("25.00");
-      expect(within(dialog).getByRole("textbox", { name: "Note" })).toHaveValue(
+      expect(within(dialog).getByRole("textbox", { name: "备注" })).toHaveValue(
         "Keep this draft",
       );
     },
@@ -2550,16 +3990,14 @@ describe("Finance Transaction detail", () => {
       ),
     );
     const dialog = await screen.findByRole("dialog", {
-      name: "Edit Balance Adjustment",
+      name: "编辑 Balance Adjustment",
     });
     const target = within(dialog).getByRole("textbox", {
-      name: "Target balance",
+      name: "目标余额",
     });
     await waitFor(() => expect(target).toBeEnabled());
     await user.type(target, "25.00");
-    await user.click(
-      within(dialog).getByRole("button", { name: "Save adjustment" }),
-    );
+    await user.click(within(dialog).getByRole("button", { name: "保存调整" }));
     await waitFor(() => expect(puts).toBe(1));
 
     let releaseFetch!: () => void;
@@ -2585,7 +4023,7 @@ describe("Finance Transaction detail", () => {
     });
     await waitFor(() => expect(started).toBe(true));
     expect(
-      within(dialog).getByRole("textbox", { name: "Target balance" }),
+      within(dialog).getByRole("textbox", { name: "目标余额" }),
     ).toHaveValue("25.00");
     releaseFetch();
     await waitFor(() =>
@@ -2599,7 +4037,7 @@ describe("Finance Transaction detail", () => {
     await waitFor(
       () => {
         expect(
-          screen.queryByRole("dialog", { name: "Edit Balance Adjustment" }),
+          screen.queryByRole("dialog", { name: "编辑 Balance Adjustment" }),
         ).not.toBeInTheDocument();
         expect(screen.getByRole("status")).toHaveTextContent(
           "已更新Balance Adjustment。",
@@ -7105,7 +8543,7 @@ describe("Finance Transaction detail", () => {
       const dialog = await screen.findByRole("dialog");
       if (kind === "balanceAdjustment") {
         const target = await within(dialog).findByRole("textbox", {
-          name: "Target balance",
+          name: "目标余额",
         });
         await waitFor(() => expect(target).toBeEnabled());
         await user.type(target, "1.00");
@@ -7113,7 +8551,7 @@ describe("Finance Transaction detail", () => {
       await waitFor(() =>
         expect(
           within(dialog).getByRole("button", {
-            name: kind === "income" ? "保存更改" : "Save adjustment",
+            name: kind === "income" ? "保存更改" : "保存调整",
           }),
         ).toBeEnabled(),
       );
