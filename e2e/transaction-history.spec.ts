@@ -1264,10 +1264,10 @@ test("keyboard menu activation restores the invoking row control after edit and 
   await expect(page.getByRole("menuitem", { name: /^删除/ })).toBeFocused();
   await page.keyboard.press("Enter");
   const confirmation = page.getByRole("alertdialog", {
-    name: "Delete transaction?",
+    name: "删除 Transaction？",
   });
   await expect(
-    confirmation.getByRole("button", { name: "Cancel" }),
+    confirmation.getByRole("button", { name: "取消" }),
   ).toBeFocused();
   await expectNoAxeViolations(page, confirmation);
   await page.keyboard.press("Escape");

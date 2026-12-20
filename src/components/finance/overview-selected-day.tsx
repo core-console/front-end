@@ -20,7 +20,7 @@ import {
 import { buildFinanceSearch } from "@/components/finance/finance-route-state";
 import { formatOverviewDate } from "@/components/finance/overview-date";
 import { overviewKindLabels } from "@/components/finance/overview-transaction-kind";
-import { TransactionDeleteDialog } from "@/components/finance/transaction-detail";
+import { TransactionDeleteDialog } from "@/components/finance/transaction-delete-dialog";
 import { TransactionEditDialog } from "@/components/finance/transaction-edit-dialog";
 import { TransactionKindName } from "@/components/finance/transaction-kind-name";
 import {

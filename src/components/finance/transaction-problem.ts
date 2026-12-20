@@ -23,6 +23,15 @@ type TransactionProblemContext = {
 const trackingStartDetail =
   "Transaction Date cannot be before the Account Tracking Start Date.";
 
+export function isTransactionNotFound(error: unknown) {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "status" in error &&
+    error.status === 404
+  );
+}
+
 export function getTransactionProblemFeedback(
   error: unknown,
   fallback: string,

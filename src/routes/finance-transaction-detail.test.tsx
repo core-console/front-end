@@ -7762,16 +7762,14 @@ describe("Finance Transaction detail", () => {
       }),
     );
     const dialog = screen.getByRole("alertdialog", {
-      name: "Delete transaction?",
+      name: "删除 Transaction？",
     });
-    expect(
-      within(dialog).getByText(`Transaction ID ${duplicateTransactionId}`),
-    ).toBeVisible();
-    expect(
-      within(dialog).queryByText(`Transaction ID ${transactionId}`),
-    ).not.toBeInTheDocument();
+    expect(dialog).toHaveTextContent(
+      `Transaction ID ${duplicateTransactionId}`,
+    );
+    expect(dialog).not.toHaveTextContent(transactionId);
     await user.click(
-      within(dialog).getByRole("button", { name: "Delete transaction" }),
+      within(dialog).getByRole("button", { name: "删除 Transaction" }),
     );
     await waitFor(() => expect(deletedId).toBe(duplicateTransactionId));
   });
@@ -7806,16 +7804,18 @@ describe("Finance Transaction detail", () => {
 
     await user.click(screen.getByRole("button", { name: /^删除：/ }));
     const dialog = screen.getByRole("alertdialog", {
-      name: "Delete transaction?",
+      name: "删除 Transaction？",
     });
     await waitFor(() =>
       expect(
-        within(dialog).getByRole("button", { name: "Cancel" }),
+        within(dialog).getByRole("button", { name: "取消" }),
       ).toHaveFocus(),
     );
-    expect(within(dialog).getByText(/cannot be undone/)).toBeVisible();
+    await expect(dialog).toHaveTextContent(
+      "删除会立即改变相关 Account 余额与统计，且无法撤销或恢复。",
+    );
     await user.click(
-      within(dialog).getByRole("button", { name: "Delete transaction" }),
+      within(dialog).getByRole("button", { name: "删除 Transaction" }),
     );
     await waitFor(() =>
       expect(router.state.location.pathname).toBe("/finance/transactions"),
@@ -7906,7 +7906,7 @@ describe("Finance Transaction detail", () => {
     await user.click(await screen.findByRole("button", { name: /^删除：/ }));
     await user.click(
       within(screen.getByRole("alertdialog")).getByRole("button", {
-        name: "Delete transaction",
+        name: "删除 Transaction",
       }),
     );
     await waitFor(() => expect(deleteRequests).toBe(1));
@@ -8004,15 +8004,15 @@ describe("Finance Transaction detail", () => {
       if (activation === "keyboard") await user.keyboard("{Enter}");
       else await user.click(remove);
       const dialog = screen.getByRole("alertdialog", {
-        name: "Delete transaction?",
+        name: "删除 Transaction？",
       });
       await waitFor(() =>
         expect(
-          within(dialog).getByRole("button", { name: "Cancel" }),
+          within(dialog).getByRole("button", { name: "取消" }),
         ).toHaveFocus(),
       );
       const confirm = within(dialog).getByRole("button", {
-        name: "Delete transaction",
+        name: "删除 Transaction",
       });
       if (activation === "keyboard") {
         await user.tab();
@@ -8023,7 +8023,9 @@ describe("Finance Transaction detail", () => {
       expect(action).toBeInTheDocument();
       expect(heading).not.toHaveFocus();
       releaseDelete();
-      expect(await screen.findByText("已删除收入。")).toBeInTheDocument();
+      await waitFor(() =>
+        expect(screen.getByRole("status")).toHaveTextContent("已删除收入。"),
+      );
       await waitFor(() =>
         expect(
           screen.queryByRole("row", { name: /^收入，/ }),
@@ -8117,7 +8119,7 @@ describe("Finance Transaction detail", () => {
       await user.click(await screen.findByRole("button", { name: /^删除：/ }));
       await user.click(
         within(screen.getByRole("alertdialog")).getByRole("button", {
-          name: "Delete transaction",
+          name: "删除 Transaction",
         }),
       );
       await waitFor(() => expect(deletes).toBe(1));
@@ -8141,7 +8143,7 @@ describe("Finance Transaction detail", () => {
         expect(reads).toBe(3);
       } else if (dialog === "delete") {
         await user.click(screen.getByRole("button", { name: /^删除：/ }));
-        await screen.findByRole("alertdialog", { name: "Delete transaction?" });
+        await screen.findByRole("alertdialog", { name: "删除 Transaction？" });
       }
       releaseDelete();
       const unavailable = await screen.findByRole("heading", {
@@ -8227,11 +8229,11 @@ describe("Finance Transaction detail", () => {
     );
     await user.click(
       within(screen.getByRole("alertdialog")).getByRole("button", {
-        name: "Delete transaction",
+        name: "删除 Transaction",
       }),
     );
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Transaction could not be deleted. Try again.",
+      "无法删除此 Transaction，请重试。",
     );
     expect(
       queryClient.getQueryData(
@@ -8240,7 +8242,7 @@ describe("Finance Transaction detail", () => {
     ).toBeDefined();
     await user.click(
       within(screen.getByRole("alertdialog")).getByRole("button", {
-        name: "Cancel",
+        name: "取消",
       }),
     );
     await waitFor(() =>
@@ -8261,7 +8263,7 @@ describe("Finance Transaction detail", () => {
     await user.click(screen.getByRole("button", { name: /^删除：/ }));
     await user.click(
       within(screen.getByRole("alertdialog")).getByRole("button", {
-        name: "Delete transaction",
+        name: "删除 Transaction",
       }),
     );
     await waitFor(() =>
@@ -8345,7 +8347,7 @@ describe("Finance Transaction detail", () => {
     );
     await user.click(
       within(screen.getByRole("alertdialog")).getByRole("button", {
-        name: "Delete transaction",
+        name: "删除 Transaction",
       }),
     );
     expect(
@@ -8422,7 +8424,7 @@ describe("Finance Transaction detail", () => {
     );
     await user.click(
       within(screen.getByRole("alertdialog")).getByRole("button", {
-        name: "Delete transaction",
+        name: "删除 Transaction",
       }),
     );
     await waitFor(() =>
@@ -8528,7 +8530,7 @@ describe("Finance Transaction detail", () => {
       await user.click(await screen.findByRole("button", { name: /^删除：/ }));
       await user.click(
         within(screen.getByRole("alertdialog")).getByRole("button", {
-          name: "Delete transaction",
+          name: "删除 Transaction",
         }),
       );
       await waitFor(() => expect(deletes).toBe(1));
@@ -8614,5 +8616,441 @@ describe("Finance Transaction detail", () => {
         screen.queryByRole("heading", { name: "Transaction 明细" }),
       ).not.toBeInTheDocument(),
     );
+  });
+
+  it.each([
+    {
+      accountIds: [account.id],
+      accountTexts: ["Cash（已归档）"],
+      amountOccurrences: 1,
+      amounts: ["+9,007,199,254,740,993.25 USD"],
+      index: 0,
+      kindLabel: "收入",
+      kindLang: "zh-CN",
+      roles: ["计入"],
+    },
+    {
+      accountIds: [account.id],
+      accountTexts: ["Cash（已归档）"],
+      amountOccurrences: 1,
+      amounts: ["−9,007,199,254,740,993.25 USD"],
+      index: 1,
+      kindLabel: "支出",
+      kindLang: "zh-CN",
+      roles: ["自"],
+    },
+    {
+      accountIds: [account.id, otherAccount.id],
+      accountTexts: ["Cash（已归档）", "Cash"],
+      amountOccurrences: 2,
+      amounts: ["9,007,199,254,740,993.25 USD"],
+      index: 2,
+      kindLabel: "Internal Transfer",
+      kindLang: "en",
+      roles: ["转出 Account", "转入 Account"],
+    },
+    {
+      accountIds: [account.id],
+      accountTexts: ["Cash（已归档）"],
+      amountOccurrences: 1,
+      amounts: ["-27.00 USD"],
+      index: 3,
+      kindLabel: "Balance Adjustment",
+      kindLang: "en",
+      roles: [],
+    },
+  ] as const)(
+    "localizes the $kindLabel deletion confirmation with exact facts and Escape cancellation",
+    async ({
+      accountIds,
+      accountTexts,
+      amountOccurrences,
+      amounts,
+      index,
+      kindLabel,
+      kindLang,
+      roles,
+    }) => {
+      const user = userEvent.setup();
+      const transaction = transactions[index]!;
+      let deletes = 0;
+      mockLedger();
+      server.use(
+        getGetFinanceTransactionMockHandler(transaction),
+        http.delete(
+          "*/api/finance/ledgers/:ledgerId/transactions/:transactionId",
+          () => {
+            deletes += 1;
+            return new HttpResponse(null, { status: 204 });
+          },
+        ),
+      );
+      renderRoute(`/finance/transactions/${transactionId}?ledger=${ledgerId}`);
+      const deleteButton = await screen.findByRole(
+        "button",
+        {
+          name: `删除：${kindLabel}，Transaction ID ${transactionId}`,
+        },
+        { timeout: 5_000 },
+      );
+      await user.click(deleteButton);
+      const dialog = await screen.findByRole("alertdialog", {
+        name: "删除 Transaction？",
+      });
+      expect(dialog).toHaveAttribute("lang", "zh-CN");
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(dialog).toHaveTextContent("2026-08-16");
+      expect(
+        within(dialog).getByText(kindLabel, { exact: true }),
+      ).toHaveAttribute("lang", kindLang);
+      for (const amount of amounts) {
+        expect(dialog.textContent?.split(amount).length ?? 1).toBe(
+          amountOccurrences + 1,
+        );
+      }
+      for (const role of roles) expect(dialog).toHaveTextContent(role);
+      for (const text of accountTexts) expect(dialog).toHaveTextContent(text);
+      for (const accountId of accountIds)
+        expect(dialog).toHaveTextContent(`Account ID ${accountId}`);
+      expect(dialog).toHaveTextContent(`Transaction ID ${transactionId}`);
+      expect(dialog).toHaveTextContent(
+        "删除会立即改变相关 Account 余额与统计，且无法撤销或恢复。",
+      );
+      const englishTerms = Array.from(
+        dialog.querySelectorAll('span[lang="en"]'),
+      ).map((element) => element.textContent);
+      expect(englishTerms).toEqual(
+        expect.arrayContaining(["Transaction", "Account", "USD"]),
+      );
+      const cancel = within(dialog).getByRole("button", { name: "取消" });
+      const confirm = within(dialog).getByRole("button", {
+        name: "删除 Transaction",
+      });
+      await waitFor(() => expect(cancel).toHaveFocus());
+      expect(confirm).toBeEnabled();
+      await user.keyboard("{Escape}");
+      await waitFor(() =>
+        expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument(),
+      );
+      await waitFor(() => expect(deleteButton).toHaveFocus());
+      expect(deletes).toBe(0);
+    },
+  );
+
+  it("keeps edit and delete as independent dialogs without a nested chain", async () => {
+    const user = userEvent.setup();
+    mockLedger();
+    mockEditReferences();
+    server.use(getGetFinanceTransactionMockHandler(transactions[0]!));
+    renderRoute(`/finance/transactions/${transactionId}?ledger=${ledgerId}`);
+    await user.click(
+      await screen.findByRole(
+        "button",
+        { name: /^编辑：/ },
+        { timeout: 5_000 },
+      ),
+    );
+    const editDialog = await screen.findByRole("dialog", {
+      name: "编辑收入",
+    });
+    expect(
+      within(editDialog).queryByRole("button", { name: /删除/ }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    await user.click(screen.getByRole("button", { name: /^删除：/ }));
+    const confirmation = await screen.findByRole("alertdialog", {
+      name: "删除 Transaction？",
+    });
+    expect(confirmation).toBeVisible();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("rejects a protected deletion without hiding or recreating the Transaction", async () => {
+    const user = userEvent.setup();
+    let deletes = 0;
+    mockLedger();
+    server.use(
+      getGetFinanceTransactionMockHandler(transactions[0]!),
+      http.delete(
+        "*/api/finance/ledgers/:ledgerId/transactions/:transactionId",
+        () => {
+          deletes += 1;
+          return HttpResponse.json(
+            {
+              code: "finance_linked_record_protected",
+              detail:
+                "This record belongs to a confirmed Advance or Settlement and requires a coordinated Correction.",
+              extensionMember: "kept for forward compatibility",
+              status: 409,
+              title: "Conflict",
+              type: "about:blank",
+            },
+            { status: 409 },
+          );
+        },
+      ),
+    );
+    renderRoute(`/finance/transactions/${transactionId}?ledger=${ledgerId}`);
+    const deleteButton = await screen.findByRole(
+      "button",
+      { name: /^删除：/ },
+      { timeout: 5_000 },
+    );
+    await user.click(deleteButton);
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "删除 Transaction？",
+    });
+    await user.click(
+      within(dialog).getByRole("button", { name: "删除 Transaction" }),
+    );
+    const alert = await within(dialog).findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "此 Transaction 受已确认的关联记录保护，无法删除。取消即可保持原记录不变。",
+    );
+    expect(within(alert).getByText("Transaction")).toHaveAttribute(
+      "lang",
+      "en",
+    );
+    expect(deletes).toBe(1);
+    expect(screen.getByText("Exact note")).toBeVisible();
+    expect(
+      screen.queryByRole("heading", { name: "Transaction 不可用" }),
+    ).not.toBeInTheDocument();
+    expect(dialog).toBeVisible();
+    await user.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument(),
+    );
+    await waitFor(() => expect(deleteButton).toHaveFocus());
+    expect(screen.getByText("Exact note")).toBeVisible();
+    expect(deletes).toBe(1);
+  });
+
+  it("excludes repeated confirmation, Cancel and Escape while deletion is pending", async () => {
+    const user = userEvent.setup();
+    let deletes = 0;
+    let release!: () => void;
+    const response = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    mockLedger();
+    server.use(
+      getGetFinanceTransactionMockHandler(transactions[0]!),
+      getListFinanceTransactionsMockHandler({ items: [], nextCursor: null }),
+      http.delete(
+        "*/api/finance/ledgers/:ledgerId/transactions/:transactionId",
+        async () => {
+          deletes += 1;
+          await response;
+          return new HttpResponse(null, { status: 204 });
+        },
+      ),
+    );
+    const { router } = renderRoute(
+      `/finance/transactions/${transactionId}?ledger=${ledgerId}`,
+    );
+    await user.click(
+      await screen.findByRole(
+        "button",
+        { name: /^删除：/ },
+        { timeout: 5_000 },
+      ),
+    );
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "删除 Transaction？",
+    });
+    await user.click(
+      within(dialog).getByRole("button", { name: "删除 Transaction" }),
+    );
+    await waitFor(() => expect(deletes).toBe(1));
+    expect(dialog).toHaveAttribute("aria-busy", "true");
+    const cancel = within(dialog).getByRole("button", { name: "取消" });
+    const pendingConfirm = within(dialog).getByRole("button", {
+      name: "正在删除…",
+    });
+    expect(cancel).toBeDisabled();
+    expect(pendingConfirm).toBeDisabled();
+    fireEvent.click(pendingConfirm);
+    fireEvent.click(pendingConfirm);
+    await user.keyboard("{Escape}");
+    expect(
+      screen.getByRole("alertdialog", { name: "删除 Transaction？" }),
+    ).toBeInTheDocument();
+    expect(deletes).toBe(1);
+    release();
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/finance/transactions"),
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole("heading", { level: 1, name: "Transactions" }),
+      ).toHaveFocus(),
+    );
+    expect(deletes).toBe(1);
+  });
+
+  it("cancels history deletion with Escape and restores the row menu trigger", async () => {
+    const user = userEvent.setup();
+    let deletes = 0;
+    mockLedger();
+    server.use(
+      getListFinanceTransactionsMockHandler({
+        items: [transactions[0]!],
+        nextCursor: null,
+      }),
+      http.delete(
+        "*/api/finance/ledgers/:ledgerId/transactions/:transactionId",
+        () => {
+          deletes += 1;
+          return new HttpResponse(null, { status: 204 });
+        },
+      ),
+    );
+    renderRoute(`/finance/transactions?ledger=${ledgerId}`);
+    const { trigger } = await chooseHistoryAction(
+      user,
+      "income",
+      "2026-08-16",
+      transactionId,
+      "删除",
+    );
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "删除 Transaction？",
+    });
+    expect(dialog).toHaveTextContent("Cash（已归档）");
+    expect(dialog).toHaveTextContent("+9,007,199,254,740,993.25 USD");
+    expect(dialog).toHaveTextContent(
+      "删除会立即改变相关 Account 余额与统计，且无法撤销或恢复。",
+    );
+    await waitFor(() =>
+      expect(
+        within(dialog).getByRole("button", { name: "取消" }),
+      ).toHaveFocus(),
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument(),
+    );
+    await waitFor(() => expect(trigger).toHaveFocus());
+    expect(deletes).toBe(0);
+  });
+
+  it("keeps the English glossary boundary in a history deletion announcement", async () => {
+    const user = userEvent.setup();
+    let missing = false;
+    mockLedger();
+    server.use(
+      getListFinanceTransactionsMockHandler(() => ({
+        items: missing ? [] : [transactions[2]!],
+        nextCursor: null,
+      })),
+      http.delete(
+        "*/api/finance/ledgers/:ledgerId/transactions/:transactionId",
+        () => {
+          missing = true;
+          return new HttpResponse(null, { status: 204 });
+        },
+      ),
+    );
+    renderRoute(`/finance/transactions?ledger=${ledgerId}`);
+    await chooseHistoryAction(
+      user,
+      "internalTransfer",
+      "2026-08-16",
+      transactionId,
+      "删除",
+    );
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "删除 Transaction？",
+    });
+    expect(dialog).toHaveTextContent("转出金额：");
+    expect(dialog).toHaveTextContent("转入金额：");
+    await user.click(
+      within(dialog).getByRole("button", { name: "删除 Transaction" }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "已删除 Internal Transfer。",
+      ),
+    );
+    expect(
+      within(screen.getByRole("status")).getByText("Internal Transfer"),
+    ).toHaveAttribute("lang", "en");
+  });
+
+  it("announces unavailable history deletion and falls back to the stable heading without reinsertion", async () => {
+    const user = userEvent.setup();
+    let missing = false;
+    let deletes = 0;
+    let historyReads = 0;
+    let posts = 0;
+    mockLedger();
+    server.use(
+      http.get("*/api/finance/ledgers/:ledgerId/transactions", () => {
+        historyReads += 1;
+        return HttpResponse.json({
+          items: missing ? [] : [transactions[0]!],
+          nextCursor: null,
+        });
+      }),
+      http.delete(
+        "*/api/finance/ledgers/:ledgerId/transactions/:transactionId",
+        () => {
+          deletes += 1;
+          missing = true;
+          return HttpResponse.json(
+            {
+              code: "finance_transaction_not_found",
+              detail: "Missing",
+              status: 404,
+              title: "Not found",
+              type: "about:blank",
+            },
+            { status: 404 },
+          );
+        },
+      ),
+      http.post("*/api/finance/ledgers/:ledgerId/transactions", () => {
+        posts += 1;
+        return HttpResponse.json({}, { status: 500 });
+      }),
+    );
+    renderRoute(`/finance/transactions?ledger=${ledgerId}`);
+    await chooseHistoryAction(
+      user,
+      "income",
+      "2026-08-16",
+      transactionId,
+      "删除",
+    );
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "删除 Transaction？",
+    });
+    await user.click(
+      within(dialog).getByRole("button", { name: "删除 Transaction" }),
+    );
+    await waitFor(() => expect(deletes).toBe(1));
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "此 Transaction 不可用，可能已被移除。",
+      ),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument(),
+    );
+    await waitFor(() => expect(historyReads).toBeGreaterThanOrEqual(2));
+    expect(
+      screen.queryByRole("row", { name: /^收入，2026-08-16/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Transactions" }),
+    ).toHaveFocus();
+    expect(deletes).toBe(1);
+    expect(posts).toBe(0);
   });
 });
