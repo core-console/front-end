@@ -620,14 +620,6 @@ function EditForm({
       (categoriesQuery.isSuccess && !categoriesQuery.isRefetchError)) &&
     currenciesQuery.isSuccess &&
     !currenciesQuery.isRefetchError;
-  // Only a settled fresh list can confirm that a historical Account reference
-  // disappeared; loading, stale, and failed lists must not be judged as missing.
-  const accountsSettled =
-    accountsQuery.isSuccess &&
-    !accountsQuery.isRefetchError &&
-    !accountsQuery.isFetching &&
-    !accountsQuery.isPlaceholderData &&
-    accountsQuery.data !== undefined;
   const unavailableAccountOption = (reference: Reference) =>
     accountLabels.unavailableText(reference);
   const unavailableCategoryOption = (reference: Reference) =>
@@ -1221,9 +1213,11 @@ function EditForm({
     const originalActiveInList = originalInList?.status === "active";
     // A historical reference stays renderable in its original role while the
     // Account exists. A missing original keeps its identity visible but never
-    // becomes a selectable or submittable option.
+    // becomes a selectable or submittable option. The last successful Accounts
+    // response confirms the absence; a pending or failed background refresh
+    // keeps that unavailable state until a fresh success includes it again.
     const originalMissing = Boolean(
-      original && accountsSettled && !originalInList,
+      original && accountsQuery.data !== undefined && !originalInList,
     );
     const originalCompatible =
       role !== "destinationAccountId" ||

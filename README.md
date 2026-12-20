@@ -134,6 +134,9 @@ is not the production activation gate. See the
 [T07 integration note](docs/finance-transaction-submission-t07.md), and
 [T09 integration note](docs/finance-adjustment-submission-t09.md)
 for cumulative contract, Money, lifecycle, and browser qualification facts.
+The integrated UI-02 desktop reconciliation acceptance record, including the
+T05 missing-Account background-refresh follow-up, is in the
+[UI-02 T08 acceptance note](docs/finance-ui02-integration-acceptance-t08.md).
 
 Synchronize future backend contract changes through the existing
 `pnpm api:update` workflow described above. Do not hand-edit the snapshot or

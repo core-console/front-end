@@ -6371,6 +6371,188 @@ describe("Finance Transaction detail", () => {
     expect(puts).toBe(1);
   });
 
+  it("keeps a confirmed-missing original transfer destination unavailable through pending and failed refreshes until a fresh success restores it", async () => {
+    const user = userEvent.setup();
+    const originalSource = {
+      id: "66666666-6666-4666-8666-666666666751",
+      name: "Source wallet",
+      status: "active" as const,
+    };
+    const missingDestination = {
+      id: "66666666-6666-4666-8666-666666666752",
+      name: "Destination wallet",
+      status: "active" as const,
+    };
+    const alternateDestination = {
+      id: "66666666-6666-4666-8666-666666666753",
+      name: "Alternate destination",
+      status: "active" as const,
+    };
+    const original = transferOriginal(originalSource, missingDestination);
+    const presentAccounts = [
+      fullAccountRecord(originalSource),
+      fullAccountRecord(missingDestination),
+      fullAccountRecord(alternateDestination),
+    ];
+    const missingAccounts = [
+      fullAccountRecord(originalSource),
+      fullAccountRecord(alternateDestination),
+    ];
+    type AccountsMode = "missing" | "present" | "fail";
+    let accountsMode: AccountsMode = "missing";
+    let accountGate: Promise<void> | null = null;
+    let blockedRefreshStarted = false;
+    let releaseAccountGate: (() => void) | undefined;
+    let puts = 0;
+    let submitted: unknown;
+    mockLedger();
+    server.use(
+      getGetFinanceTransactionMockHandler(original),
+      http.get("*/api/finance/ledgers/:ledgerId/accounts", async () => {
+        if (accountGate) {
+          blockedRefreshStarted = true;
+          await accountGate;
+        }
+        if (accountsMode === "fail")
+          return HttpResponse.json({ detail: "Unavailable" }, { status: 503 });
+        return HttpResponse.json(
+          accountsMode === "present" ? presentAccounts : missingAccounts,
+        );
+      }),
+      getListFinanceCategoriesMockHandler([]),
+      getListFinanceCurrenciesMockHandler([{ code: "USD", minorUnit: 2 }]),
+      http.put(
+        "*/api/finance/ledgers/:ledgerId/transactions/:transactionId",
+        async ({ request }) => {
+          puts += 1;
+          const body = (await request.json()) as Parameters<
+            typeof transferResponseFromBody
+          >[0];
+          submitted = body;
+          return HttpResponse.json(
+            transferResponseFromBody(body, presentAccounts),
+          );
+        },
+      ),
+    );
+    const { queryClient } = renderRoute(
+      `/finance/transactions/${transactionId}?ledger=${ledgerId}`,
+    );
+    await user.click(
+      await screen.findByRole("button", { name: /^编辑：Internal Transfer/ }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "编辑 Internal Transfer",
+    });
+    const save = within(dialog).getByRole("button", { name: "保存更改" });
+    await waitFor(() => expect(save).toBeEnabled());
+    const destinationChoice = within(dialog).getByRole("combobox", {
+      name: "转入 Account",
+    });
+    const note = within(dialog).getByRole("textbox", { name: "备注" });
+    const missingOption = () =>
+      within(destinationChoice).getByRole("option", {
+        name: `Destination wallet（Account ID ${missingDestination.id}）（不可用）`,
+      });
+    expect(destinationChoice).toHaveValue(missingDestination.id);
+    expect(missingOption()).toBeDisabled();
+
+    await user.selectOptions(destinationChoice, alternateDestination.id);
+    await user.clear(note);
+    await user.type(note, "Keep missing account through refresh");
+    expect(destinationChoice).toHaveValue(alternateDestination.id);
+
+    accountsMode = "fail";
+    accountGate = new Promise<void>((resolve) => {
+      releaseAccountGate = resolve;
+    });
+    blockedRefreshStarted = false;
+    const pendingRefresh = queryClient.refetchQueries({
+      queryKey: getListFinanceAccountsQueryKey(ledgerId),
+      exact: true,
+    });
+    await waitFor(() => expect(blockedRefreshStarted).toBe(true));
+    note.focus();
+    expect(missingOption()).toBeDisabled();
+    expect(destinationChoice).toBeEnabled();
+    expect(destinationChoice).toHaveValue(alternateDestination.id);
+    expect(note).toHaveValue("Keep missing account through refresh");
+    expect(note).toHaveFocus();
+    releaseAccountGate?.();
+    await act(async () => {
+      await pendingRefresh;
+    });
+    await waitFor(() => expect(destinationChoice).toBeDisabled());
+    await waitFor(() => expect(save).toBeDisabled());
+    expect(missingOption()).toBeDisabled();
+    expect(note).toHaveValue("Keep missing account through refresh");
+    expect(note).toHaveFocus();
+    expect(puts).toBe(0);
+
+    accountGate = null;
+    accountsMode = "missing";
+    await user.click(
+      await within(dialog).findByRole("button", {
+        name: /重试加载\s*Account/,
+      }),
+    );
+    await waitFor(() => expect(save).toBeEnabled());
+    expect(missingOption()).toBeDisabled();
+    expect(destinationChoice).toHaveValue(alternateDestination.id);
+    expect(note).toHaveValue("Keep missing account through refresh");
+
+    fireEvent.change(destinationChoice, {
+      target: { value: missingDestination.id },
+    });
+    expect(destinationChoice).toHaveValue(missingDestination.id);
+    expect(missingOption()).toBeDisabled();
+    await user.click(save);
+    await waitFor(() =>
+      expect(destinationChoice).toHaveAccessibleErrorMessage(
+        "请选择不同的原有或启用转入 Account。",
+      ),
+    );
+    await waitFor(() => expect(destinationChoice).toHaveFocus());
+    expect(puts).toBe(0);
+    expect(note).toHaveValue("Keep missing account through refresh");
+
+    accountsMode = "present";
+    await act(async () => {
+      await queryClient.refetchQueries({
+        queryKey: getListFinanceAccountsQueryKey(ledgerId),
+        exact: true,
+      });
+    });
+    await waitFor(() =>
+      expect(
+        within(destinationChoice).getByRole("option", {
+          name: "Destination wallet · USD",
+        }),
+      ).toBeEnabled(),
+    );
+    const restoredOption = within(destinationChoice).getByRole("option", {
+      name: "Destination wallet · USD",
+    });
+    expect(restoredOption).toBeEnabled();
+    await user.selectOptions(destinationChoice, alternateDestination.id);
+    await user.selectOptions(destinationChoice, missingDestination.id);
+    await waitFor(() =>
+      expect(destinationChoice).not.toHaveAttribute("aria-invalid", "true"),
+    );
+    await user.click(save);
+    await waitFor(() =>
+      expect(submitted).toEqual({
+        amount: money,
+        destinationAccountId: missingDestination.id,
+        kind: "internalTransfer",
+        note: "Keep missing account through refresh",
+        sourceAccountId: originalSource.id,
+        transactionDate: "2026-08-16",
+      }),
+    );
+    expect(puts).toBe(1);
+  });
+
   it("keeps an undetermined archived transfer conflict overall and requires explicit correction", async () => {
     const user = userEvent.setup();
     const originalSource = {
