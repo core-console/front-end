@@ -9,10 +9,7 @@ import {
 import { flushSync } from "react-dom";
 import { Link, useNavigate } from "react-router";
 
-import {
-  useDeleteFinanceTransaction,
-  useGetFinanceTransaction,
-} from "@/api/generated/core-console";
+import { useGetFinanceTransaction } from "@/api/generated/core-console";
 import { FinanceTransactionResponse } from "@/api/generated/schemas";
 import type { FinanceTransactionResponseOutput } from "@/api/generated/schemas";
 import {
@@ -31,11 +28,12 @@ import {
   useBalanceAdjustmentReplacementPending,
 } from "@/components/finance/balance-adjustment-replacement-lock";
 import { ReferenceName } from "@/components/finance/reference-name";
+import { TransactionDeleteDialog } from "@/components/finance/transaction-delete-dialog";
 import { TransactionEditDialog } from "@/components/finance/transaction-edit-dialog";
 import { TransactionKindName } from "@/components/finance/transaction-kind-name";
+import { isTransactionNotFound } from "@/components/finance/transaction-problem";
 import {
   getTransactionDeletion,
-  settleTransactionDeletion,
   useTransactionDeletion,
 } from "@/components/finance/transaction-deletion";
 import {
@@ -50,16 +48,6 @@ import {
   overviewKindLabels,
   type OverviewTransactionKind,
 } from "@/components/finance/overview-transaction-kind";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { locale, localizeTerms, localizeTermsText, messages } from "@/lib/i18n";
 
@@ -71,24 +59,6 @@ const identityOptions = {
   activeSuffix: historyCopy.activeSuffix,
   archivedSuffix: historyCopy.archivedSuffix,
 } as const;
-
-// Deletion confirmation copy remains owned by the dedicated deletion workflow.
-const deleteKindLabels = {
-  balanceAdjustment: "Balance Adjustment",
-  expense: "Expense",
-  income: "Income",
-  internalTransfer: "Internal Transfer",
-} as const;
-const deleteDateFormatter = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "long",
-  timeZone: "UTC",
-  year: "numeric",
-});
-
-function formatDeleteDate(value: string) {
-  return deleteDateFormatter.format(new Date(`${value}T00:00:00Z`));
-}
 
 function localizedKindSentence(
   sentence: string,
@@ -284,129 +254,6 @@ function TransactionProjection({ transaction }: { transaction: Transaction }) {
   );
 }
 
-function deleteSummary(transaction: Transaction) {
-  const reference = (value: { id: string; name: string; status: string }) =>
-    `${value.name}${value.status === "archived" ? " (archived)" : ""} (Account ID ${value.id})`;
-  if (transaction.kind === "internalTransfer") {
-    return `${formatFinanceMoney(transaction.sourceAmount)} leaves ${reference(transaction.sourceAccount)} and ${formatFinanceMoney(transaction.destinationAmount)} enters ${reference(transaction.destinationAccount)}.`;
-  }
-  if (transaction.kind === "balanceAdjustment") {
-    return `The signed correction ${formatSignedFinanceMoney(transaction.correctionDelta)} for ${reference(transaction.account)} will be removed.`;
-  }
-  return `${formatFinanceMoney(transaction.economicAmount)} ${transaction.kind === "income" ? "enters" : "leaves"} ${reference(transaction.account)}.`;
-}
-
-function isNotFound(error: unknown) {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "status" in error &&
-    error.status === 404
-  );
-}
-
-export function TransactionDeleteDialog({
-  onClose,
-  onDeleted,
-  onUnavailable,
-  open,
-  transaction,
-}: {
-  onClose: () => void;
-  onDeleted: () => void;
-  onUnavailable: () => void;
-  open: boolean;
-  transaction: Transaction;
-}) {
-  const queryClient = useQueryClient();
-  const cancelRef = useRef<HTMLButtonElement>(null);
-  const mounted = useRef(true);
-  const [error, setError] = useState("");
-  const mutation = useDeleteFinanceTransaction();
-  const ledgerId = transaction.ledgerId;
-  const transactionId = transaction.id;
-  const terminalDeletion = useTransactionDeletion(ledgerId, transactionId);
-
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-
-  const confirm = async () => {
-    if (getTransactionDeletion(queryClient, ledgerId, transactionId)) return;
-    setError("");
-    let stale = false;
-    try {
-      await mutation.mutateAsync({ ledgerId, transactionId });
-    } catch (failure) {
-      if (isNotFound(failure)) {
-        stale = true;
-      } else {
-        if (mounted.current)
-          setError("Transaction could not be deleted. Try again.");
-        return;
-      }
-    }
-    await settleTransactionDeletion(
-      queryClient,
-      transaction,
-      stale ? "unavailable" : "deleted",
-    );
-    if (mounted.current) {
-      if (stale) onUnavailable();
-      else onDeleted();
-    }
-  };
-
-  if (terminalDeletion) return null;
-
-  return (
-    <AlertDialog
-      onOpenChange={(nextOpen) => {
-        if (!nextOpen && !mutation.isPending) onClose();
-      }}
-      open={open}
-    >
-      <AlertDialogContent
-        aria-busy={mutation.isPending}
-        initialFocus={cancelRef}
-      >
-        <AlertDialogHeader>
-          <AlertDialogTitle>Delete transaction?</AlertDialogTitle>
-          <AlertDialogDescription className="min-w-0 [overflow-wrap:anywhere]">
-            <span className="block">Transaction ID {transactionId}</span>
-            <span className="block">
-              {formatDeleteDate(transaction.transactionDate)} ·{" "}
-              {deleteKindLabels[transaction.kind]}. {deleteSummary(transaction)}{" "}
-              Deletion immediately changes derived balances and statistics. This
-              cannot be undone or restored.
-            </span>
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        {error ? (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        ) : null}
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={mutation.isPending} ref={cancelRef}>
-            Cancel
-          </AlertDialogCancel>
-          <AlertDialogAction
-            disabled={mutation.isPending}
-            onClick={() => void confirm()}
-            variant="destructive"
-          >
-            {mutation.isPending ? "Deleting…" : "Delete transaction"}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  );
-}
-
 export function TransactionDetail({
   ledgerId,
   resource,
@@ -449,7 +296,7 @@ export function TransactionDetail({
       enabled: () =>
         !unavailable &&
         !getTransactionDeletion(queryClient, ledgerId, transactionId),
-      retry: (count, error) => !isNotFound(error) && count < 3,
+      retry: (count, error) => !isTransactionNotFound(error) && count < 3,
       select: (response) => FinanceTransactionResponse.parse(response.data),
     },
   });

@@ -2108,10 +2108,10 @@ test("isolates selected-day retry and restores edit and delete focus", async ({
   await remove.focus();
   await page.keyboard.press("Enter");
   const confirmation = page.getByRole("alertdialog", {
-    name: "Delete transaction?",
+    name: "删除 Transaction？",
   });
   await expect(
-    confirmation.getByRole("button", { name: "Cancel" }),
+    confirmation.getByRole("button", { name: "取消" }),
   ).toBeFocused();
   await confirmation.press("Escape");
   await expect(confirmation).not.toBeVisible();
@@ -3302,11 +3302,11 @@ for (const destination of ["overview", "transactions"] as const) {
         .click();
     }
     const confirmation = page.getByRole("alertdialog", {
-      name: "Delete transaction?",
+      name: "删除 Transaction？",
     });
     await expect(confirmation).toContainText(similar.id);
     await expect(
-      confirmation.getByRole("button", { name: "Cancel", exact: true }),
+      confirmation.getByRole("button", { name: "取消", exact: true }),
     ).toBeFocused();
     await confirmation.press("Escape");
     await expect(confirmation).not.toBeVisible();
@@ -3667,10 +3667,10 @@ for (const width of [1024, 1280, 1440, 1920]) {
       const remove = page.getByRole("menuitem", { name: /^删除/ }).first();
       await remove.press("Enter");
       const confirmation = page.getByRole("alertdialog", {
-        name: "Delete transaction?",
+        name: "删除 Transaction？",
       });
       await expect(
-        confirmation.getByRole("button", { name: "Cancel" }),
+        confirmation.getByRole("button", { name: "取消" }),
       ).toBeFocused();
       await confirmation.press("Escape");
       await expect(more).toBeFocused();
@@ -3838,14 +3838,16 @@ for (const viewportWidth of [1024, 1280]) {
 
     await page.getByRole("button", { name: /^删除：/ }).click();
     const confirmation = page.getByRole("alertdialog", {
-      name: "Delete transaction?",
+      name: "删除 Transaction？",
     });
     await expect(
-      confirmation.getByRole("button", { name: "Cancel" }),
+      confirmation.getByRole("button", { name: "取消" }),
     ).toBeFocused();
-    await expect(confirmation).toContainText("cannot be undone or restored");
+    await expect(confirmation).toContainText(
+      "删除会立即改变相关 Account 余额与统计，且无法撤销或恢复。",
+    );
     await expectNoAccessibilityViolations(page, confirmation, testInfo);
-    await confirmation.getByRole("button", { name: "Cancel" }).click();
+    await confirmation.getByRole("button", { name: "取消" }).click();
     await expect(confirmation).not.toBeVisible();
     await page.getByRole("link", { name: "返回 Transactions" }).click();
     await expect(page).toHaveURL(
@@ -3998,12 +4000,12 @@ test("keeps long Account names and Transaction identity inside a narrow delete c
   );
   await page.getByRole("button", { name: /^删除：/ }).click();
   const confirmation = page.getByRole("alertdialog", {
-    name: "Delete transaction?",
+    name: "删除 Transaction？",
   });
   await expect(confirmation).toContainText(longTransactionAccountName);
   await expect(confirmation).toContainText(`Transaction ID ${transaction.id}`);
   await expect(
-    confirmation.getByRole("button", { name: "Cancel" }),
+    confirmation.getByRole("button", { name: "取消" }),
   ).toBeFocused();
   for (const locator of [
     confirmation,
@@ -4422,14 +4424,12 @@ test("carries a new Ledger through setup, four entries, history, detail, and nav
   await expect(page.getByRole("article")).toContainText("Cafe revised");
   await page.getByRole("button", { name: /^删除：/ }).click();
   const confirmation = page.getByRole("alertdialog", {
-    name: "Delete transaction?",
+    name: "删除 Transaction？",
   });
   await expect(
-    confirmation.getByRole("button", { name: "Cancel" }),
+    confirmation.getByRole("button", { name: "取消" }),
   ).toBeFocused();
-  await confirmation
-    .getByRole("button", { name: "Delete transaction" })
-    .click();
+  await confirmation.getByRole("button", { name: "删除 Transaction" }).click();
   await expect(page).toHaveURL(
     new RegExp(`/finance/transactions\\?ledger=${financeLedgers[0]!.id}`),
   );
@@ -4980,7 +4980,7 @@ test("does not resurrect detail after pending deletion across Back, Forward, and
   );
   await page
     .getByRole("alertdialog")
-    .getByRole("button", { name: "Delete transaction", exact: true })
+    .getByRole("button", { name: "删除 Transaction", exact: true })
     .click();
   await deleteStarted;
   await page.goBack();
@@ -5123,7 +5123,7 @@ for (const scenario of [
     );
     await page
       .getByRole("alertdialog")
-      .getByRole("button", { name: "Delete transaction", exact: true })
+      .getByRole("button", { name: "删除 Transaction", exact: true })
       .click();
     await deleteStarted;
     await page.goBack();
@@ -5331,10 +5331,10 @@ test("restores Overview dialog invokers and announces detail deletion on return"
     .click();
   await page.getByRole("button", { name: /^删除：/ }).click();
   const confirmation = page.getByRole("alertdialog", {
-    name: "Delete transaction?",
+    name: "删除 Transaction？",
   });
   await confirmation
-    .getByRole("button", { name: "Delete transaction", exact: true })
+    .getByRole("button", { name: "删除 Transaction", exact: true })
     .click();
   await expect(page).toHaveURL(
     `/finance/overview?ledger=${financeLedgers[0]!.id}&month=2026-08&date=2026-08-16`,

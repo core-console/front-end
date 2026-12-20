@@ -30,7 +30,7 @@ import {
   type PortableFinanceState,
 } from "@/components/finance/finance-route-state";
 import { overviewKindLabels } from "@/components/finance/overview-transaction-kind";
-import { TransactionDeleteDialog } from "@/components/finance/transaction-detail";
+import { TransactionDeleteDialog } from "@/components/finance/transaction-delete-dialog";
 import {
   clearTransactionHistoryReturn,
   peekTransactionHistoryReturn,
@@ -828,7 +828,20 @@ export function TransactionHistory({
           onDeleted={() => {
             deleteInvoker.current = null;
             restoreDeleteFocus.current = true;
-            announce(copy.deleted(kindLabel(deleteTarget)));
+            const kind = deleteTarget.kind;
+            const label = kindLabel(deleteTarget);
+            const sentence = copy.deleted(
+              label,
+              overviewKindLabels[kind].lang === "en",
+            );
+            const index = sentence.indexOf(label);
+            announce(
+              <>
+                {sentence.slice(0, index)}
+                <TransactionKindName kind={kind} />
+                {sentence.slice(index + label.length)}
+              </>,
+            );
             setDeleteTarget(null);
           }}
           onUnavailable={() => {

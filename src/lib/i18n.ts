@@ -774,7 +774,8 @@ export const messages = {
           `（${resource} ID ${id}）`,
         updated: (kind: string) => `已更新${kind}。`,
         removed: (kind: string) => `已移除${kind}。`,
-        deleted: (kind: string) => `已删除${kind}。`,
+        deleted: (kind: string, spaced = false) =>
+          `已删除${spaced ? " " : ""}${kind}。`,
         unavailable: "此 {transaction} 不可用，可能已被移除。",
       },
       detail: {
@@ -819,6 +820,28 @@ export const messages = {
         deleted: "已删除 {transaction}。",
         completionLabel: "删除结果",
         unavailableAnnouncement: "此 {transaction} 不可用，可能已被移除。",
+      },
+      delete: {
+        title: "删除 {transaction}？",
+        amount: "金额",
+        sourceAmount: "转出金额",
+        destinationAmount: "转入金额",
+        correctionDelta: "调整金额",
+        date: "日期",
+        kind: "类型",
+        account: "{account}",
+        sourceAccount: "转出 {account}",
+        destinationAccount: "转入 {account}",
+        intoAccount: "计入",
+        fromAccount: "自",
+        transactionId: "{transaction} ID",
+        impact: "删除会立即改变相关 {account} 余额与统计，且无法撤销或恢复。",
+        cancel: "取消",
+        confirm: "删除 {transaction}",
+        deleting: "正在删除…",
+        protected:
+          "此 {transaction} 受已确认的关联记录保护，无法删除。取消即可保持原记录不变。",
+        failed: "无法删除此 {transaction}，请重试。",
       },
     },
     quickEntry: {
