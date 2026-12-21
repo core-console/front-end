@@ -1,4 +1,4 @@
-import type { Locator } from "@playwright/test";
+import { expect, type Locator } from "@playwright/test";
 
 export type RenderedTextLine = {
   right: number;
@@ -62,4 +62,87 @@ export async function renderedTextLines(
       };
     });
   });
+}
+
+export function expectNoMidGroupMoneyBreaks(lines: RenderedTextLine[]) {
+  for (let index = 0; index < lines.length - 1; index += 1) {
+    const current = lines[index]!.text;
+    const next = lines[index + 1]!.text;
+    expect(
+      /\d$/.test(current) && /^[\d.,]/.test(next),
+      `Money line break inside a group: "${current}" / "${next}"`,
+    ).toBe(false);
+  }
+}
+
+export async function expectGroupedMoneyLines(
+  locator: Locator,
+  expected: string,
+  {
+    currency = "CNY",
+    rightAligned = false,
+  }: { currency?: string; rightAligned?: boolean } = {},
+) {
+  const lines = await renderedTextLines(locator);
+  expect(lines.length).toBeGreaterThan(1);
+  expect(lines.map((line) => line.text.replace(/\s+/g, "")).join("")).toBe(
+    expected.replace(/\s+/g, ""),
+  );
+  if (rightAligned) {
+    const contentRight = await locator.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      return (
+        rect.right - Number.parseFloat(getComputedStyle(element).paddingRight)
+      );
+    });
+    for (const line of lines) {
+      expect(
+        Math.abs(line.right - contentRight),
+        `right-aligned Money line ${line.text}`,
+      ).toBeLessThanOrEqual(1.5);
+    }
+  }
+  for (const [index, line] of lines.entries()) {
+    if (line.text === currency) {
+      expect(index).toBe(lines.length - 1);
+      continue;
+    }
+    const amountText = line.text.endsWith(` ${currency}`)
+      ? line.text.slice(0, -(currency.length + 1))
+      : line.text;
+    const lastAmountLine = lines
+      .slice(index + 1)
+      .every((nextLine) => nextLine.text === currency);
+    if (lastAmountLine) {
+      expect(amountText).toMatch(/^[+−-]?\d{3}(?:,\d{3})*(?:\.\d+)?$/);
+    } else {
+      expect(amountText).toMatch(/^[+−-]?(?:\d{3},)+$/);
+    }
+  }
+  return lines;
+}
+
+export async function expectCategoryPriority(
+  accountCell: Locator,
+  { categoryText, noteText }: { categoryText: string; noteText: string },
+) {
+  const category = accountCell.getByText(categoryText, { exact: false }).last();
+  const note = accountCell.getByText(noteText, { exact: false }).last();
+  const categoryBox = await category.boundingBox();
+  const noteBox = await note.boundingBox();
+  const contentWidth = await accountCell.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    const styles = getComputedStyle(element);
+    return (
+      rect.width -
+      Number.parseFloat(styles.paddingLeft) -
+      Number.parseFloat(styles.paddingRight)
+    );
+  });
+  expect(categoryBox).not.toBeNull();
+  expect(noteBox).not.toBeNull();
+  expect(categoryBox!.width).toBeGreaterThanOrEqual(contentWidth - 1);
+  expect(noteBox!.y).toBeGreaterThanOrEqual(
+    categoryBox!.y + categoryBox!.height - 1,
+  );
 }

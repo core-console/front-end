@@ -2,7 +2,12 @@ import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { partitionFailedResourceLoads } from "../src/test/browser-errors.ts";
-import { renderedTextLines } from "./support/rendered-text.ts";
+import {
+  expectCategoryPriority,
+  expectGroupedMoneyLines,
+  expectNoMidGroupMoneyBreaks,
+  renderedTextLines,
+} from "./support/rendered-text.ts";
 import {
   AccountResponse,
   CategoryResponse,
@@ -1053,58 +1058,33 @@ test("long Money, references, collisions, and archived roles never overflow the 
       await expect(transactions).toContainText(
         "123,456,789,012,345,678,901,234,567,890.01 CNY",
       );
-      const amountLines = await renderedTextLines(
-        page.locator("tbody tr").first().locator("td").nth(5),
+      const firstRow = transactions.getByRole("row", {
+        name: /^支出，2026-12-14，Transaction ID aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaa901$/,
+      });
+      await expectGroupedMoneyLines(
+        firstRow.getByRole("cell").filter({
+          hasText: "123,456,789,012,345,678,901,234,567,890.01 CNY",
+        }),
+        "−123,456,789,012,345,678,901,234,567,890.01 CNY",
+        { rightAligned: true },
       );
-      expect(amountLines.length).toBeGreaterThan(1);
-      expect(
-        amountLines.map((line) => line.text.replace(/\s+/g, "")).join(""),
-      ).toBe("−123,456,789,012,345,678,901,234,567,890.01CNY");
-      for (const [index, line] of amountLines.entries()) {
-        if (line.text === "CNY") continue;
-        const amountText = line.text.endsWith(" CNY")
-          ? line.text.slice(0, -4)
-          : line.text;
-        const lastAmountLine = amountLines
-          .slice(index + 1)
-          .every((nextLine) => nextLine.text === "CNY");
-        if (lastAmountLine) {
-          expect(amountText).toMatch(/^[+−-]?\d{3}(?:,\d{3})*(?:\.\d+)?$/);
-        } else {
-          expect(amountText).toMatch(/^[+−-]?(?:\d{3},)+$/);
-        }
+      const dataRows = transactions.getByRole("row", {
+        name: /Transaction ID/,
+      });
+      for (const row of await dataRows.all()) {
+        const cell = row.getByRole("cell").filter({
+          hasText: /\b(?:CNY|JPY|USD)\b/,
+        });
+        expectNoMidGroupMoneyBreaks(await renderedTextLines(cell));
       }
       if (width === 1024 && !collapsed) {
-        const accountCell = page
-          .locator("tbody tr")
-          .first()
-          .locator("td")
-          .nth(2);
-        const category = accountCell
-          .locator("span")
-          .filter({ hasText: "旅行及跨城市交通" })
-          .last();
-        const note = accountCell
-          .locator("span")
-          .filter({ hasText: "跨区域差旅报销核对" })
-          .first();
-        const categoryBox = await category.boundingBox();
-        const noteBox = await note.boundingBox();
-        const contentWidth = await accountCell.evaluate((element) => {
-          const rect = element.getBoundingClientRect();
-          const styles = getComputedStyle(element);
-          return (
-            rect.width -
-            Number.parseFloat(styles.paddingLeft) -
-            Number.parseFloat(styles.paddingRight)
-          );
+        const accountCell = firstRow.getByRole("cell").filter({
+          hasText: "家庭共同支出",
         });
-        expect(categoryBox).not.toBeNull();
-        expect(noteBox).not.toBeNull();
-        expect(categoryBox!.width).toBeGreaterThanOrEqual(contentWidth - 1);
-        expect(noteBox!.y).toBeGreaterThanOrEqual(
-          categoryBox!.y + categoryBox!.height - 1,
-        );
+        await expectCategoryPriority(accountCell, {
+          categoryText: "旅行及跨城市交通",
+          noteText: "跨区域差旅报销核对",
+        });
       }
       await expect(transactions).toContainText("Account ID");
       await expect(transactions).toContainText("Category ID");

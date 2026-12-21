@@ -98,7 +98,7 @@ function TransactionActionContext({
   );
 }
 
-function moneyGroupBoundaries(amount: string) {
+function splitMoneyGroups(amount: string) {
   const groups: string[] = [];
   let start = 0;
   for (let index = 0; index < amount.length; index += 1) {
@@ -111,12 +111,24 @@ function moneyGroupBoundaries(amount: string) {
 }
 
 function moneyGroupText(value: string) {
-  return moneyGroupBoundaries(value).map((group, index) => (
+  return splitMoneyGroups(value).map((group, index) => (
     <Fragment key={index}>
       {index > 0 ? <wbr /> : null}
       {group}
     </Fragment>
   ));
+}
+
+function moneyLabelText(label: string, amount: string) {
+  const index = label.indexOf(amount);
+  if (index < 0) return label;
+  return (
+    <>
+      {label.slice(0, index)}
+      {moneyGroupText(amount)}
+      {label.slice(index + amount.length)}
+    </>
+  );
 }
 
 function Money({
@@ -240,6 +252,7 @@ function AmountValue({ transaction }: { transaction: Transaction }) {
   }
 
   if (transaction.kind === "internalTransfer") {
+    const destinationAmount = `${moneyAmount(transaction.destinationAmount)} ${transaction.destinationAmount.currency}`;
     return (
       <span className="flex flex-col items-end gap-0.5 [overflow-wrap:anywhere] tabular-nums">
         <Money
@@ -248,10 +261,9 @@ function AmountValue({ transaction }: { transaction: Transaction }) {
           currency={transaction.sourceAmount.currency}
         />
         <span className="text-xs text-muted-foreground">
-          {moneyGroupText(
-            copy.transferDestinationAmount(
-              `${moneyAmount(transaction.destinationAmount)} ${transaction.destinationAmount.currency}`,
-            ),
+          {moneyLabelText(
+            copy.transferDestinationAmount(destinationAmount),
+            destinationAmount,
           )}
         </span>
       </span>

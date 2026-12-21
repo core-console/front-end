@@ -2,7 +2,12 @@ import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { mkdir, writeFile } from "node:fs/promises";
 
-import { renderedTextLines } from "./support/rendered-text.ts";
+import {
+  expectCategoryPriority,
+  expectGroupedMoneyLines,
+  expectNoMidGroupMoneyBreaks,
+  renderedTextLines,
+} from "./support/rendered-text.ts";
 
 import {
   AccountResponse,
@@ -607,86 +612,41 @@ test("captures the stress 900px acceptance matrix without overflow", async ({
       await expect(transactions).toContainText(
         "123,456,789,012,345,678,901,234,567,890.01 CNY",
       );
-      const firstRow = page.locator("tbody tr").first();
-      const amountCell = firstRow.locator("td").nth(5);
-      const amountLines = await renderedTextLines(amountCell);
-      expect(amountLines.length).toBeGreaterThan(1);
-      expect(
-        amountLines.map((line) => line.text.replace(/\s+/g, "")).join(""),
-      ).toBe("−123,456,789,012,345,678,901,234,567,890.01CNY");
-      const contentRight = await amountCell.evaluate((element) => {
-        const rect = element.getBoundingClientRect();
-        return (
-          rect.right - Number.parseFloat(getComputedStyle(element).paddingRight)
-        );
+      const firstRow = transactions.getByRole("row", {
+        name: /^支出，2026-12-14，Transaction ID aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaa901$/,
       });
-      for (const [index, line] of amountLines.entries()) {
-        expect(
-          Math.abs(line.right - contentRight),
-          `right-aligned Money line ${line.text} at ${width}px with ${
-            collapsed ? "collapsed" : "expanded"
-          } sidebar`,
-        ).toBeLessThanOrEqual(1.5);
-        if (line.text === "CNY") {
-          expect(index).toBe(amountLines.length - 1);
-          continue;
-        }
-        const amountText = line.text.endsWith(" CNY")
-          ? line.text.slice(0, -4)
-          : line.text;
-        const lastAmountLine = amountLines
-          .slice(index + 1)
-          .every((nextLine) => nextLine.text === "CNY");
-        if (lastAmountLine) {
-          expect(amountText).toMatch(/^[+−-]?\d{3}(?:,\d{3})*(?:\.\d+)?$/);
-        } else {
-          expect(amountText).toMatch(/^[+−-]?(?:\d{3},)+$/);
-        }
-      }
-      const amountCellCount = await page
-        .locator("tbody tr td:nth-child(6)")
-        .count();
-      for (let index = 0; index < amountCellCount; index += 1) {
-        const lines = await renderedTextLines(
-          page.locator("tbody tr td:nth-child(6)").nth(index),
-        );
-        for (let lineIndex = 0; lineIndex < lines.length - 1; lineIndex += 1) {
-          const current = lines[lineIndex]!.text;
-          const next = lines[lineIndex + 1]!.text;
-          expect(
-            /\d$/.test(current) && /^[\d.]/.test(next),
-            `Money line break inside a group: "${current}" / "${next}"`,
-          ).toBe(false);
-        }
+      const amountCell = firstRow.getByRole("cell").filter({
+        hasText: "123,456,789,012,345,678,901,234,567,890.01 CNY",
+      });
+      await expectGroupedMoneyLines(
+        amountCell,
+        "−123,456,789,012,345,678,901,234,567,890.01 CNY",
+        { rightAligned: true },
+      );
+      const dataRows = transactions.getByRole("row", {
+        name: /Transaction ID/,
+      });
+      for (const row of await dataRows.all()) {
+        const cell = row.getByRole("cell").filter({
+          hasText: /\b(?:CNY|JPY|USD)\b/,
+        });
+        expectNoMidGroupMoneyBreaks(await renderedTextLines(cell));
       }
       if (width === 1024 && !collapsed) {
-        const accountCell = firstRow.locator("td").nth(2);
-        const category = accountCell
-          .locator("span")
-          .filter({ hasText: "旅行及跨城市交通" })
-          .last();
-        const note = accountCell
-          .locator("span")
-          .filter({ hasText: "跨区域差旅报销核对" })
-          .first();
-        const categoryBox = await category.boundingBox();
-        const noteBox = await note.boundingBox();
-        const accountMetrics = await accountCell.evaluate((element) => {
-          const rect = element.getBoundingClientRect();
-          const styles = getComputedStyle(element);
-          return {
-            contentLeft: rect.left + Number.parseFloat(styles.paddingLeft),
-            contentRight: rect.right - Number.parseFloat(styles.paddingRight),
-          };
+        const accountCell = firstRow.getByRole("cell").filter({
+          hasText: "家庭共同支出",
         });
-        expect(categoryBox).not.toBeNull();
-        expect(noteBox).not.toBeNull();
-        expect(categoryBox!.width).toBeGreaterThanOrEqual(
-          accountMetrics.contentRight - accountMetrics.contentLeft - 1,
-        );
-        expect(noteBox!.y).toBeGreaterThanOrEqual(
-          categoryBox!.y + categoryBox!.height - 1,
-        );
+        await expectCategoryPriority(accountCell, {
+          categoryText: "旅行及跨城市交通",
+          noteText: "跨区域差旅报销核对",
+        });
+      }
+      await expectNoAxe(page);
+      const screenshot = `.agent/t08/screenshots/matrix-stress-${width}-${
+        collapsed ? "56" : "240"
+      }.png`;
+      await page.screenshot({ path: screenshot, fullPage: false });
+      if (width === 1024 && !collapsed) {
         const view = firstRow.getByRole("link", { name: /^查看/ });
         const more = firstRow.getByRole("button", { name: /^更多操作/ });
         await view.focus();
@@ -694,11 +654,6 @@ test("captures the stress 900px acceptance matrix without overflow", async ({
         await more.focus();
         await expect(more).toBeFocused();
       }
-      await expectNoAxe(page);
-      const screenshot = `.agent/t08/screenshots/matrix-stress-${width}-${
-        collapsed ? "56" : "240"
-      }.png`;
-      await page.screenshot({ path: screenshot, fullPage: false });
       matrix.push({
         fixture: "stress",
         loadedRows: fixture.rows.length,
