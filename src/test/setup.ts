@@ -17,7 +17,7 @@ beforeAll(() => {
     configurable: true,
     value: locks,
   });
-  server.listen({ onUnhandledRequest: "error" });
+  server.listen({ onUnhandledFrame: "error" });
 });
 
 beforeEach(() => {

@@ -8,7 +8,7 @@ import { getGetCurrentUserMockHandler } from "@/api/generated/core-console.msw";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { onlineManager } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
-import { HttpResponse, http } from "msw";
+import { HttpResponse, http } from "msw/http";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {

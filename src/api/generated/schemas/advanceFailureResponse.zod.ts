@@ -10,6 +10,12 @@ import * as zod from "zod";
 export const advanceFailureResponseOneStatusMin = 100;
 export const advanceFailureResponseOneStatusMax = 599;
 
+export const advanceFailureResponseOneTitleMin = 1;
+
+export const advanceFailureResponseTwoTitleMin = 1;
+
+export const advanceFailureResponseThreeTitleMin = 1;
+
 export const AdvanceFailureResponse = zod
   .union([
     zod
@@ -30,7 +36,7 @@ export const AdvanceFailureResponse = zod
           .int()
           .min(advanceFailureResponseOneStatusMin)
           .max(advanceFailureResponseOneStatusMax),
-        title: zod.string().min(1),
+        title: zod.string().min(advanceFailureResponseOneTitleMin),
         type: zod.string(),
       })
       .describe(
@@ -53,7 +59,7 @@ export const AdvanceFailureResponse = zod
       errors: zod.array(zod.record(zod.string(), zod.unknown())),
       instance: zod.union([zod.string(), zod.null()]).optional(),
       status: zod.literal(422).meta({ title: "Status" }),
-      title: zod.string().min(1),
+      title: zod.string().min(advanceFailureResponseTwoTitleMin),
       type: zod.string(),
     }),
     zod.strictObject({
@@ -113,7 +119,7 @@ export const AdvanceFailureResponse = zod
         submissionId: zod.uuid(),
         targetLedgerId: zod.uuid(),
       }),
-      title: zod.string().min(1),
+      title: zod.string().min(advanceFailureResponseThreeTitleMin),
       type: zod.string(),
     }),
   ])

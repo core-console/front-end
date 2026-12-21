@@ -25,6 +25,7 @@ import {
   useListFinanceCategories,
   useListFinanceCurrencies,
   useReplaceFinanceTransaction,
+  type replaceFinanceTransactionResponseSuccess,
 } from "@/api/generated/core-console";
 import {
   AccountResponse,
@@ -836,7 +837,7 @@ function EditForm({
 
   async function reconcile(
     confirmed: Ordinary,
-    response: { data: unknown; status: number },
+    response: replaceFinanceTransactionResponseSuccess,
   ) {
     const historyKey = getListFinanceTransactionsQueryKey(ledgerId);
     const detailKey = getGetFinanceTransactionQueryKey(

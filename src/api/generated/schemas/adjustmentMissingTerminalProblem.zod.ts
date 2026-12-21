@@ -7,6 +7,8 @@
  */
 import * as zod from "zod";
 
+export const adjustmentMissingTerminalProblemTitleMin = 1;
+
 export const AdjustmentMissingTerminalProblem = zod.strictObject({
   code: zod.literal("finance_account_not_found").meta({ title: "Code" }),
   detail: zod.union([zod.string(), zod.null()]).optional(),
@@ -32,7 +34,7 @@ export const AdjustmentMissingTerminalProblem = zod.strictObject({
     submissionId: zod.uuid(),
     targetLedgerId: zod.uuid(),
   }),
-  title: zod.string().min(1),
+  title: zod.string().min(adjustmentMissingTerminalProblemTitleMin),
   type: zod.string(),
 });
 

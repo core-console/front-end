@@ -2,11 +2,12 @@
 
 Status: approved interaction specification
 
-The approved [Finance create-submission protocol](../../back-end/docs/finance-create-submission-protocol.md)
-is the single backend-owned specification for the planned cross-repository
-create/recovery change. It supersedes create failure/retry behavior and adds
-durable submitted recovery; ordinary drafts remain transient. The protocol is
-specified, not yet implemented; do not duplicate its contract here.
+The approved [Finance create-submission protocol](https://github.com/core-console/back-end/blob/main/docs/finance-create-submission-protocol.md)
+is the backend-owned specification for cross-repository Finance create/recovery.
+It supersedes create failure/retry behavior and adds durable submitted recovery;
+ordinary drafts remain transient. Durable submission recovery is implemented in
+the frontend through the shared browser journal and correlated evidence; do not
+duplicate the protocol contract here.
 
 ## 1. Purpose and authority
 
@@ -17,6 +18,13 @@ The [Finance design-authority index](design/finance-v1/README.md) routes the
 approved specifications, visual constraints, and current backend/OpenAPI
 integration status. Historical Finance mockups are retired and do not define
 current UI authority.
+
+Finance v2 later adds the Participants, Advances, and Repayments destinations
+and their settlement, correction, and cancellation workflows. Their current
+implemented status is summarized in the
+[Finance integration status](../README.md#finance-integration-status). The
+shared shell, Ledger context, Money/identity, localization, responsive, and
+accessibility rules in this specification continue to apply to those workflows.
 
 The backend Finance foundation at commit
 `144267b51ec59300d1708f6b2046183ba9d35dc0` and the backend Finance v1 Product
@@ -48,8 +56,14 @@ existing content area:
 
 - Overview;
 - Transactions;
-- Accounts; and
-- Categories.
+- Accounts;
+- Categories;
+- Participants;
+- Advances; and
+- Repayments.
+
+Finance v1 defines the first four destinations; Finance v2 extends the same
+local navigation with Participants, Advances, and Repayments.
 
 The global shell/header identifies the product area as `Finance`. The Finance
 content heading identifies the current local destination. The destination name
@@ -57,7 +71,7 @@ is not duplicated into both hierarchy levels merely for visual symmetry.
 
 The exact composition of Finance-local navigation may be refined within the
 visual authority defined in `DESIGN.md` and this specification's requirements.
-It must not become four global navigation entries or a second application
+It must not become additional global navigation entries or a second application
 sidebar. Internal Transfer and Balance Adjustment are operations, not
 destinations.
 
@@ -615,6 +629,13 @@ Every result communicates:
 Balance Adjustment uses textual Adjustment semantics, signed correction delta,
 and affected Account. It never implies a persistent target balance.
 
+Exceptional history content remains legible without changing ordinary density.
+Money wraps at grouping boundaries where possible and preserves the exact
+digits, sign, decimal fraction, currency, and right alignment. Category takes
+priority over the note excerpt when space is tight; the full note remains
+available in detail. Rows may grow without clipping, overlap, or horizontal
+scrolling, and actions remain keyboard accessible.
+
 ### 10.2 Filters
 
 History provides:
@@ -944,15 +965,21 @@ At this width:
   disappear.
 - Currency groups stack or wrap in full.
 - Quick Entry fields wrap or stack in their semantic keyboard order.
-- History becomes structured multi-line items instead of a horizontally
-  scrolling wide table.
+- History uses a compact semantic table with container-query column collapse
+  instead of a horizontally scrolling wide table. Date, textual kind, Account,
+  amount/currency, and actions remain visible.
 - History always retains date, textual kind, amount/currency, required Account
   relationship, archived status, and actions.
 - Income/Expense retains Category or `Uncategorized`, potentially on a secondary
-  line.
+  line; Category takes priority over the note excerpt when space is tight.
 - Transfer retains both source and destination.
 - Adjustment retains textual semantics and signed correction delta.
-- Note excerpts may be omitted because View details remains available.
+- Exceptional rows may grow. Money wraps at grouping boundaries where
+  possible while preserving exact digits, sign, decimal fraction, currency,
+  and right alignment; no clipping, overlap, or horizontal scrolling is
+  allowed.
+- Note excerpts may be clamped or omitted because View details remains
+  available and retains the full note.
 - Filters may wrap, stack, or use one inline expandable region, while Ledger,
   Apply, Clear, active-filter state, keyboard access, and Load more remain
   reachable.
@@ -1029,6 +1056,13 @@ product-design round.
 
 ## 18. Explicit Finance v1 frontend non-goals
 
+These non-goals bound the Finance v1 baseline. Finance v2 later added
+Participant advances, repayments, corrections, cancellations, and
+repayment-history summaries through separately approved slices; see the
+current [Finance integration status](../README.md#finance-integration-status)
+and the generated contract for their status rather than reading this v1 list as
+a prohibition on later work.
+
 Finance v1 does not add frontend workflows, navigation, placeholders, or
 disabled future tabs for:
 
@@ -1059,9 +1093,9 @@ disabled future tabs for:
 - a replacement global shell or Finance-specific application shell.
 
 The Finance backend implementation and backend-owned OpenAPI contract exist.
-The frontend's synchronized `openapi/openapi.json` snapshot does not yet include
-the Finance paths, so its checked-in generated artifacts do not yet expose the
-Finance client surface. Finance integration must follow the established
+The frontend's synchronized `openapi/openapi.json` snapshot includes the
+Finance paths, and its checked-in generated artifacts expose the Finance client
+surface. Finance integration must continue to follow the established
 backend-owned OpenAPI to synchronized frontend snapshot to generated artifacts
 workflow. This specification does not authorize a handwritten Finance API
 client, invented request/response types, generated placeholders, or production

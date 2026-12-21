@@ -9,6 +9,7 @@ import * as zod from "zod";
 
 export const forgivenessResponseAllocationsItemKindDefault = `forgiveness`;
 export const forgivenessResponseKindDefault = `forgiveness`;
+export const forgivenessResponseSelectedObligationIdsMin = 1;
 
 export const ForgivenessResponse = zod.strictObject({
   allocations: zod.array(
@@ -102,7 +103,9 @@ export const ForgivenessResponse = zod.strictObject({
   originalTransactionDate: zod.union([zod.iso.date(), zod.null()]).optional(),
   participantId: zod.uuid(),
   reason: zod.string(),
-  selectedObligationIds: zod.array(zod.uuid()).min(1),
+  selectedObligationIds: zod
+    .array(zod.uuid())
+    .min(forgivenessResponseSelectedObligationIdsMin),
   transactionDate: zod.iso.date(),
   transactionIds: zod.array(zod.uuid()),
 });

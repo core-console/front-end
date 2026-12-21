@@ -7,6 +7,8 @@
  */
 import * as zod from "zod";
 
+export const advanceTerminalProblemTitleMin = 1;
+
 export const AdvanceTerminalProblem = zod.strictObject({
   code: zod.enum([
     "validation_error",
@@ -62,7 +64,7 @@ export const AdvanceTerminalProblem = zod.strictObject({
     submissionId: zod.uuid(),
     targetLedgerId: zod.uuid(),
   }),
-  title: zod.string().min(1),
+  title: zod.string().min(advanceTerminalProblemTitleMin),
   type: zod.string(),
 });
 

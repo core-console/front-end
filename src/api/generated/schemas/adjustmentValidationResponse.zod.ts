@@ -10,6 +10,12 @@ import * as zod from "zod";
 export const adjustmentValidationResponseOneStatusMin = 100;
 export const adjustmentValidationResponseOneStatusMax = 599;
 
+export const adjustmentValidationResponseOneTitleMin = 1;
+
+export const adjustmentValidationResponseTwoTitleMin = 1;
+
+export const adjustmentValidationResponseThreeTitleMin = 1;
+
 export const AdjustmentValidationResponse = zod
   .union([
     zod
@@ -30,7 +36,7 @@ export const AdjustmentValidationResponse = zod
           .int()
           .min(adjustmentValidationResponseOneStatusMin)
           .max(adjustmentValidationResponseOneStatusMax),
-        title: zod.string().min(1),
+        title: zod.string().min(adjustmentValidationResponseOneTitleMin),
         type: zod.string(),
       })
       .describe(
@@ -53,7 +59,7 @@ export const AdjustmentValidationResponse = zod
       errors: zod.array(zod.record(zod.string(), zod.unknown())),
       instance: zod.union([zod.string(), zod.null()]).optional(),
       status: zod.literal(422).meta({ title: "Status" }),
-      title: zod.string().min(1),
+      title: zod.string().min(adjustmentValidationResponseTwoTitleMin),
       type: zod.string(),
     }),
     zod.strictObject({
@@ -81,7 +87,7 @@ export const AdjustmentValidationResponse = zod
         submissionId: zod.uuid(),
         targetLedgerId: zod.uuid(),
       }),
-      title: zod.string().min(1),
+      title: zod.string().min(adjustmentValidationResponseThreeTitleMin),
       type: zod.string(),
     }),
   ])

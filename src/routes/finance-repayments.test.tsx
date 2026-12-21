@@ -1,6 +1,6 @@
 import { screen, within, waitFor, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { http, HttpResponse } from "msw";
+import { http, HttpResponse } from "msw/http";
 import { beforeEach, expect, it, vi } from "vitest";
 import {
   getGetCurrentUserMockHandler,

@@ -7,6 +7,8 @@
  */
 import * as zod from "zod";
 
+export const selectedCreditSettlementResponseSelectedObligationIdsMin = 1;
+
 export const SelectedCreditSettlementResponse = zod.strictObject({
   allocations: zod.array(
     zod.strictObject({
@@ -101,7 +103,9 @@ export const SelectedCreditSettlementResponse = zod.strictObject({
   originalTransactionDate: zod.union([zod.iso.date(), zod.null()]).optional(),
   participantId: zod.uuid(),
   receivingAccountId: zod.uuid(),
-  selectedObligationIds: zod.array(zod.uuid()).min(1),
+  selectedObligationIds: zod
+    .array(zod.uuid())
+    .min(selectedCreditSettlementResponseSelectedObligationIdsMin),
   transactionDate: zod.iso.date(),
   transactionIds: zod.array(zod.uuid()),
 });

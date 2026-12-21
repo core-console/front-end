@@ -10,6 +10,10 @@ import * as zod from "zod";
 export const transactionConflictResponseOneStatusMin = 100;
 export const transactionConflictResponseOneStatusMax = 599;
 
+export const transactionConflictResponseOneTitleMin = 1;
+
+export const transactionConflictResponseTwoTitleMin = 1;
+
 export const TransactionConflictResponse = zod
   .union([
     zod
@@ -30,7 +34,7 @@ export const TransactionConflictResponse = zod
           .int()
           .min(transactionConflictResponseOneStatusMin)
           .max(transactionConflictResponseOneStatusMax),
-        title: zod.string().min(1),
+        title: zod.string().min(transactionConflictResponseOneTitleMin),
         type: zod.string(),
       })
       .describe(
@@ -69,7 +73,7 @@ export const TransactionConflictResponse = zod
         submissionId: zod.uuid(),
         targetLedgerId: zod.uuid(),
       }),
-      title: zod.string().min(1),
+      title: zod.string().min(transactionConflictResponseTwoTitleMin),
       type: zod.string(),
     }),
   ])

@@ -10,8 +10,10 @@ import * as zod from "zod";
 export const problemDetailsStatusMin = 100;
 export const problemDetailsStatusMax = 599;
 
+export const problemDetailsTitleMin = 1;
+
 export const ProblemDetails = zod
-  .strictObject({
+  .looseObject({
     code: zod
       .union([zod.string(), zod.null()])
       .optional()
@@ -19,7 +21,7 @@ export const ProblemDetails = zod
     detail: zod.union([zod.string(), zod.null()]).optional(),
     instance: zod.union([zod.string(), zod.null()]).optional(),
     status: zod.int().min(problemDetailsStatusMin).max(problemDetailsStatusMax),
-    title: zod.string().min(1),
+    title: zod.string().min(problemDetailsTitleMin),
     type: zod.string(),
   })
   .describe("Machine-readable API error response.");

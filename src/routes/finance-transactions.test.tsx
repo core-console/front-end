@@ -16,7 +16,7 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { HttpResponse, http } from "msw";
+import { HttpResponse, http } from "msw/http";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import {
@@ -2808,6 +2808,7 @@ describe("Finance Transactions destination", () => {
       }),
     ).toBeVisible();
     expect(adjustmentRequests).toBe(1);
+    await waitFor(() => expect(oldDateRequests).toBeGreaterThan(1));
 
     fireEvent.change(date, { target: { value: cachedDate } });
     expect(date).toHaveValue(cachedDate);

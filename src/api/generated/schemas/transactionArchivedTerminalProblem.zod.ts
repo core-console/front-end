@@ -7,6 +7,8 @@
  */
 import * as zod from "zod";
 
+export const transactionArchivedTerminalProblemTitleMin = 1;
+
 export const TransactionArchivedTerminalProblem = zod.strictObject({
   code: zod.enum([
     "finance_account_archived",
@@ -40,7 +42,7 @@ export const TransactionArchivedTerminalProblem = zod.strictObject({
     submissionId: zod.uuid(),
     targetLedgerId: zod.uuid(),
   }),
-  title: zod.string().min(1),
+  title: zod.string().min(transactionArchivedTerminalProblemTitleMin),
   type: zod.string(),
 });
 

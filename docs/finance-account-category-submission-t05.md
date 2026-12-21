@@ -1,6 +1,8 @@
 # T05 Account and Category browser submissions
 
-The [backend protocol](../../back-end/docs/finance-create-submission-protocol.md)
+> **Historical record.** This note preserves implementation or acceptance evidence from the time it was written. Statements about synchronized producers, uncommitted or undelivered consumer work, open issues, validation counts, or separate delivery gates describe that historical point; see the [Finance integration status](../README.md#finance-integration-status) for current repository guidance. Local `.agent/` artifacts referenced below are not tracked.
+
+The [backend protocol](https://github.com/core-console/back-end/blob/main/docs/finance-create-submission-protocol.md)
 remains the sole normative authority. This note records frontend implementation
 and verification seams for [frontend #41](https://github.com/core-console/front-end/issues/41).
 T05 adds Account and Category form recovery to the shared Ledger machinery.

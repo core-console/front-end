@@ -1,5 +1,7 @@
 # Finance v2 T11 credit return consumer
 
+> **Historical record.** This note preserves implementation or acceptance evidence from the time it was written. Statements about synchronized producers, uncommitted or undelivered consumer work, open issues, validation counts, or separate delivery gates describe that historical point; see the [Finance integration status](../README.md#finance-integration-status) for current repository guidance. Local `.agent/` artifacts referenced below are not tracked.
+
 Producer: `e57e5a66ae2fbcac02741d227da1e2181492b0ec`. Canonical scope:
 [front-end Issue #46](https://github.com/core-console/front-end/issues/46),
 AC22 and the return branch of AC46 in the

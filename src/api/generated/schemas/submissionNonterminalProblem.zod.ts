@@ -10,6 +10,8 @@ import * as zod from "zod";
 export const submissionNonterminalProblemStatusMin = 100;
 export const submissionNonterminalProblemStatusMax = 599;
 
+export const submissionNonterminalProblemTitleMin = 1;
+
 export const SubmissionNonterminalProblem = zod
   .strictObject({
     code: zod
@@ -25,7 +27,7 @@ export const SubmissionNonterminalProblem = zod
       .int()
       .min(submissionNonterminalProblemStatusMin)
       .max(submissionNonterminalProblemStatusMax),
-    title: zod.string().min(1),
+    title: zod.string().min(submissionNonterminalProblemTitleMin),
     type: zod.string(),
   })
   .describe(

@@ -1,0 +1,23 @@
+diff --git a/dist/index.mjs b/dist/index.mjs
+index 281e3ead271432ae3b429f6aee9db5e148c37c80..a9f4ac00a3a3e7cc7c237aefcce0afc558735cde 100644
+--- a/dist/index.mjs
++++ b/dist/index.mjs
+@@ -395,12 +395,14 @@ const GET_HEADERS_HELPER = `  const getHeaders = (...sources: (RequestInit['head
+         : Symbol.iterator in source
+           ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+           : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+-      const layer: [string, string | readonly string[]][] = [];
++      const layer = new Map<string, [string, string | readonly string[]]>();
+       for (const [name, value] of entries) {
+-        if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
++        const normalizedName = name.toLowerCase();
++        if (value !== undefined && !seen.has(normalizedName)) layer.set(normalizedName, [name, typeof value === 'object' ? value : String(value)]);
+       }
+-      for (const [name] of layer) seen.add(name.toLowerCase());
+-      layers.push(layer);
++      const layerEntries = [...layer.values()];
++      for (const [name] of layerEntries) seen.add(name.toLowerCase());
++      layers.push(layerEntries);
+     }
+     return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+   };

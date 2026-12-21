@@ -7,6 +7,7 @@
  */
 import * as zod from "zod";
 
+export const expenseTransactionResponseCategoryAllocationsMin = 1;
 export const expenseTransactionResponseCategoryAllocationsMax = 1;
 
 export const expenseTransactionResponseNoteOneMax = 500;
@@ -49,7 +50,7 @@ export const ExpenseTransactionResponse = zod
             "One exact classified or Uncategorized Economic Amount portion.",
           ),
       )
-      .min(1)
+      .min(expenseTransactionResponseCategoryAllocationsMin)
       .max(expenseTransactionResponseCategoryAllocationsMax),
     economicAmount: zod
       .strictObject({

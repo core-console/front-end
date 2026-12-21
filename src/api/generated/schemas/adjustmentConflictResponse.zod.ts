@@ -10,6 +10,10 @@ import * as zod from "zod";
 export const adjustmentConflictResponseOneStatusMin = 100;
 export const adjustmentConflictResponseOneStatusMax = 599;
 
+export const adjustmentConflictResponseOneTitleMin = 1;
+
+export const adjustmentConflictResponseTwoTitleMin = 1;
+
 export const AdjustmentConflictResponse = zod
   .union([
     zod
@@ -30,7 +34,7 @@ export const AdjustmentConflictResponse = zod
           .int()
           .min(adjustmentConflictResponseOneStatusMin)
           .max(adjustmentConflictResponseOneStatusMax),
-        title: zod.string().min(1),
+        title: zod.string().min(adjustmentConflictResponseOneTitleMin),
         type: zod.string(),
       })
       .describe(
@@ -71,7 +75,7 @@ export const AdjustmentConflictResponse = zod
         submissionId: zod.uuid(),
         targetLedgerId: zod.uuid(),
       }),
-      title: zod.string().min(1),
+      title: zod.string().min(adjustmentConflictResponseTwoTitleMin),
       type: zod.string(),
     }),
   ])

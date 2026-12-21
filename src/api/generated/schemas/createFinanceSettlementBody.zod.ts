@@ -13,6 +13,7 @@ export const createFinanceSettlementBodyOnePreviewTokenRegExp = new RegExp(
 export const createFinanceSettlementBodyTwoPreviewTokenRegExp = new RegExp(
   "^[0-9a-f]{64}$",
 );
+export const createFinanceSettlementBodyThreeCategoryAllocationsMin = 1;
 export const createFinanceSettlementBodyThreeCategoryAllocationsMax = 1;
 
 export const createFinanceSettlementBodyThreePreviewTokenRegExp = new RegExp(
@@ -21,25 +22,35 @@ export const createFinanceSettlementBodyThreePreviewTokenRegExp = new RegExp(
 export const createFinanceSettlementBodyFourOnePreviewTokenRegExp = new RegExp(
   "^[0-9a-f]{64}$",
 );
+export const createFinanceSettlementBodyFourOneSelectedObligationIdsMin = 1;
 
 export const createFinanceSettlementBodyFourTwoPreviewTokenRegExp = new RegExp(
   "^[0-9a-f]{64}$",
 );
+export const createFinanceSettlementBodyFourTwoSelectedObligationIdsMin = 1;
 
+export const createFinanceSettlementBodyFourThreeCategoryAllocationsMin = 1;
 export const createFinanceSettlementBodyFourThreeCategoryAllocationsMax = 1;
 
 export const createFinanceSettlementBodyFourThreePreviewTokenRegExp =
   new RegExp("^[0-9a-f]{64}$");
+export const createFinanceSettlementBodyFourThreeSelectedObligationIdsMin = 1;
 
 export const createFinanceSettlementBodyFivePreviewTokenRegExp = new RegExp(
   "^[0-9a-f]{64}$",
 );
+export const createFinanceSettlementBodyFiveReasonMin = 1;
 export const createFinanceSettlementBodyFiveReasonMax = 500;
+
+export const createFinanceSettlementBodyFiveSelectedObligationIdsMin = 1;
 
 export const createFinanceSettlementBodySixPreviewTokenRegExp = new RegExp(
   "^[0-9a-f]{64}$",
 );
+export const createFinanceSettlementBodySixReasonMin = 1;
 export const createFinanceSettlementBodySixReasonMax = 500;
+
+export const createFinanceSettlementBodySixSelectedObligationIdsMin = 1;
 
 export const createFinanceSettlementBodySevenPreviewTokenRegExp = new RegExp(
   "^[0-9a-f]{64}$",
@@ -47,6 +58,7 @@ export const createFinanceSettlementBodySevenPreviewTokenRegExp = new RegExp(
 export const createFinanceSettlementBodyEightPreviewTokenRegExp = new RegExp(
   "^[0-9a-f]{64}$",
 );
+export const createFinanceSettlementBodyEightSelectedObligationIdsMin = 1;
 
 export const CreateFinanceSettlementBody = zod.union([
   zod.strictObject({
@@ -109,7 +121,7 @@ export const CreateFinanceSettlementBody = zod.union([
           categoryId: zod.union([zod.uuid(), zod.null()]).optional(),
         }),
       )
-      .min(1)
+      .min(createFinanceSettlementBodyThreeCategoryAllocationsMin)
       .max(createFinanceSettlementBodyThreeCategoryAllocationsMax),
     excessDisposition: zod
       .literal("acceptIncome")
@@ -138,7 +150,9 @@ export const CreateFinanceSettlementBody = zod.union([
         .string()
         .regex(createFinanceSettlementBodyFourOnePreviewTokenRegExp),
       receivingAccountId: zod.uuid(),
-      selectedObligationIds: zod.array(zod.uuid()).min(1),
+      selectedObligationIds: zod
+        .array(zod.uuid())
+        .min(createFinanceSettlementBodyFourOneSelectedObligationIdsMin),
       transactionDate: zod.iso.date(),
     }),
     zod.strictObject({
@@ -159,7 +173,9 @@ export const CreateFinanceSettlementBody = zod.union([
         .string()
         .regex(createFinanceSettlementBodyFourTwoPreviewTokenRegExp),
       receivingAccountId: zod.uuid(),
-      selectedObligationIds: zod.array(zod.uuid()).min(1),
+      selectedObligationIds: zod
+        .array(zod.uuid())
+        .min(createFinanceSettlementBodyFourTwoSelectedObligationIdsMin),
       transactionDate: zod.iso.date(),
     }),
     zod.strictObject({
@@ -185,7 +201,7 @@ export const CreateFinanceSettlementBody = zod.union([
             categoryId: zod.union([zod.uuid(), zod.null()]).optional(),
           }),
         )
-        .min(1)
+        .min(createFinanceSettlementBodyFourThreeCategoryAllocationsMin)
         .max(createFinanceSettlementBodyFourThreeCategoryAllocationsMax),
       excessDisposition: zod
         .literal("acceptIncome")
@@ -196,7 +212,9 @@ export const CreateFinanceSettlementBody = zod.union([
         .string()
         .regex(createFinanceSettlementBodyFourThreePreviewTokenRegExp),
       receivingAccountId: zod.uuid(),
-      selectedObligationIds: zod.array(zod.uuid()).min(1),
+      selectedObligationIds: zod
+        .array(zod.uuid())
+        .min(createFinanceSettlementBodyFourThreeSelectedObligationIdsMin),
       transactionDate: zod.iso.date(),
     }),
   ]),
@@ -215,8 +233,13 @@ export const CreateFinanceSettlementBody = zod.union([
     previewToken: zod
       .string()
       .regex(createFinanceSettlementBodyFivePreviewTokenRegExp),
-    reason: zod.string().min(1).max(createFinanceSettlementBodyFiveReasonMax),
-    selectedObligationIds: zod.array(zod.uuid()).min(1),
+    reason: zod
+      .string()
+      .min(createFinanceSettlementBodyFiveReasonMin)
+      .max(createFinanceSettlementBodyFiveReasonMax),
+    selectedObligationIds: zod
+      .array(zod.uuid())
+      .min(createFinanceSettlementBodyFiveSelectedObligationIdsMin),
     transactionDate: zod.iso.date(),
   }),
   zod.strictObject({
@@ -242,9 +265,14 @@ export const CreateFinanceSettlementBody = zod.union([
     previewToken: zod
       .string()
       .regex(createFinanceSettlementBodySixPreviewTokenRegExp),
-    reason: zod.string().min(1).max(createFinanceSettlementBodySixReasonMax),
+    reason: zod
+      .string()
+      .min(createFinanceSettlementBodySixReasonMin)
+      .max(createFinanceSettlementBodySixReasonMax),
     receivingAccountId: zod.uuid(),
-    selectedObligationIds: zod.array(zod.uuid()).min(1),
+    selectedObligationIds: zod
+      .array(zod.uuid())
+      .min(createFinanceSettlementBodySixSelectedObligationIdsMin),
     transactionDate: zod.iso.date(),
   }),
   zod.strictObject({
@@ -280,7 +308,9 @@ export const CreateFinanceSettlementBody = zod.union([
     previewToken: zod
       .string()
       .regex(createFinanceSettlementBodyEightPreviewTokenRegExp),
-    selectedObligationIds: zod.array(zod.uuid()).min(1),
+    selectedObligationIds: zod
+      .array(zod.uuid())
+      .min(createFinanceSettlementBodyEightSelectedObligationIdsMin),
     transactionDate: zod.iso.date(),
   }),
 ]);

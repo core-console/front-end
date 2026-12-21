@@ -1,6 +1,6 @@
 import { act, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { http, HttpResponse } from "msw";
+import { http, HttpResponse } from "msw/http";
 import { beforeEach, expect, it } from "vitest";
 import {
   getGetCurrentUserMockHandler,
@@ -674,17 +674,14 @@ it.each(["retry", "lookup"])(
       await screen.findByRole("button", { name: "Record repayment" }),
     ).toBeDisabled();
     expect(posts).toHaveLength(1);
+    const action = within(recovery).getByRole("button", {
+      name: mode === "lookup" ? "Check outcome" : "Retry original submission",
+    });
+    await waitFor(() => expect(action).toBeEnabled());
     if (mode === "lookup") {
       terminal = true;
-      await user.click(
-        within(recovery).getByRole("button", { name: "Check outcome" }),
-      );
-    } else
-      await user.click(
-        within(recovery).getByRole("button", {
-          name: "Retry original submission",
-        }),
-      );
+      await user.click(action);
+    } else await user.click(action);
     await within(recovery).findByRole("link", { name: "Open Settlement" });
     expect(posts[0]).toMatchObject({
       version: "3",

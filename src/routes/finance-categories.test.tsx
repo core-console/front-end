@@ -1043,13 +1043,21 @@ describe("Finance Categories destination", () => {
   it("exposes pending lifecycle state and prevents duplicate actions", async () => {
     const user = userEvent.setup();
     let releaseUnarchive!: () => void;
+    let unarchived = false;
     const pendingUnarchive = new Promise<void>((resolve) => {
       releaseUnarchive = resolve;
     });
     server.use(
       getListFinanceLedgersMockHandler([ledger]),
-      getListFinanceCategoriesMockHandler(categories),
+      getListFinanceCategoriesMockHandler(() =>
+        categories.map((category) =>
+          unarchived && category.id === categories[2]!.id
+            ? { ...category, status: "active" as const }
+            : category,
+        ),
+      ),
       getUnarchiveFinanceCategoryMockHandler(async () => {
+        unarchived = true;
         await pendingUnarchive;
         return { ...categories[2]!, status: "active" };
       }),
@@ -1075,7 +1083,11 @@ describe("Finance Categories destination", () => {
     expect(screen.getByRole("status")).toBeEmptyDOMElement();
 
     releaseUnarchive();
-    await waitFor(() => expect(row).not.toHaveAttribute("aria-busy", "true"));
+    await waitFor(() =>
+      expect(
+        screen.getByRole("article", { name: "Subscriptions" }),
+      ).not.toHaveAttribute("aria-busy", "true"),
+    );
     await waitFor(() =>
       expect(
         screen.getByRole("button", { name: "Actions for Subscriptions" }),

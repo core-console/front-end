@@ -8,7 +8,11 @@
 import { faker } from "@faker-js/faker";
 
 import { HttpResponse, http } from "msw";
-import type { RequestHandlerOptions } from "msw";
+import type {
+  HttpResponseResolver,
+  PathParams,
+  RequestHandlerOptions,
+} from "msw";
 
 import type {
   AccountCreatedOutcome,
@@ -44,6 +48,8 @@ import type {
   AdvanceCorrectionSubmissionUnfinished,
   AdvanceCreatedOutcome,
   AdvanceCreatedReceipt,
+  AdvanceDraftV1,
+  AdvanceDraftV2,
   AdvanceFailureResponse,
   AdvanceInvalidProblem,
   AdvanceMissingProblem,
@@ -65,6 +71,17 @@ import type {
   CategorySubmissionUnfinished,
   CategoryValidationResponse,
   CombinedSettlementPreview,
+  CorrectAccountSemanticsRequest,
+  CreateBalanceAdjustmentBody,
+  CreateFinanceAccountBody,
+  CreateFinanceAdvanceBody,
+  CreateFinanceAdvanceCorrectionBody,
+  CreateFinanceCategoryBody,
+  CreateFinanceLedgerBody,
+  CreateFinanceSettlementBody,
+  CreateFinanceSettlementCorrectionBody,
+  CreateFinanceTransactionBody,
+  CreateUserRequest,
   CreditApplicationPreview,
   CreditOriginResponse,
   CreditReturnPreview,
@@ -90,10 +107,18 @@ import type {
   LedgerValidationResponse,
   MeResponse,
   ObligationResponse,
+  ParticipantNameRequest,
   ParticipantPositionResponse,
   ParticipantResponse,
+  PreviewFinanceAdvanceCorrectionBody,
+  PreviewFinanceSettlementBody,
+  PreviewFinanceSettlementCorrectionBody,
   ProblemDetails,
+  ReplaceBalanceAdjustmentRequest,
   ReplaceBalanceAdjustmentResultResponse,
+  ReplaceExpenseTransactionRequest,
+  ReplaceIncomeTransactionRequest,
+  ReplaceInternalTransferTransactionRequest,
   SettlementConflictProblem,
   SettlementCorrectionConflictProblem,
   SettlementCorrectionCreatedOutcome,
@@ -132,16 +157,26 @@ import type {
   TransactionSubmissionReceipt,
   TransactionSubmissionUnfinished,
   TransactionValidationResponse,
+  UpdateAccountRequest,
+  UpdateCategoryRequest,
+  UpdateLedgerRequest,
+  UpdateUserRequest,
   UserResponse,
 } from "./schemas";
 
-export const getListFinanceCurrenciesResponseMock = (): CurrencyResponse[] =>
+export const getListFinanceCurrenciesResponseMock = (
+  overrideResponse?: CurrencyResponse[],
+): CurrencyResponse[] =>
+  overrideResponse ??
   Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({ code: "CNY", minorUnit: faker.number.int({ min: 0 }) }));
 
-export const getListFinanceCurrenciesResponseMock200 = (): CurrencyResponse[] =>
+export const getListFinanceCurrenciesResponseMock200 = (
+  overrideResponse?: CurrencyResponse[],
+): CurrencyResponse[] =>
+  overrideResponse ??
   Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
@@ -210,7 +245,10 @@ export const getListFinanceCurrenciesResponseMock503 = (
   ...overrideResponse,
 });
 
-export const getListFinanceLedgersResponseMock = (): LedgerResponse[] =>
+export const getListFinanceLedgersResponseMock = (
+  overrideResponse?: LedgerResponse[],
+): LedgerResponse[] =>
+  overrideResponse ??
   Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
@@ -219,7 +257,10 @@ export const getListFinanceLedgersResponseMock = (): LedgerResponse[] =>
     name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   }));
 
-export const getListFinanceLedgersResponseMock200 = (): LedgerResponse[] =>
+export const getListFinanceLedgersResponseMock200 = (
+  overrideResponse?: LedgerResponse[],
+): LedgerResponse[] =>
+  overrideResponse ??
   Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
@@ -695,7 +736,10 @@ export const getUpdateFinanceLedgerResponseMock503 = (
   ...overrideResponse,
 });
 
-export const getListFinanceAccountsResponseMock = (): AccountResponse[] =>
+export const getListFinanceAccountsResponseMock = (
+  overrideResponse?: AccountResponse[],
+): AccountResponse[] =>
+  overrideResponse ??
   Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
@@ -710,7 +754,10 @@ export const getListFinanceAccountsResponseMock = (): AccountResponse[] =>
     trackingStartDate: faker.date.past().toISOString().slice(0, 10),
   }));
 
-export const getListFinanceAccountsResponseMock200 = (): AccountResponse[] =>
+export const getListFinanceAccountsResponseMock200 = (
+  overrideResponse?: AccountResponse[],
+): AccountResponse[] =>
+  overrideResponse ??
   Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
@@ -5241,24 +5288,156 @@ export const getGetFinanceAdvanceResponseMock503 = (
   ...overrideResponse,
 });
 
-export const getListFinanceAdvanceCorrectionsResponseMock =
-  (): AdvanceCorrectionResponse[] =>
-    Array.from(
+export const getListFinanceAdvanceCorrectionsResponseMock = (
+  overrideResponse?: AdvanceCorrectionResponse[],
+): AdvanceCorrectionResponse[] =>
+  overrideResponse ??
+  Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    accountEffects: Array.from(
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      accountEffects: Array.from(
+      accountId: faker.string.uuid(),
+      balanceAfter: { amount: "12.34", currency: "CNY" },
+      balanceBefore: { amount: "12.34", currency: "CNY" },
+      nature: faker.helpers.arrayElement(["asset", "liability"] as const),
+    })),
+    actorId: faker.string.uuid(),
+    advanceId: faker.string.uuid(),
+    after: {
+      amount: { amount: "12.34", currency: "CNY" },
+      cancelled: faker.helpers.arrayElement([true, null]),
+      confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+      fundingAccountId: faker.string.uuid(),
+      hasConfirmedAllocations: faker.datatype.boolean(),
+      id: faker.string.uuid(),
+      ledgerId: faker.string.uuid(),
+      note: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
+      obligations: Array.from(
         { length: faker.number.int({ min: 1, max: 10 }) },
         (_, i) => i + 1,
       ).map(() => ({
-        accountId: faker.string.uuid(),
-        balanceAfter: { amount: "12.34", currency: "CNY" },
-        balanceBefore: { amount: "12.34", currency: "CNY" },
-        nature: faker.helpers.arrayElement(["asset", "liability"] as const),
+        advanceId: faker.string.uuid(),
+        cashPaid: { amount: "12.34", currency: "CNY" },
+        creditApplied: { amount: "12.34", currency: "CNY" },
+        forgiven: { amount: "12.34", currency: "CNY" },
+        id: faker.string.uuid(),
+        ledgerId: faker.string.uuid(),
+        participantId: faker.string.uuid(),
+        principal: { amount: "12.34", currency: "CNY" },
+        receivableAccountId: faker.string.uuid(),
+        remaining: { amount: "12.34", currency: "CNY" },
+        sourceDate: faker.date.past().toISOString().slice(0, 10),
       })),
-      actorId: faker.string.uuid(),
-      advanceId: faker.string.uuid(),
-      after: {
+      originalTransactionDate: faker.helpers.arrayElement([
+        faker.date.past().toISOString().slice(0, 10),
+        null,
+      ]),
+      ownerShare: { amount: "12.34", currency: "CNY" },
+      transactionDate: faker.date.past().toISOString().slice(0, 10),
+      transactionIds: Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => faker.string.uuid()),
+    },
+    appliedCreditOrigins: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        applications: Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          applicationTransactionId: faker.string.uuid(),
+          appliedAfter: { amount: "12.34", currency: "CNY" },
+          appliedBefore: { amount: "12.34", currency: "CNY" },
+          confirmationOrder: faker.number.int(),
+          obligationId: faker.string.uuid(),
+          originalApplied: { amount: "12.34", currency: "CNY" },
+          position: faker.number.int(),
+          released: { amount: "12.34", currency: "CNY" },
+          restatementTransactionId: faker.helpers.arrayElement([
+            faker.string.uuid(),
+            null,
+          ]),
+          settlementId: faker.string.uuid(),
+          transactionDate: faker.date.past().toISOString().slice(0, 10),
+        })),
+        availableAfter: { amount: "12.34", currency: "CNY" },
+        origin: {
+          amount: { amount: "12.34", currency: "CNY" },
+          available: { amount: "12.34", currency: "CNY" },
+          confirmationOrder: faker.number.int(),
+          confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+          hasReturnedCredit: faker.helpers.arrayElement([true, null]),
+          ledgerId: faker.string.uuid(),
+          liabilityAccountId: faker.string.uuid(),
+          participantId: faker.string.uuid(),
+          receivingAccountId: faker.string.uuid(),
+          settlementId: faker.string.uuid(),
+          transactionDate: faker.date.past().toISOString().slice(0, 10),
+          transactionId: faker.string.uuid(),
+        },
+        receiptAmount: { amount: "12.34", currency: "CNY" },
+        retainedAfter: { amount: "12.34", currency: "CNY" },
+        returns: Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          confirmationOrder: faker.number.int(),
+          originAmount: { amount: "12.34", currency: "CNY" },
+          payingAccountId: faker.string.uuid(),
+          position: faker.number.int(),
+          returnAmount: { amount: "12.34", currency: "CNY" },
+          settlementId: faker.string.uuid(),
+          transactionDate: faker.date.past().toISOString().slice(0, 10),
+          transactionId: faker.string.uuid(),
+        })),
+      })),
+      undefined,
+    ]),
+    before: faker.helpers.arrayElement([
+      {
+        amount: { amount: "12.34", currency: "CNY" },
+        cancelled: faker.helpers.arrayElement([true, null]),
+        confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+        fundingAccountId: faker.string.uuid(),
+        hasConfirmedAllocations: faker.datatype.boolean(),
+        id: faker.string.uuid(),
+        ledgerId: faker.string.uuid(),
+        note: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          null,
+        ]),
+        obligation: {
+          advanceId: faker.string.uuid(),
+          cashPaid: { amount: "12.34", currency: "CNY" },
+          creditApplied: { amount: "12.34", currency: "CNY" },
+          forgiven: { amount: "12.34", currency: "CNY" },
+          id: faker.string.uuid(),
+          ledgerId: faker.string.uuid(),
+          participantId: faker.string.uuid(),
+          principal: { amount: "12.34", currency: "CNY" },
+          receivableAccountId: faker.string.uuid(),
+          remaining: { amount: "12.34", currency: "CNY" },
+          sourceDate: faker.date.past().toISOString().slice(0, 10),
+        },
+        originalTransactionDate: faker.helpers.arrayElement([
+          faker.date.past().toISOString().slice(0, 10),
+          null,
+        ]),
+        ownerShare: { amount: "12.34", currency: "CNY" },
+        transactionDate: faker.date.past().toISOString().slice(0, 10),
+        transactionId: faker.string.uuid(),
+      },
+      {
         amount: { amount: "12.34", currency: "CNY" },
         cancelled: faker.helpers.arrayElement([true, null]),
         confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
@@ -5297,150 +5476,85 @@ export const getListFinanceAdvanceCorrectionsResponseMock =
           (_, i) => i + 1,
         ).map(() => faker.string.uuid()),
       },
-      appliedCreditOrigins: faker.helpers.arrayElement([
-        Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => ({
-          applications: Array.from(
+    ]),
+    cashReleases: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        cashAfter: { amount: "12.34", currency: "CNY" },
+        cashBefore: { amount: "12.34", currency: "CNY" },
+        confirmationOrder: faker.number.int(),
+        confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+        creditAccountId: faker.string.uuid(),
+        creditAfter: { amount: "12.34", currency: "CNY" },
+        creditBefore: { amount: "12.34", currency: "CNY" },
+        financialEffect: {
+          kind: faker.helpers.arrayElement([
+            "expense",
+            "internalTransfer",
+          ] as const),
+          movements: Array.from(
             { length: faker.number.int({ min: 1, max: 10 }) },
             (_, i) => i + 1,
           ).map(() => ({
-            applicationTransactionId: faker.string.uuid(),
-            appliedAfter: { amount: "12.34", currency: "CNY" },
-            appliedBefore: { amount: "12.34", currency: "CNY" },
-            confirmationOrder: faker.number.int(),
-            obligationId: faker.string.uuid(),
-            originalApplied: { amount: "12.34", currency: "CNY" },
-            position: faker.number.int(),
-            released: { amount: "12.34", currency: "CNY" },
-            restatementTransactionId: faker.helpers.arrayElement([
-              faker.string.uuid(),
-              null,
-            ]),
-            settlementId: faker.string.uuid(),
-            transactionDate: faker.date.past().toISOString().slice(0, 10),
-          })),
-          availableAfter: { amount: "12.34", currency: "CNY" },
-          origin: {
+            accountId: faker.string.uuid(),
             amount: { amount: "12.34", currency: "CNY" },
-            available: { amount: "12.34", currency: "CNY" },
-            confirmationOrder: faker.number.int(),
-            confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-            hasReturnedCredit: faker.helpers.arrayElement([true, null]),
-            ledgerId: faker.string.uuid(),
-            liabilityAccountId: faker.string.uuid(),
-            participantId: faker.string.uuid(),
-            receivingAccountId: faker.string.uuid(),
-            settlementId: faker.string.uuid(),
-            transactionDate: faker.date.past().toISOString().slice(0, 10),
-            transactionId: faker.string.uuid(),
-          },
-          receiptAmount: { amount: "12.34", currency: "CNY" },
-          retainedAfter: { amount: "12.34", currency: "CNY" },
-          returns: Array.from(
-            { length: faker.number.int({ min: 1, max: 10 }) },
-            (_, i) => i + 1,
-          ).map(() => ({
-            confirmationOrder: faker.number.int(),
-            originAmount: { amount: "12.34", currency: "CNY" },
-            payingAccountId: faker.string.uuid(),
-            position: faker.number.int(),
-            returnAmount: { amount: "12.34", currency: "CNY" },
-            settlementId: faker.string.uuid(),
-            transactionDate: faker.date.past().toISOString().slice(0, 10),
-            transactionId: faker.string.uuid(),
+            role: faker.helpers.arrayElement([
+              "source",
+              "destination",
+              "primary",
+            ] as const),
           })),
-        })),
-        undefined,
-      ]),
-      before: faker.helpers.arrayElement([
-        {
-          amount: { amount: "12.34", currency: "CNY" },
-          cancelled: faker.helpers.arrayElement([true, null]),
-          confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-          fundingAccountId: faker.string.uuid(),
-          hasConfirmedAllocations: faker.datatype.boolean(),
-          id: faker.string.uuid(),
-          ledgerId: faker.string.uuid(),
           note: faker.helpers.arrayElement([
             faker.string.alpha({ length: { min: 10, max: 20 } }),
             null,
           ]),
-          obligation: {
-            advanceId: faker.string.uuid(),
-            cashPaid: { amount: "12.34", currency: "CNY" },
-            creditApplied: { amount: "12.34", currency: "CNY" },
-            forgiven: { amount: "12.34", currency: "CNY" },
-            id: faker.string.uuid(),
-            ledgerId: faker.string.uuid(),
-            participantId: faker.string.uuid(),
-            principal: { amount: "12.34", currency: "CNY" },
-            receivableAccountId: faker.string.uuid(),
-            remaining: { amount: "12.34", currency: "CNY" },
-            sourceDate: faker.date.past().toISOString().slice(0, 10),
-          },
-          originalTransactionDate: faker.helpers.arrayElement([
-            faker.date.past().toISOString().slice(0, 10),
-            null,
-          ]),
-          ownerShare: { amount: "12.34", currency: "CNY" },
+          ownerExpense: { amount: "12.34", currency: "CNY" },
           transactionDate: faker.date.past().toISOString().slice(0, 10),
           transactionId: faker.string.uuid(),
         },
-        {
-          amount: { amount: "12.34", currency: "CNY" },
-          cancelled: faker.helpers.arrayElement([true, null]),
-          confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-          fundingAccountId: faker.string.uuid(),
-          hasConfirmedAllocations: faker.datatype.boolean(),
-          id: faker.string.uuid(),
-          ledgerId: faker.string.uuid(),
-          note: faker.helpers.arrayElement([
-            faker.string.alpha({ length: { min: 10, max: 20 } }),
-            null,
-          ]),
-          obligations: Array.from(
-            { length: faker.number.int({ min: 1, max: 10 }) },
-            (_, i) => i + 1,
-          ).map(() => ({
-            advanceId: faker.string.uuid(),
-            cashPaid: { amount: "12.34", currency: "CNY" },
-            creditApplied: { amount: "12.34", currency: "CNY" },
-            forgiven: { amount: "12.34", currency: "CNY" },
-            id: faker.string.uuid(),
-            ledgerId: faker.string.uuid(),
-            participantId: faker.string.uuid(),
-            principal: { amount: "12.34", currency: "CNY" },
-            receivableAccountId: faker.string.uuid(),
-            remaining: { amount: "12.34", currency: "CNY" },
-            sourceDate: faker.date.past().toISOString().slice(0, 10),
-          })),
-          originalTransactionDate: faker.helpers.arrayElement([
-            faker.date.past().toISOString().slice(0, 10),
-            null,
-          ]),
-          ownerShare: { amount: "12.34", currency: "CNY" },
-          transactionDate: faker.date.past().toISOString().slice(0, 10),
-          transactionIds: Array.from(
-            { length: faker.number.int({ min: 1, max: 10 }) },
-            (_, i) => i + 1,
-          ).map(() => faker.string.uuid()),
-        },
-      ]),
-      cashReleases: faker.helpers.arrayElement([
-        Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => ({
-          cashAfter: { amount: "12.34", currency: "CNY" },
-          cashBefore: { amount: "12.34", currency: "CNY" },
-          confirmationOrder: faker.number.int(),
-          confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-          creditAccountId: faker.string.uuid(),
-          creditAfter: { amount: "12.34", currency: "CNY" },
-          creditBefore: { amount: "12.34", currency: "CNY" },
-          financialEffect: {
+        obligationId: faker.string.uuid(),
+        payerParticipantId: faker.helpers.arrayElement([
+          faker.string.uuid(),
+          null,
+        ]),
+        position: faker.number.int(),
+        preservedSurplusIncome: faker.helpers.arrayElement([
+          {
+            amount: { amount: "12.34", currency: "CNY" },
+            categoryIds: Array.from(
+              { length: faker.number.int({ min: 1, max: 10 }) },
+              (_, i) => i + 1,
+            ).map(() => faker.string.uuid()),
+            transactionDate: faker.date.past().toISOString().slice(0, 10),
+            transactionId: faker.string.uuid(),
+          },
+          null,
+        ]),
+        receiptAmount: { amount: "12.34", currency: "CNY" },
+        receivingAccountId: faker.helpers.arrayElement([
+          faker.string.uuid(),
+          null,
+        ]),
+        released: { amount: "12.34", currency: "CNY" },
+        settlementId: faker.string.uuid(),
+        transactionDate: faker.date.past().toISOString().slice(0, 10),
+      })),
+      undefined,
+    ]),
+    confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+    creditApplications: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        applicationTransactionId: faker.string.uuid(),
+        appliedAfter: { amount: "12.34", currency: "CNY" },
+        appliedBefore: { amount: "12.34", currency: "CNY" },
+        confirmationOrder: faker.number.int(),
+        financialEffect: faker.helpers.arrayElement([
+          {
             kind: faker.helpers.arrayElement([
               "expense",
               "internalTransfer",
@@ -5465,38 +5579,135 @@ export const getListFinanceAdvanceCorrectionsResponseMock =
             transactionDate: faker.date.past().toISOString().slice(0, 10),
             transactionId: faker.string.uuid(),
           },
-          obligationId: faker.string.uuid(),
-          payerParticipantId: faker.helpers.arrayElement([
-            faker.string.uuid(),
-            null,
-          ]),
-          position: faker.number.int(),
-          preservedSurplusIncome: faker.helpers.arrayElement([
-            {
-              amount: { amount: "12.34", currency: "CNY" },
-              categoryIds: Array.from(
-                { length: faker.number.int({ min: 1, max: 10 }) },
-                (_, i) => i + 1,
-              ).map(() => faker.string.uuid()),
-              transactionDate: faker.date.past().toISOString().slice(0, 10),
-              transactionId: faker.string.uuid(),
-            },
-            null,
-          ]),
-          receiptAmount: { amount: "12.34", currency: "CNY" },
-          receivingAccountId: faker.helpers.arrayElement([
-            faker.string.uuid(),
-            null,
-          ]),
-          released: { amount: "12.34", currency: "CNY" },
+          null,
+        ]),
+        obligationId: faker.string.uuid(),
+        origin: {
+          amount: { amount: "12.34", currency: "CNY" },
+          available: { amount: "12.34", currency: "CNY" },
+          confirmationOrder: faker.number.int(),
+          confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+          hasReturnedCredit: faker.helpers.arrayElement([true, null]),
+          ledgerId: faker.string.uuid(),
+          liabilityAccountId: faker.string.uuid(),
+          participantId: faker.string.uuid(),
+          receivingAccountId: faker.string.uuid(),
           settlementId: faker.string.uuid(),
           transactionDate: faker.date.past().toISOString().slice(0, 10),
-        })),
-        undefined,
+          transactionId: faker.string.uuid(),
+        },
+        originalApplied: { amount: "12.34", currency: "CNY" },
+        position: faker.number.int(),
+        restored: { amount: "12.34", currency: "CNY" },
+        settlementId: faker.string.uuid(),
+        transactionDate: faker.date.past().toISOString().slice(0, 10),
+      })),
+      undefined,
+    ]),
+    debtorAttribution: faker.helpers.arrayElement([
+      {
+        correctedParticipantId: faker.string.uuid(),
+        originalParticipantId: faker.string.uuid(),
+      },
+      null,
+    ]),
+    financialEffectsAfter: Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      kind: faker.helpers.arrayElement([
+        "expense",
+        "internalTransfer",
+      ] as const),
+      movements: Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        accountId: faker.string.uuid(),
+        amount: { amount: "12.34", currency: "CNY" },
+        role: faker.helpers.arrayElement([
+          "source",
+          "destination",
+          "primary",
+        ] as const),
+      })),
+      note: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
       ]),
-      confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-      creditApplications: faker.helpers.arrayElement([
-        Array.from(
+      ownerExpense: { amount: "12.34", currency: "CNY" },
+      transactionDate: faker.date.past().toISOString().slice(0, 10),
+      transactionId: faker.string.uuid(),
+    })),
+    financialEffectsBefore: Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      kind: faker.helpers.arrayElement([
+        "expense",
+        "internalTransfer",
+      ] as const),
+      movements: Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        accountId: faker.string.uuid(),
+        amount: { amount: "12.34", currency: "CNY" },
+        role: faker.helpers.arrayElement([
+          "source",
+          "destination",
+          "primary",
+        ] as const),
+      })),
+      note: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
+      ownerExpense: { amount: "12.34", currency: "CNY" },
+      transactionDate: faker.date.past().toISOString().slice(0, 10),
+      transactionId: faker.string.uuid(),
+    })),
+    forgivenessRestatements: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        confirmationOrder: faker.number.int(),
+        expenseTransactionId: faker.string.uuid(),
+        forgivenAfter: { amount: "12.34", currency: "CNY" },
+        forgivenBefore: { amount: "12.34", currency: "CNY" },
+        obligationId: faker.string.uuid(),
+        originalForgiven: { amount: "12.34", currency: "CNY" },
+        position: faker.number.int(),
+        settlementId: faker.string.uuid(),
+        transactionDate: faker.date.past().toISOString().slice(0, 10),
+      })),
+      undefined,
+    ]),
+    fundingChanged: faker.datatype.boolean(),
+    id: faker.string.uuid(),
+    ledgerId: faker.string.uuid(),
+    participantPositions: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        availableCreditAfter: { amount: "12.34", currency: "CNY" },
+        availableCreditBefore: { amount: "12.34", currency: "CNY" },
+        outstandingReceivablesAfter: { amount: "12.34", currency: "CNY" },
+        outstandingReceivablesBefore: { amount: "12.34", currency: "CNY" },
+        participantId: faker.string.uuid(),
+      })),
+      undefined,
+    ]),
+    previewToken: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    returnedCreditOrigins: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        applications: Array.from(
           { length: faker.number.int({ min: 1, max: 10 }) },
           (_, i) => i + 1,
         ).map(() => ({
@@ -5504,233 +5715,203 @@ export const getListFinanceAdvanceCorrectionsResponseMock =
           appliedAfter: { amount: "12.34", currency: "CNY" },
           appliedBefore: { amount: "12.34", currency: "CNY" },
           confirmationOrder: faker.number.int(),
-          financialEffect: faker.helpers.arrayElement([
-            {
-              kind: faker.helpers.arrayElement([
-                "expense",
-                "internalTransfer",
-              ] as const),
-              movements: Array.from(
-                { length: faker.number.int({ min: 1, max: 10 }) },
-                (_, i) => i + 1,
-              ).map(() => ({
-                accountId: faker.string.uuid(),
-                amount: { amount: "12.34", currency: "CNY" },
-                role: faker.helpers.arrayElement([
-                  "source",
-                  "destination",
-                  "primary",
-                ] as const),
-              })),
-              note: faker.helpers.arrayElement([
-                faker.string.alpha({ length: { min: 10, max: 20 } }),
-                null,
-              ]),
-              ownerExpense: { amount: "12.34", currency: "CNY" },
-              transactionDate: faker.date.past().toISOString().slice(0, 10),
-              transactionId: faker.string.uuid(),
-            },
-            null,
-          ]),
           obligationId: faker.string.uuid(),
-          origin: {
-            amount: { amount: "12.34", currency: "CNY" },
-            available: { amount: "12.34", currency: "CNY" },
-            confirmationOrder: faker.number.int(),
-            confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-            hasReturnedCredit: faker.helpers.arrayElement([true, null]),
-            ledgerId: faker.string.uuid(),
-            liabilityAccountId: faker.string.uuid(),
-            participantId: faker.string.uuid(),
-            receivingAccountId: faker.string.uuid(),
-            settlementId: faker.string.uuid(),
-            transactionDate: faker.date.past().toISOString().slice(0, 10),
-            transactionId: faker.string.uuid(),
-          },
           originalApplied: { amount: "12.34", currency: "CNY" },
           position: faker.number.int(),
-          restored: { amount: "12.34", currency: "CNY" },
+          released: { amount: "12.34", currency: "CNY" },
+          restatementTransactionId: faker.helpers.arrayElement([
+            faker.string.uuid(),
+            null,
+          ]),
           settlementId: faker.string.uuid(),
           transactionDate: faker.date.past().toISOString().slice(0, 10),
         })),
-        undefined,
-      ]),
-      debtorAttribution: faker.helpers.arrayElement([
-        {
-          correctedParticipantId: faker.string.uuid(),
-          originalParticipantId: faker.string.uuid(),
+        availableAfter: { amount: "12.34", currency: "CNY" },
+        origin: {
+          amount: { amount: "12.34", currency: "CNY" },
+          available: { amount: "12.34", currency: "CNY" },
+          confirmationOrder: faker.number.int(),
+          confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+          hasReturnedCredit: faker.helpers.arrayElement([true, null]),
+          ledgerId: faker.string.uuid(),
+          liabilityAccountId: faker.string.uuid(),
+          participantId: faker.string.uuid(),
+          receivingAccountId: faker.string.uuid(),
+          settlementId: faker.string.uuid(),
+          transactionDate: faker.date.past().toISOString().slice(0, 10),
+          transactionId: faker.string.uuid(),
         },
-        null,
-      ]),
-      financialEffectsAfter: Array.from(
-        { length: faker.number.int({ min: 1, max: 10 }) },
-        (_, i) => i + 1,
-      ).map(() => ({
-        kind: faker.helpers.arrayElement([
-          "expense",
-          "internalTransfer",
-        ] as const),
-        movements: Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => ({
-          accountId: faker.string.uuid(),
-          amount: { amount: "12.34", currency: "CNY" },
-          role: faker.helpers.arrayElement([
-            "source",
-            "destination",
-            "primary",
-          ] as const),
-        })),
-        note: faker.helpers.arrayElement([
-          faker.string.alpha({ length: { min: 10, max: 20 } }),
-          null,
-        ]),
-        ownerExpense: { amount: "12.34", currency: "CNY" },
-        transactionDate: faker.date.past().toISOString().slice(0, 10),
-        transactionId: faker.string.uuid(),
-      })),
-      financialEffectsBefore: Array.from(
-        { length: faker.number.int({ min: 1, max: 10 }) },
-        (_, i) => i + 1,
-      ).map(() => ({
-        kind: faker.helpers.arrayElement([
-          "expense",
-          "internalTransfer",
-        ] as const),
-        movements: Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => ({
-          accountId: faker.string.uuid(),
-          amount: { amount: "12.34", currency: "CNY" },
-          role: faker.helpers.arrayElement([
-            "source",
-            "destination",
-            "primary",
-          ] as const),
-        })),
-        note: faker.helpers.arrayElement([
-          faker.string.alpha({ length: { min: 10, max: 20 } }),
-          null,
-        ]),
-        ownerExpense: { amount: "12.34", currency: "CNY" },
-        transactionDate: faker.date.past().toISOString().slice(0, 10),
-        transactionId: faker.string.uuid(),
-      })),
-      forgivenessRestatements: faker.helpers.arrayElement([
-        Array.from(
+        receiptAmount: { amount: "12.34", currency: "CNY" },
+        retainedAfter: { amount: "12.34", currency: "CNY" },
+        returns: Array.from(
           { length: faker.number.int({ min: 1, max: 10 }) },
           (_, i) => i + 1,
         ).map(() => ({
           confirmationOrder: faker.number.int(),
-          expenseTransactionId: faker.string.uuid(),
-          forgivenAfter: { amount: "12.34", currency: "CNY" },
-          forgivenBefore: { amount: "12.34", currency: "CNY" },
-          obligationId: faker.string.uuid(),
-          originalForgiven: { amount: "12.34", currency: "CNY" },
+          originAmount: { amount: "12.34", currency: "CNY" },
+          payingAccountId: faker.string.uuid(),
           position: faker.number.int(),
+          returnAmount: { amount: "12.34", currency: "CNY" },
           settlementId: faker.string.uuid(),
           transactionDate: faker.date.past().toISOString().slice(0, 10),
+          transactionId: faker.string.uuid(),
         })),
-        undefined,
-      ]),
-      fundingChanged: faker.datatype.boolean(),
-      id: faker.string.uuid(),
-      ledgerId: faker.string.uuid(),
-      participantPositions: faker.helpers.arrayElement([
-        Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => ({
-          availableCreditAfter: { amount: "12.34", currency: "CNY" },
-          availableCreditBefore: { amount: "12.34", currency: "CNY" },
-          outstandingReceivablesAfter: { amount: "12.34", currency: "CNY" },
-          outstandingReceivablesBefore: { amount: "12.34", currency: "CNY" },
-          participantId: faker.string.uuid(),
-        })),
-        undefined,
-      ]),
-      previewToken: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      returnedCreditOrigins: faker.helpers.arrayElement([
-        Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => ({
-          applications: Array.from(
-            { length: faker.number.int({ min: 1, max: 10 }) },
-            (_, i) => i + 1,
-          ).map(() => ({
-            applicationTransactionId: faker.string.uuid(),
-            appliedAfter: { amount: "12.34", currency: "CNY" },
-            appliedBefore: { amount: "12.34", currency: "CNY" },
-            confirmationOrder: faker.number.int(),
-            obligationId: faker.string.uuid(),
-            originalApplied: { amount: "12.34", currency: "CNY" },
-            position: faker.number.int(),
-            released: { amount: "12.34", currency: "CNY" },
-            restatementTransactionId: faker.helpers.arrayElement([
-              faker.string.uuid(),
-              null,
-            ]),
-            settlementId: faker.string.uuid(),
-            transactionDate: faker.date.past().toISOString().slice(0, 10),
-          })),
-          availableAfter: { amount: "12.34", currency: "CNY" },
-          origin: {
-            amount: { amount: "12.34", currency: "CNY" },
-            available: { amount: "12.34", currency: "CNY" },
-            confirmationOrder: faker.number.int(),
-            confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-            hasReturnedCredit: faker.helpers.arrayElement([true, null]),
-            ledgerId: faker.string.uuid(),
-            liabilityAccountId: faker.string.uuid(),
-            participantId: faker.string.uuid(),
-            receivingAccountId: faker.string.uuid(),
-            settlementId: faker.string.uuid(),
-            transactionDate: faker.date.past().toISOString().slice(0, 10),
-            transactionId: faker.string.uuid(),
-          },
-          receiptAmount: { amount: "12.34", currency: "CNY" },
-          retainedAfter: { amount: "12.34", currency: "CNY" },
-          returns: Array.from(
-            { length: faker.number.int({ min: 1, max: 10 }) },
-            (_, i) => i + 1,
-          ).map(() => ({
-            confirmationOrder: faker.number.int(),
-            originAmount: { amount: "12.34", currency: "CNY" },
-            payingAccountId: faker.string.uuid(),
-            position: faker.number.int(),
-            returnAmount: { amount: "12.34", currency: "CNY" },
-            settlementId: faker.string.uuid(),
-            transactionDate: faker.date.past().toISOString().slice(0, 10),
-            transactionId: faker.string.uuid(),
-          })),
-        })),
-        undefined,
-      ]),
-      revision: faker.number.int(),
-    }));
+      })),
+      undefined,
+    ]),
+    revision: faker.number.int(),
+  }));
 
-export const getListFinanceAdvanceCorrectionsResponseMock200 =
-  (): AdvanceCorrectionResponse[] =>
-    Array.from(
+export const getListFinanceAdvanceCorrectionsResponseMock200 = (
+  overrideResponse?: AdvanceCorrectionResponse[],
+): AdvanceCorrectionResponse[] =>
+  overrideResponse ??
+  Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    accountEffects: Array.from(
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      accountEffects: Array.from(
+      accountId: faker.string.uuid(),
+      balanceAfter: { amount: "12.34", currency: "CNY" },
+      balanceBefore: { amount: "12.34", currency: "CNY" },
+      nature: faker.helpers.arrayElement(["asset", "liability"] as const),
+    })),
+    actorId: faker.string.uuid(),
+    advanceId: faker.string.uuid(),
+    after: {
+      amount: { amount: "12.34", currency: "CNY" },
+      cancelled: faker.helpers.arrayElement([true, null]),
+      confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+      fundingAccountId: faker.string.uuid(),
+      hasConfirmedAllocations: faker.datatype.boolean(),
+      id: faker.string.uuid(),
+      ledgerId: faker.string.uuid(),
+      note: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
+      obligations: Array.from(
         { length: faker.number.int({ min: 1, max: 10 }) },
         (_, i) => i + 1,
       ).map(() => ({
-        accountId: faker.string.uuid(),
-        balanceAfter: { amount: "12.34", currency: "CNY" },
-        balanceBefore: { amount: "12.34", currency: "CNY" },
-        nature: faker.helpers.arrayElement(["asset", "liability"] as const),
+        advanceId: faker.string.uuid(),
+        cashPaid: { amount: "12.34", currency: "CNY" },
+        creditApplied: { amount: "12.34", currency: "CNY" },
+        forgiven: { amount: "12.34", currency: "CNY" },
+        id: faker.string.uuid(),
+        ledgerId: faker.string.uuid(),
+        participantId: faker.string.uuid(),
+        principal: { amount: "12.34", currency: "CNY" },
+        receivableAccountId: faker.string.uuid(),
+        remaining: { amount: "12.34", currency: "CNY" },
+        sourceDate: faker.date.past().toISOString().slice(0, 10),
       })),
-      actorId: faker.string.uuid(),
-      advanceId: faker.string.uuid(),
-      after: {
+      originalTransactionDate: faker.helpers.arrayElement([
+        faker.date.past().toISOString().slice(0, 10),
+        null,
+      ]),
+      ownerShare: { amount: "12.34", currency: "CNY" },
+      transactionDate: faker.date.past().toISOString().slice(0, 10),
+      transactionIds: Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => faker.string.uuid()),
+    },
+    appliedCreditOrigins: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        applications: Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          applicationTransactionId: faker.string.uuid(),
+          appliedAfter: { amount: "12.34", currency: "CNY" },
+          appliedBefore: { amount: "12.34", currency: "CNY" },
+          confirmationOrder: faker.number.int(),
+          obligationId: faker.string.uuid(),
+          originalApplied: { amount: "12.34", currency: "CNY" },
+          position: faker.number.int(),
+          released: { amount: "12.34", currency: "CNY" },
+          restatementTransactionId: faker.helpers.arrayElement([
+            faker.string.uuid(),
+            null,
+          ]),
+          settlementId: faker.string.uuid(),
+          transactionDate: faker.date.past().toISOString().slice(0, 10),
+        })),
+        availableAfter: { amount: "12.34", currency: "CNY" },
+        origin: {
+          amount: { amount: "12.34", currency: "CNY" },
+          available: { amount: "12.34", currency: "CNY" },
+          confirmationOrder: faker.number.int(),
+          confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+          hasReturnedCredit: faker.helpers.arrayElement([true, null]),
+          ledgerId: faker.string.uuid(),
+          liabilityAccountId: faker.string.uuid(),
+          participantId: faker.string.uuid(),
+          receivingAccountId: faker.string.uuid(),
+          settlementId: faker.string.uuid(),
+          transactionDate: faker.date.past().toISOString().slice(0, 10),
+          transactionId: faker.string.uuid(),
+        },
+        receiptAmount: { amount: "12.34", currency: "CNY" },
+        retainedAfter: { amount: "12.34", currency: "CNY" },
+        returns: Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          confirmationOrder: faker.number.int(),
+          originAmount: { amount: "12.34", currency: "CNY" },
+          payingAccountId: faker.string.uuid(),
+          position: faker.number.int(),
+          returnAmount: { amount: "12.34", currency: "CNY" },
+          settlementId: faker.string.uuid(),
+          transactionDate: faker.date.past().toISOString().slice(0, 10),
+          transactionId: faker.string.uuid(),
+        })),
+      })),
+      undefined,
+    ]),
+    before: faker.helpers.arrayElement([
+      {
+        amount: { amount: "12.34", currency: "CNY" },
+        cancelled: faker.helpers.arrayElement([true, null]),
+        confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+        fundingAccountId: faker.string.uuid(),
+        hasConfirmedAllocations: faker.datatype.boolean(),
+        id: faker.string.uuid(),
+        ledgerId: faker.string.uuid(),
+        note: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          null,
+        ]),
+        obligation: {
+          advanceId: faker.string.uuid(),
+          cashPaid: { amount: "12.34", currency: "CNY" },
+          creditApplied: { amount: "12.34", currency: "CNY" },
+          forgiven: { amount: "12.34", currency: "CNY" },
+          id: faker.string.uuid(),
+          ledgerId: faker.string.uuid(),
+          participantId: faker.string.uuid(),
+          principal: { amount: "12.34", currency: "CNY" },
+          receivableAccountId: faker.string.uuid(),
+          remaining: { amount: "12.34", currency: "CNY" },
+          sourceDate: faker.date.past().toISOString().slice(0, 10),
+        },
+        originalTransactionDate: faker.helpers.arrayElement([
+          faker.date.past().toISOString().slice(0, 10),
+          null,
+        ]),
+        ownerShare: { amount: "12.34", currency: "CNY" },
+        transactionDate: faker.date.past().toISOString().slice(0, 10),
+        transactionId: faker.string.uuid(),
+      },
+      {
         amount: { amount: "12.34", currency: "CNY" },
         cancelled: faker.helpers.arrayElement([true, null]),
         confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
@@ -5769,150 +5950,85 @@ export const getListFinanceAdvanceCorrectionsResponseMock200 =
           (_, i) => i + 1,
         ).map(() => faker.string.uuid()),
       },
-      appliedCreditOrigins: faker.helpers.arrayElement([
-        Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => ({
-          applications: Array.from(
+    ]),
+    cashReleases: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        cashAfter: { amount: "12.34", currency: "CNY" },
+        cashBefore: { amount: "12.34", currency: "CNY" },
+        confirmationOrder: faker.number.int(),
+        confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+        creditAccountId: faker.string.uuid(),
+        creditAfter: { amount: "12.34", currency: "CNY" },
+        creditBefore: { amount: "12.34", currency: "CNY" },
+        financialEffect: {
+          kind: faker.helpers.arrayElement([
+            "expense",
+            "internalTransfer",
+          ] as const),
+          movements: Array.from(
             { length: faker.number.int({ min: 1, max: 10 }) },
             (_, i) => i + 1,
           ).map(() => ({
-            applicationTransactionId: faker.string.uuid(),
-            appliedAfter: { amount: "12.34", currency: "CNY" },
-            appliedBefore: { amount: "12.34", currency: "CNY" },
-            confirmationOrder: faker.number.int(),
-            obligationId: faker.string.uuid(),
-            originalApplied: { amount: "12.34", currency: "CNY" },
-            position: faker.number.int(),
-            released: { amount: "12.34", currency: "CNY" },
-            restatementTransactionId: faker.helpers.arrayElement([
-              faker.string.uuid(),
-              null,
-            ]),
-            settlementId: faker.string.uuid(),
-            transactionDate: faker.date.past().toISOString().slice(0, 10),
-          })),
-          availableAfter: { amount: "12.34", currency: "CNY" },
-          origin: {
+            accountId: faker.string.uuid(),
             amount: { amount: "12.34", currency: "CNY" },
-            available: { amount: "12.34", currency: "CNY" },
-            confirmationOrder: faker.number.int(),
-            confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-            hasReturnedCredit: faker.helpers.arrayElement([true, null]),
-            ledgerId: faker.string.uuid(),
-            liabilityAccountId: faker.string.uuid(),
-            participantId: faker.string.uuid(),
-            receivingAccountId: faker.string.uuid(),
-            settlementId: faker.string.uuid(),
-            transactionDate: faker.date.past().toISOString().slice(0, 10),
-            transactionId: faker.string.uuid(),
-          },
-          receiptAmount: { amount: "12.34", currency: "CNY" },
-          retainedAfter: { amount: "12.34", currency: "CNY" },
-          returns: Array.from(
-            { length: faker.number.int({ min: 1, max: 10 }) },
-            (_, i) => i + 1,
-          ).map(() => ({
-            confirmationOrder: faker.number.int(),
-            originAmount: { amount: "12.34", currency: "CNY" },
-            payingAccountId: faker.string.uuid(),
-            position: faker.number.int(),
-            returnAmount: { amount: "12.34", currency: "CNY" },
-            settlementId: faker.string.uuid(),
-            transactionDate: faker.date.past().toISOString().slice(0, 10),
-            transactionId: faker.string.uuid(),
+            role: faker.helpers.arrayElement([
+              "source",
+              "destination",
+              "primary",
+            ] as const),
           })),
-        })),
-        undefined,
-      ]),
-      before: faker.helpers.arrayElement([
-        {
-          amount: { amount: "12.34", currency: "CNY" },
-          cancelled: faker.helpers.arrayElement([true, null]),
-          confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-          fundingAccountId: faker.string.uuid(),
-          hasConfirmedAllocations: faker.datatype.boolean(),
-          id: faker.string.uuid(),
-          ledgerId: faker.string.uuid(),
           note: faker.helpers.arrayElement([
             faker.string.alpha({ length: { min: 10, max: 20 } }),
             null,
           ]),
-          obligation: {
-            advanceId: faker.string.uuid(),
-            cashPaid: { amount: "12.34", currency: "CNY" },
-            creditApplied: { amount: "12.34", currency: "CNY" },
-            forgiven: { amount: "12.34", currency: "CNY" },
-            id: faker.string.uuid(),
-            ledgerId: faker.string.uuid(),
-            participantId: faker.string.uuid(),
-            principal: { amount: "12.34", currency: "CNY" },
-            receivableAccountId: faker.string.uuid(),
-            remaining: { amount: "12.34", currency: "CNY" },
-            sourceDate: faker.date.past().toISOString().slice(0, 10),
-          },
-          originalTransactionDate: faker.helpers.arrayElement([
-            faker.date.past().toISOString().slice(0, 10),
-            null,
-          ]),
-          ownerShare: { amount: "12.34", currency: "CNY" },
+          ownerExpense: { amount: "12.34", currency: "CNY" },
           transactionDate: faker.date.past().toISOString().slice(0, 10),
           transactionId: faker.string.uuid(),
         },
-        {
-          amount: { amount: "12.34", currency: "CNY" },
-          cancelled: faker.helpers.arrayElement([true, null]),
-          confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-          fundingAccountId: faker.string.uuid(),
-          hasConfirmedAllocations: faker.datatype.boolean(),
-          id: faker.string.uuid(),
-          ledgerId: faker.string.uuid(),
-          note: faker.helpers.arrayElement([
-            faker.string.alpha({ length: { min: 10, max: 20 } }),
-            null,
-          ]),
-          obligations: Array.from(
-            { length: faker.number.int({ min: 1, max: 10 }) },
-            (_, i) => i + 1,
-          ).map(() => ({
-            advanceId: faker.string.uuid(),
-            cashPaid: { amount: "12.34", currency: "CNY" },
-            creditApplied: { amount: "12.34", currency: "CNY" },
-            forgiven: { amount: "12.34", currency: "CNY" },
-            id: faker.string.uuid(),
-            ledgerId: faker.string.uuid(),
-            participantId: faker.string.uuid(),
-            principal: { amount: "12.34", currency: "CNY" },
-            receivableAccountId: faker.string.uuid(),
-            remaining: { amount: "12.34", currency: "CNY" },
-            sourceDate: faker.date.past().toISOString().slice(0, 10),
-          })),
-          originalTransactionDate: faker.helpers.arrayElement([
-            faker.date.past().toISOString().slice(0, 10),
-            null,
-          ]),
-          ownerShare: { amount: "12.34", currency: "CNY" },
-          transactionDate: faker.date.past().toISOString().slice(0, 10),
-          transactionIds: Array.from(
-            { length: faker.number.int({ min: 1, max: 10 }) },
-            (_, i) => i + 1,
-          ).map(() => faker.string.uuid()),
-        },
-      ]),
-      cashReleases: faker.helpers.arrayElement([
-        Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => ({
-          cashAfter: { amount: "12.34", currency: "CNY" },
-          cashBefore: { amount: "12.34", currency: "CNY" },
-          confirmationOrder: faker.number.int(),
-          confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-          creditAccountId: faker.string.uuid(),
-          creditAfter: { amount: "12.34", currency: "CNY" },
-          creditBefore: { amount: "12.34", currency: "CNY" },
-          financialEffect: {
+        obligationId: faker.string.uuid(),
+        payerParticipantId: faker.helpers.arrayElement([
+          faker.string.uuid(),
+          null,
+        ]),
+        position: faker.number.int(),
+        preservedSurplusIncome: faker.helpers.arrayElement([
+          {
+            amount: { amount: "12.34", currency: "CNY" },
+            categoryIds: Array.from(
+              { length: faker.number.int({ min: 1, max: 10 }) },
+              (_, i) => i + 1,
+            ).map(() => faker.string.uuid()),
+            transactionDate: faker.date.past().toISOString().slice(0, 10),
+            transactionId: faker.string.uuid(),
+          },
+          null,
+        ]),
+        receiptAmount: { amount: "12.34", currency: "CNY" },
+        receivingAccountId: faker.helpers.arrayElement([
+          faker.string.uuid(),
+          null,
+        ]),
+        released: { amount: "12.34", currency: "CNY" },
+        settlementId: faker.string.uuid(),
+        transactionDate: faker.date.past().toISOString().slice(0, 10),
+      })),
+      undefined,
+    ]),
+    confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+    creditApplications: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        applicationTransactionId: faker.string.uuid(),
+        appliedAfter: { amount: "12.34", currency: "CNY" },
+        appliedBefore: { amount: "12.34", currency: "CNY" },
+        confirmationOrder: faker.number.int(),
+        financialEffect: faker.helpers.arrayElement([
+          {
             kind: faker.helpers.arrayElement([
               "expense",
               "internalTransfer",
@@ -5937,38 +6053,135 @@ export const getListFinanceAdvanceCorrectionsResponseMock200 =
             transactionDate: faker.date.past().toISOString().slice(0, 10),
             transactionId: faker.string.uuid(),
           },
-          obligationId: faker.string.uuid(),
-          payerParticipantId: faker.helpers.arrayElement([
-            faker.string.uuid(),
-            null,
-          ]),
-          position: faker.number.int(),
-          preservedSurplusIncome: faker.helpers.arrayElement([
-            {
-              amount: { amount: "12.34", currency: "CNY" },
-              categoryIds: Array.from(
-                { length: faker.number.int({ min: 1, max: 10 }) },
-                (_, i) => i + 1,
-              ).map(() => faker.string.uuid()),
-              transactionDate: faker.date.past().toISOString().slice(0, 10),
-              transactionId: faker.string.uuid(),
-            },
-            null,
-          ]),
-          receiptAmount: { amount: "12.34", currency: "CNY" },
-          receivingAccountId: faker.helpers.arrayElement([
-            faker.string.uuid(),
-            null,
-          ]),
-          released: { amount: "12.34", currency: "CNY" },
+          null,
+        ]),
+        obligationId: faker.string.uuid(),
+        origin: {
+          amount: { amount: "12.34", currency: "CNY" },
+          available: { amount: "12.34", currency: "CNY" },
+          confirmationOrder: faker.number.int(),
+          confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+          hasReturnedCredit: faker.helpers.arrayElement([true, null]),
+          ledgerId: faker.string.uuid(),
+          liabilityAccountId: faker.string.uuid(),
+          participantId: faker.string.uuid(),
+          receivingAccountId: faker.string.uuid(),
           settlementId: faker.string.uuid(),
           transactionDate: faker.date.past().toISOString().slice(0, 10),
-        })),
-        undefined,
+          transactionId: faker.string.uuid(),
+        },
+        originalApplied: { amount: "12.34", currency: "CNY" },
+        position: faker.number.int(),
+        restored: { amount: "12.34", currency: "CNY" },
+        settlementId: faker.string.uuid(),
+        transactionDate: faker.date.past().toISOString().slice(0, 10),
+      })),
+      undefined,
+    ]),
+    debtorAttribution: faker.helpers.arrayElement([
+      {
+        correctedParticipantId: faker.string.uuid(),
+        originalParticipantId: faker.string.uuid(),
+      },
+      null,
+    ]),
+    financialEffectsAfter: Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      kind: faker.helpers.arrayElement([
+        "expense",
+        "internalTransfer",
+      ] as const),
+      movements: Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        accountId: faker.string.uuid(),
+        amount: { amount: "12.34", currency: "CNY" },
+        role: faker.helpers.arrayElement([
+          "source",
+          "destination",
+          "primary",
+        ] as const),
+      })),
+      note: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
       ]),
-      confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-      creditApplications: faker.helpers.arrayElement([
-        Array.from(
+      ownerExpense: { amount: "12.34", currency: "CNY" },
+      transactionDate: faker.date.past().toISOString().slice(0, 10),
+      transactionId: faker.string.uuid(),
+    })),
+    financialEffectsBefore: Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      kind: faker.helpers.arrayElement([
+        "expense",
+        "internalTransfer",
+      ] as const),
+      movements: Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        accountId: faker.string.uuid(),
+        amount: { amount: "12.34", currency: "CNY" },
+        role: faker.helpers.arrayElement([
+          "source",
+          "destination",
+          "primary",
+        ] as const),
+      })),
+      note: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
+      ownerExpense: { amount: "12.34", currency: "CNY" },
+      transactionDate: faker.date.past().toISOString().slice(0, 10),
+      transactionId: faker.string.uuid(),
+    })),
+    forgivenessRestatements: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        confirmationOrder: faker.number.int(),
+        expenseTransactionId: faker.string.uuid(),
+        forgivenAfter: { amount: "12.34", currency: "CNY" },
+        forgivenBefore: { amount: "12.34", currency: "CNY" },
+        obligationId: faker.string.uuid(),
+        originalForgiven: { amount: "12.34", currency: "CNY" },
+        position: faker.number.int(),
+        settlementId: faker.string.uuid(),
+        transactionDate: faker.date.past().toISOString().slice(0, 10),
+      })),
+      undefined,
+    ]),
+    fundingChanged: faker.datatype.boolean(),
+    id: faker.string.uuid(),
+    ledgerId: faker.string.uuid(),
+    participantPositions: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        availableCreditAfter: { amount: "12.34", currency: "CNY" },
+        availableCreditBefore: { amount: "12.34", currency: "CNY" },
+        outstandingReceivablesAfter: { amount: "12.34", currency: "CNY" },
+        outstandingReceivablesBefore: { amount: "12.34", currency: "CNY" },
+        participantId: faker.string.uuid(),
+      })),
+      undefined,
+    ]),
+    previewToken: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    returnedCreditOrigins: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        applications: Array.from(
           { length: faker.number.int({ min: 1, max: 10 }) },
           (_, i) => i + 1,
         ).map(() => ({
@@ -5976,214 +6189,52 @@ export const getListFinanceAdvanceCorrectionsResponseMock200 =
           appliedAfter: { amount: "12.34", currency: "CNY" },
           appliedBefore: { amount: "12.34", currency: "CNY" },
           confirmationOrder: faker.number.int(),
-          financialEffect: faker.helpers.arrayElement([
-            {
-              kind: faker.helpers.arrayElement([
-                "expense",
-                "internalTransfer",
-              ] as const),
-              movements: Array.from(
-                { length: faker.number.int({ min: 1, max: 10 }) },
-                (_, i) => i + 1,
-              ).map(() => ({
-                accountId: faker.string.uuid(),
-                amount: { amount: "12.34", currency: "CNY" },
-                role: faker.helpers.arrayElement([
-                  "source",
-                  "destination",
-                  "primary",
-                ] as const),
-              })),
-              note: faker.helpers.arrayElement([
-                faker.string.alpha({ length: { min: 10, max: 20 } }),
-                null,
-              ]),
-              ownerExpense: { amount: "12.34", currency: "CNY" },
-              transactionDate: faker.date.past().toISOString().slice(0, 10),
-              transactionId: faker.string.uuid(),
-            },
-            null,
-          ]),
           obligationId: faker.string.uuid(),
-          origin: {
-            amount: { amount: "12.34", currency: "CNY" },
-            available: { amount: "12.34", currency: "CNY" },
-            confirmationOrder: faker.number.int(),
-            confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-            hasReturnedCredit: faker.helpers.arrayElement([true, null]),
-            ledgerId: faker.string.uuid(),
-            liabilityAccountId: faker.string.uuid(),
-            participantId: faker.string.uuid(),
-            receivingAccountId: faker.string.uuid(),
-            settlementId: faker.string.uuid(),
-            transactionDate: faker.date.past().toISOString().slice(0, 10),
-            transactionId: faker.string.uuid(),
-          },
           originalApplied: { amount: "12.34", currency: "CNY" },
           position: faker.number.int(),
-          restored: { amount: "12.34", currency: "CNY" },
+          released: { amount: "12.34", currency: "CNY" },
+          restatementTransactionId: faker.helpers.arrayElement([
+            faker.string.uuid(),
+            null,
+          ]),
           settlementId: faker.string.uuid(),
           transactionDate: faker.date.past().toISOString().slice(0, 10),
         })),
-        undefined,
-      ]),
-      debtorAttribution: faker.helpers.arrayElement([
-        {
-          correctedParticipantId: faker.string.uuid(),
-          originalParticipantId: faker.string.uuid(),
+        availableAfter: { amount: "12.34", currency: "CNY" },
+        origin: {
+          amount: { amount: "12.34", currency: "CNY" },
+          available: { amount: "12.34", currency: "CNY" },
+          confirmationOrder: faker.number.int(),
+          confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+          hasReturnedCredit: faker.helpers.arrayElement([true, null]),
+          ledgerId: faker.string.uuid(),
+          liabilityAccountId: faker.string.uuid(),
+          participantId: faker.string.uuid(),
+          receivingAccountId: faker.string.uuid(),
+          settlementId: faker.string.uuid(),
+          transactionDate: faker.date.past().toISOString().slice(0, 10),
+          transactionId: faker.string.uuid(),
         },
-        null,
-      ]),
-      financialEffectsAfter: Array.from(
-        { length: faker.number.int({ min: 1, max: 10 }) },
-        (_, i) => i + 1,
-      ).map(() => ({
-        kind: faker.helpers.arrayElement([
-          "expense",
-          "internalTransfer",
-        ] as const),
-        movements: Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => ({
-          accountId: faker.string.uuid(),
-          amount: { amount: "12.34", currency: "CNY" },
-          role: faker.helpers.arrayElement([
-            "source",
-            "destination",
-            "primary",
-          ] as const),
-        })),
-        note: faker.helpers.arrayElement([
-          faker.string.alpha({ length: { min: 10, max: 20 } }),
-          null,
-        ]),
-        ownerExpense: { amount: "12.34", currency: "CNY" },
-        transactionDate: faker.date.past().toISOString().slice(0, 10),
-        transactionId: faker.string.uuid(),
-      })),
-      financialEffectsBefore: Array.from(
-        { length: faker.number.int({ min: 1, max: 10 }) },
-        (_, i) => i + 1,
-      ).map(() => ({
-        kind: faker.helpers.arrayElement([
-          "expense",
-          "internalTransfer",
-        ] as const),
-        movements: Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => ({
-          accountId: faker.string.uuid(),
-          amount: { amount: "12.34", currency: "CNY" },
-          role: faker.helpers.arrayElement([
-            "source",
-            "destination",
-            "primary",
-          ] as const),
-        })),
-        note: faker.helpers.arrayElement([
-          faker.string.alpha({ length: { min: 10, max: 20 } }),
-          null,
-        ]),
-        ownerExpense: { amount: "12.34", currency: "CNY" },
-        transactionDate: faker.date.past().toISOString().slice(0, 10),
-        transactionId: faker.string.uuid(),
-      })),
-      forgivenessRestatements: faker.helpers.arrayElement([
-        Array.from(
+        receiptAmount: { amount: "12.34", currency: "CNY" },
+        retainedAfter: { amount: "12.34", currency: "CNY" },
+        returns: Array.from(
           { length: faker.number.int({ min: 1, max: 10 }) },
           (_, i) => i + 1,
         ).map(() => ({
           confirmationOrder: faker.number.int(),
-          expenseTransactionId: faker.string.uuid(),
-          forgivenAfter: { amount: "12.34", currency: "CNY" },
-          forgivenBefore: { amount: "12.34", currency: "CNY" },
-          obligationId: faker.string.uuid(),
-          originalForgiven: { amount: "12.34", currency: "CNY" },
+          originAmount: { amount: "12.34", currency: "CNY" },
+          payingAccountId: faker.string.uuid(),
           position: faker.number.int(),
+          returnAmount: { amount: "12.34", currency: "CNY" },
           settlementId: faker.string.uuid(),
           transactionDate: faker.date.past().toISOString().slice(0, 10),
+          transactionId: faker.string.uuid(),
         })),
-        undefined,
-      ]),
-      fundingChanged: faker.datatype.boolean(),
-      id: faker.string.uuid(),
-      ledgerId: faker.string.uuid(),
-      participantPositions: faker.helpers.arrayElement([
-        Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => ({
-          availableCreditAfter: { amount: "12.34", currency: "CNY" },
-          availableCreditBefore: { amount: "12.34", currency: "CNY" },
-          outstandingReceivablesAfter: { amount: "12.34", currency: "CNY" },
-          outstandingReceivablesBefore: { amount: "12.34", currency: "CNY" },
-          participantId: faker.string.uuid(),
-        })),
-        undefined,
-      ]),
-      previewToken: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      returnedCreditOrigins: faker.helpers.arrayElement([
-        Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => ({
-          applications: Array.from(
-            { length: faker.number.int({ min: 1, max: 10 }) },
-            (_, i) => i + 1,
-          ).map(() => ({
-            applicationTransactionId: faker.string.uuid(),
-            appliedAfter: { amount: "12.34", currency: "CNY" },
-            appliedBefore: { amount: "12.34", currency: "CNY" },
-            confirmationOrder: faker.number.int(),
-            obligationId: faker.string.uuid(),
-            originalApplied: { amount: "12.34", currency: "CNY" },
-            position: faker.number.int(),
-            released: { amount: "12.34", currency: "CNY" },
-            restatementTransactionId: faker.helpers.arrayElement([
-              faker.string.uuid(),
-              null,
-            ]),
-            settlementId: faker.string.uuid(),
-            transactionDate: faker.date.past().toISOString().slice(0, 10),
-          })),
-          availableAfter: { amount: "12.34", currency: "CNY" },
-          origin: {
-            amount: { amount: "12.34", currency: "CNY" },
-            available: { amount: "12.34", currency: "CNY" },
-            confirmationOrder: faker.number.int(),
-            confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-            hasReturnedCredit: faker.helpers.arrayElement([true, null]),
-            ledgerId: faker.string.uuid(),
-            liabilityAccountId: faker.string.uuid(),
-            participantId: faker.string.uuid(),
-            receivingAccountId: faker.string.uuid(),
-            settlementId: faker.string.uuid(),
-            transactionDate: faker.date.past().toISOString().slice(0, 10),
-            transactionId: faker.string.uuid(),
-          },
-          receiptAmount: { amount: "12.34", currency: "CNY" },
-          retainedAfter: { amount: "12.34", currency: "CNY" },
-          returns: Array.from(
-            { length: faker.number.int({ min: 1, max: 10 }) },
-            (_, i) => i + 1,
-          ).map(() => ({
-            confirmationOrder: faker.number.int(),
-            originAmount: { amount: "12.34", currency: "CNY" },
-            payingAccountId: faker.string.uuid(),
-            position: faker.number.int(),
-            returnAmount: { amount: "12.34", currency: "CNY" },
-            settlementId: faker.string.uuid(),
-            transactionDate: faker.date.past().toISOString().slice(0, 10),
-            transactionId: faker.string.uuid(),
-          })),
-        })),
-        undefined,
-      ]),
-      revision: faker.number.int(),
-    }));
+      })),
+      undefined,
+    ]),
+    revision: faker.number.int(),
+  }));
 
 export const getListFinanceAdvanceCorrectionsResponseMock403 = (
   overrideResponse: Partial<Extract<ProblemDetails, object>> = {},
@@ -6859,7 +6910,10 @@ export const getReplaceBalanceAdjustmentResponseMock503 = (
   ...overrideResponse,
 });
 
-export const getListFinanceCategoriesResponseMock = (): CategoryResponse[] =>
+export const getListFinanceCategoriesResponseMock = (
+  overrideResponse?: CategoryResponse[],
+): CategoryResponse[] =>
+  overrideResponse ??
   Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
@@ -6869,7 +6923,10 @@ export const getListFinanceCategoriesResponseMock = (): CategoryResponse[] =>
     status: faker.helpers.arrayElement(["active", "archived"] as const),
   }));
 
-export const getListFinanceCategoriesResponseMock200 = (): CategoryResponse[] =>
+export const getListFinanceCategoriesResponseMock200 = (
+  overrideResponse?: CategoryResponse[],
+): CategoryResponse[] =>
+  overrideResponse ??
   Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
@@ -7892,29 +7949,33 @@ export const getGetFinanceOverviewResponseMock503 = (
   ...overrideResponse,
 });
 
-export const getListFinanceParticipantsResponseMock =
-  (): ParticipantResponse[] =>
-    Array.from(
-      { length: faker.number.int({ min: 1, max: 10 }) },
-      (_, i) => i + 1,
-    ).map(() => ({
-      id: faker.string.uuid(),
-      ledgerId: faker.string.uuid(),
-      name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      status: faker.helpers.arrayElement(["active", "archived"] as const),
-    }));
+export const getListFinanceParticipantsResponseMock = (
+  overrideResponse?: ParticipantResponse[],
+): ParticipantResponse[] =>
+  overrideResponse ??
+  Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    id: faker.string.uuid(),
+    ledgerId: faker.string.uuid(),
+    name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    status: faker.helpers.arrayElement(["active", "archived"] as const),
+  }));
 
-export const getListFinanceParticipantsResponseMock200 =
-  (): ParticipantResponse[] =>
-    Array.from(
-      { length: faker.number.int({ min: 1, max: 10 }) },
-      (_, i) => i + 1,
-    ).map(() => ({
-      id: faker.string.uuid(),
-      ledgerId: faker.string.uuid(),
-      name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      status: faker.helpers.arrayElement(["active", "archived"] as const),
-    }));
+export const getListFinanceParticipantsResponseMock200 = (
+  overrideResponse?: ParticipantResponse[],
+): ParticipantResponse[] =>
+  overrideResponse ??
+  Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    id: faker.string.uuid(),
+    ledgerId: faker.string.uuid(),
+    name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    status: faker.helpers.arrayElement(["active", "archived"] as const),
+  }));
 
 export const getListFinanceParticipantsResponseMock403 = (
   overrideResponse: Partial<Extract<ProblemDetails, object>> = {},
@@ -8521,45 +8582,49 @@ export const getArchiveFinanceParticipantResponseMock503 = (
   ...overrideResponse,
 });
 
-export const getListFinanceParticipantCreditsResponseMock =
-  (): CreditOriginResponse[] =>
-    Array.from(
-      { length: faker.number.int({ min: 1, max: 10 }) },
-      (_, i) => i + 1,
-    ).map(() => ({
-      amount: { amount: "12.34", currency: "CNY" },
-      available: { amount: "12.34", currency: "CNY" },
-      confirmationOrder: faker.number.int(),
-      confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-      hasReturnedCredit: faker.helpers.arrayElement([true, null]),
-      ledgerId: faker.string.uuid(),
-      liabilityAccountId: faker.string.uuid(),
-      participantId: faker.string.uuid(),
-      receivingAccountId: faker.string.uuid(),
-      settlementId: faker.string.uuid(),
-      transactionDate: faker.date.past().toISOString().slice(0, 10),
-      transactionId: faker.string.uuid(),
-    }));
+export const getListFinanceParticipantCreditsResponseMock = (
+  overrideResponse?: CreditOriginResponse[],
+): CreditOriginResponse[] =>
+  overrideResponse ??
+  Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    amount: { amount: "12.34", currency: "CNY" },
+    available: { amount: "12.34", currency: "CNY" },
+    confirmationOrder: faker.number.int(),
+    confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+    hasReturnedCredit: faker.helpers.arrayElement([true, null]),
+    ledgerId: faker.string.uuid(),
+    liabilityAccountId: faker.string.uuid(),
+    participantId: faker.string.uuid(),
+    receivingAccountId: faker.string.uuid(),
+    settlementId: faker.string.uuid(),
+    transactionDate: faker.date.past().toISOString().slice(0, 10),
+    transactionId: faker.string.uuid(),
+  }));
 
-export const getListFinanceParticipantCreditsResponseMock200 =
-  (): CreditOriginResponse[] =>
-    Array.from(
-      { length: faker.number.int({ min: 1, max: 10 }) },
-      (_, i) => i + 1,
-    ).map(() => ({
-      amount: { amount: "12.34", currency: "CNY" },
-      available: { amount: "12.34", currency: "CNY" },
-      confirmationOrder: faker.number.int(),
-      confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-      hasReturnedCredit: faker.helpers.arrayElement([true, null]),
-      ledgerId: faker.string.uuid(),
-      liabilityAccountId: faker.string.uuid(),
-      participantId: faker.string.uuid(),
-      receivingAccountId: faker.string.uuid(),
-      settlementId: faker.string.uuid(),
-      transactionDate: faker.date.past().toISOString().slice(0, 10),
-      transactionId: faker.string.uuid(),
-    }));
+export const getListFinanceParticipantCreditsResponseMock200 = (
+  overrideResponse?: CreditOriginResponse[],
+): CreditOriginResponse[] =>
+  overrideResponse ??
+  Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    amount: { amount: "12.34", currency: "CNY" },
+    available: { amount: "12.34", currency: "CNY" },
+    confirmationOrder: faker.number.int(),
+    confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+    hasReturnedCredit: faker.helpers.arrayElement([true, null]),
+    ledgerId: faker.string.uuid(),
+    liabilityAccountId: faker.string.uuid(),
+    participantId: faker.string.uuid(),
+    receivingAccountId: faker.string.uuid(),
+    settlementId: faker.string.uuid(),
+    transactionDate: faker.date.past().toISOString().slice(0, 10),
+    transactionId: faker.string.uuid(),
+  }));
 
 export const getListFinanceParticipantCreditsResponseMock403 = (
   overrideResponse: Partial<Extract<ProblemDetails, object>> = {},
@@ -8666,43 +8731,47 @@ export const getListFinanceParticipantCreditsResponseMock503 = (
   ...overrideResponse,
 });
 
-export const getListFinanceParticipantObligationsResponseMock =
-  (): ObligationResponse[] =>
-    Array.from(
-      { length: faker.number.int({ min: 1, max: 10 }) },
-      (_, i) => i + 1,
-    ).map(() => ({
-      advanceId: faker.string.uuid(),
-      cashPaid: { amount: "12.34", currency: "CNY" },
-      creditApplied: { amount: "12.34", currency: "CNY" },
-      forgiven: { amount: "12.34", currency: "CNY" },
-      id: faker.string.uuid(),
-      ledgerId: faker.string.uuid(),
-      participantId: faker.string.uuid(),
-      principal: { amount: "12.34", currency: "CNY" },
-      receivableAccountId: faker.string.uuid(),
-      remaining: { amount: "12.34", currency: "CNY" },
-      sourceDate: faker.date.past().toISOString().slice(0, 10),
-    }));
+export const getListFinanceParticipantObligationsResponseMock = (
+  overrideResponse?: ObligationResponse[],
+): ObligationResponse[] =>
+  overrideResponse ??
+  Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    advanceId: faker.string.uuid(),
+    cashPaid: { amount: "12.34", currency: "CNY" },
+    creditApplied: { amount: "12.34", currency: "CNY" },
+    forgiven: { amount: "12.34", currency: "CNY" },
+    id: faker.string.uuid(),
+    ledgerId: faker.string.uuid(),
+    participantId: faker.string.uuid(),
+    principal: { amount: "12.34", currency: "CNY" },
+    receivableAccountId: faker.string.uuid(),
+    remaining: { amount: "12.34", currency: "CNY" },
+    sourceDate: faker.date.past().toISOString().slice(0, 10),
+  }));
 
-export const getListFinanceParticipantObligationsResponseMock200 =
-  (): ObligationResponse[] =>
-    Array.from(
-      { length: faker.number.int({ min: 1, max: 10 }) },
-      (_, i) => i + 1,
-    ).map(() => ({
-      advanceId: faker.string.uuid(),
-      cashPaid: { amount: "12.34", currency: "CNY" },
-      creditApplied: { amount: "12.34", currency: "CNY" },
-      forgiven: { amount: "12.34", currency: "CNY" },
-      id: faker.string.uuid(),
-      ledgerId: faker.string.uuid(),
-      participantId: faker.string.uuid(),
-      principal: { amount: "12.34", currency: "CNY" },
-      receivableAccountId: faker.string.uuid(),
-      remaining: { amount: "12.34", currency: "CNY" },
-      sourceDate: faker.date.past().toISOString().slice(0, 10),
-    }));
+export const getListFinanceParticipantObligationsResponseMock200 = (
+  overrideResponse?: ObligationResponse[],
+): ObligationResponse[] =>
+  overrideResponse ??
+  Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    advanceId: faker.string.uuid(),
+    cashPaid: { amount: "12.34", currency: "CNY" },
+    creditApplied: { amount: "12.34", currency: "CNY" },
+    forgiven: { amount: "12.34", currency: "CNY" },
+    id: faker.string.uuid(),
+    ledgerId: faker.string.uuid(),
+    participantId: faker.string.uuid(),
+    principal: { amount: "12.34", currency: "CNY" },
+    receivableAccountId: faker.string.uuid(),
+    remaining: { amount: "12.34", currency: "CNY" },
+    sourceDate: faker.date.past().toISOString().slice(0, 10),
+  }));
 
 export const getListFinanceParticipantObligationsResponseMock403 = (
   overrideResponse: Partial<Extract<ProblemDetails, object>> = {},
@@ -8809,29 +8878,33 @@ export const getListFinanceParticipantObligationsResponseMock503 = (
   ...overrideResponse,
 });
 
-export const getGetFinanceParticipantPositionsResponseMock =
-  (): ParticipantPositionResponse[] =>
-    Array.from(
-      { length: faker.number.int({ min: 1, max: 10 }) },
-      (_, i) => i + 1,
-    ).map(() => ({
-      availableCredits: { amount: "12.34", currency: "CNY" },
-      currency: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      netExposure: { amount: "12.34", currency: "CNY" },
-      outstandingReceivables: { amount: "12.34", currency: "CNY" },
-    }));
+export const getGetFinanceParticipantPositionsResponseMock = (
+  overrideResponse?: ParticipantPositionResponse[],
+): ParticipantPositionResponse[] =>
+  overrideResponse ??
+  Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    availableCredits: { amount: "12.34", currency: "CNY" },
+    currency: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    netExposure: { amount: "12.34", currency: "CNY" },
+    outstandingReceivables: { amount: "12.34", currency: "CNY" },
+  }));
 
-export const getGetFinanceParticipantPositionsResponseMock200 =
-  (): ParticipantPositionResponse[] =>
-    Array.from(
-      { length: faker.number.int({ min: 1, max: 10 }) },
-      (_, i) => i + 1,
-    ).map(() => ({
-      availableCredits: { amount: "12.34", currency: "CNY" },
-      currency: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      netExposure: { amount: "12.34", currency: "CNY" },
-      outstandingReceivables: { amount: "12.34", currency: "CNY" },
-    }));
+export const getGetFinanceParticipantPositionsResponseMock200 = (
+  overrideResponse?: ParticipantPositionResponse[],
+): ParticipantPositionResponse[] =>
+  overrideResponse ??
+  Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    availableCredits: { amount: "12.34", currency: "CNY" },
+    currency: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    netExposure: { amount: "12.34", currency: "CNY" },
+    outstandingReceivables: { amount: "12.34", currency: "CNY" },
+  }));
 
 export const getGetFinanceParticipantPositionsResponseMock403 = (
   overrideResponse: Partial<Extract<ProblemDetails, object>> = {},
@@ -8938,53 +9011,57 @@ export const getGetFinanceParticipantPositionsResponseMock503 = (
   ...overrideResponse,
 });
 
-export const getListFinanceParticipantSettlementsResponseMock =
-  (): SettlementHistorySummary[] =>
-    Array.from(
-      { length: faker.number.int({ min: 1, max: 10 }) },
-      (_, i) => i + 1,
-    ).map(() => ({
-      amount: (() => Object.freeze({ amount: "12.34", currency: "CNY" }))(),
-      cancelled: faker.datatype.boolean(),
-      confirmationOrder: faker.number.int(),
-      forgivenessAmount: faker.helpers.arrayElement([
-        (() => Object.freeze({ amount: "12.34", currency: "CNY" }))(),
-        null,
-      ]),
-      id: faker.string.uuid(),
-      kind: (() => Object.freeze({ kind: "cashReceipt" }).kind)(),
-      ledgerId: faker.string.uuid(),
-      originalCreditApplied: faker.helpers.arrayElement([
-        (() => Object.freeze({ amount: "12.34", currency: "CNY" }))(),
-        null,
-      ]),
-      participantId: faker.string.uuid(),
-      transactionDate: faker.date.past().toISOString().slice(0, 10),
-    }));
+export const getListFinanceParticipantSettlementsResponseMock = (
+  overrideResponse?: SettlementHistorySummary[],
+): SettlementHistorySummary[] =>
+  overrideResponse ??
+  Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    amount: (() => Object.freeze({ amount: "12.34", currency: "CNY" }))(),
+    cancelled: faker.datatype.boolean(),
+    confirmationOrder: faker.number.int(),
+    forgivenessAmount: faker.helpers.arrayElement([
+      (() => Object.freeze({ amount: "12.34", currency: "CNY" }))(),
+      null,
+    ]),
+    id: faker.string.uuid(),
+    kind: (() => Object.freeze({ kind: "cashReceipt" }).kind)(),
+    ledgerId: faker.string.uuid(),
+    originalCreditApplied: faker.helpers.arrayElement([
+      (() => Object.freeze({ amount: "12.34", currency: "CNY" }))(),
+      null,
+    ]),
+    participantId: faker.string.uuid(),
+    transactionDate: faker.date.past().toISOString().slice(0, 10),
+  }));
 
-export const getListFinanceParticipantSettlementsResponseMock200 =
-  (): SettlementHistorySummary[] =>
-    Array.from(
-      { length: faker.number.int({ min: 1, max: 10 }) },
-      (_, i) => i + 1,
-    ).map(() => ({
-      amount: (() => Object.freeze({ amount: "12.34", currency: "CNY" }))(),
-      cancelled: faker.datatype.boolean(),
-      confirmationOrder: faker.number.int(),
-      forgivenessAmount: faker.helpers.arrayElement([
-        (() => Object.freeze({ amount: "12.34", currency: "CNY" }))(),
-        null,
-      ]),
-      id: faker.string.uuid(),
-      kind: (() => Object.freeze({ kind: "cashReceipt" }).kind)(),
-      ledgerId: faker.string.uuid(),
-      originalCreditApplied: faker.helpers.arrayElement([
-        (() => Object.freeze({ amount: "12.34", currency: "CNY" }))(),
-        null,
-      ]),
-      participantId: faker.string.uuid(),
-      transactionDate: faker.date.past().toISOString().slice(0, 10),
-    }));
+export const getListFinanceParticipantSettlementsResponseMock200 = (
+  overrideResponse?: SettlementHistorySummary[],
+): SettlementHistorySummary[] =>
+  overrideResponse ??
+  Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    amount: (() => Object.freeze({ amount: "12.34", currency: "CNY" }))(),
+    cancelled: faker.datatype.boolean(),
+    confirmationOrder: faker.number.int(),
+    forgivenessAmount: faker.helpers.arrayElement([
+      (() => Object.freeze({ amount: "12.34", currency: "CNY" }))(),
+      null,
+    ]),
+    id: faker.string.uuid(),
+    kind: (() => Object.freeze({ kind: "cashReceipt" }).kind)(),
+    ledgerId: faker.string.uuid(),
+    originalCreditApplied: faker.helpers.arrayElement([
+      (() => Object.freeze({ amount: "12.34", currency: "CNY" }))(),
+      null,
+    ]),
+    participantId: faker.string.uuid(),
+    transactionDate: faker.date.past().toISOString().slice(0, 10),
+  }));
 
 export const getListFinanceParticipantSettlementsResponseMock403 = (
   overrideResponse: Partial<Extract<ProblemDetails, object>> = {},
@@ -14373,236 +14450,157 @@ export const getGetFinanceSettlementResponseMock503 = (
   ...overrideResponse,
 });
 
-export const getListFinanceSettlementCorrectionsResponseMock =
-  (): SettlementCorrectionResponse[] =>
-    Array.from(
+export const getListFinanceSettlementCorrectionsResponseMock = (
+  overrideResponse?: SettlementCorrectionResponse[],
+): SettlementCorrectionResponse[] =>
+  overrideResponse ??
+  Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    accountEffects: Array.from(
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      accountEffects: Array.from(
+      accountId: faker.string.uuid(),
+      balanceAfter: { amount: "12.34", currency: "CNY" },
+      balanceBefore: { amount: "12.34", currency: "CNY" },
+      nature: faker.helpers.arrayElement(["asset", "liability"] as const),
+    })),
+    actorId: faker.string.uuid(),
+    after: {
+      acceptedSurplus: { amount: "12.34", currency: "CNY" },
+      allocations: Array.from(
         { length: faker.number.int({ min: 1, max: 10 }) },
         (_, i) => i + 1,
       ).map(() => ({
-        accountId: faker.string.uuid(),
-        balanceAfter: { amount: "12.34", currency: "CNY" },
-        balanceBefore: { amount: "12.34", currency: "CNY" },
-        nature: faker.helpers.arrayElement(["asset", "liability"] as const),
+        cashPaid: { amount: "12.34", currency: "CNY" },
+        expenseTransactionId: faker.helpers.arrayElement([
+          faker.string.uuid(),
+          null,
+        ]),
+        forgiven: faker.helpers.arrayElement([
+          { amount: "12.34", currency: "CNY" },
+          null,
+        ]),
+        obligationId: faker.string.uuid(),
+        originalCashPaid: { amount: "12.34", currency: "CNY" },
+        originalForgiven: faker.helpers.arrayElement([
+          { amount: "12.34", currency: "CNY" },
+          null,
+        ]),
+        position: faker.number.int(),
       })),
-      actorId: faker.string.uuid(),
-      after: {
-        acceptedSurplus: { amount: "12.34", currency: "CNY" },
-        allocations: Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => ({
-          cashPaid: { amount: "12.34", currency: "CNY" },
-          expenseTransactionId: faker.helpers.arrayElement([
-            faker.string.uuid(),
-            null,
-          ]),
-          forgiven: faker.helpers.arrayElement([
-            { amount: "12.34", currency: "CNY" },
-            null,
-          ]),
-          obligationId: faker.string.uuid(),
-          originalCashPaid: { amount: "12.34", currency: "CNY" },
-          originalForgiven: faker.helpers.arrayElement([
-            { amount: "12.34", currency: "CNY" },
-            null,
-          ]),
-          position: faker.number.int(),
-        })),
-        amount: { amount: "12.34", currency: "CNY" },
-        categoryId: faker.helpers.arrayElement([faker.string.uuid(), null]),
-        forgivenessAmount: faker.helpers.arrayElement([
+      amount: { amount: "12.34", currency: "CNY" },
+      categoryId: faker.helpers.arrayElement([faker.string.uuid(), null]),
+      forgivenessAmount: faker.helpers.arrayElement([
+        { amount: "12.34", currency: "CNY" },
+        null,
+      ]),
+      retainedCredit: { amount: "12.34", currency: "CNY" },
+    },
+    before: {
+      acceptedSurplus: { amount: "12.34", currency: "CNY" },
+      allocations: Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        cashPaid: { amount: "12.34", currency: "CNY" },
+        expenseTransactionId: faker.helpers.arrayElement([
+          faker.string.uuid(),
+          null,
+        ]),
+        forgiven: faker.helpers.arrayElement([
           { amount: "12.34", currency: "CNY" },
           null,
         ]),
-        retainedCredit: { amount: "12.34", currency: "CNY" },
-      },
-      before: {
-        acceptedSurplus: { amount: "12.34", currency: "CNY" },
-        allocations: Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => ({
-          cashPaid: { amount: "12.34", currency: "CNY" },
-          expenseTransactionId: faker.helpers.arrayElement([
-            faker.string.uuid(),
-            null,
-          ]),
-          forgiven: faker.helpers.arrayElement([
-            { amount: "12.34", currency: "CNY" },
-            null,
-          ]),
-          obligationId: faker.string.uuid(),
-          originalCashPaid: { amount: "12.34", currency: "CNY" },
-          originalForgiven: faker.helpers.arrayElement([
-            { amount: "12.34", currency: "CNY" },
-            null,
-          ]),
-          position: faker.number.int(),
-        })),
-        amount: { amount: "12.34", currency: "CNY" },
-        categoryId: faker.helpers.arrayElement([faker.string.uuid(), null]),
-        forgivenessAmount: faker.helpers.arrayElement([
+        obligationId: faker.string.uuid(),
+        originalCashPaid: { amount: "12.34", currency: "CNY" },
+        originalForgiven: faker.helpers.arrayElement([
           { amount: "12.34", currency: "CNY" },
           null,
         ]),
-        retainedCredit: { amount: "12.34", currency: "CNY" },
-      },
-      cancellation: faker.helpers.arrayElement([
-        {
-          allocationReleaseOrder: Array.from(
-            { length: faker.number.int({ min: 1, max: 10 }) },
-            (_, i) => i + 1,
-          ).map(() => faker.number.int()),
-          applications: Array.from(
+        position: faker.number.int(),
+      })),
+      amount: { amount: "12.34", currency: "CNY" },
+      categoryId: faker.helpers.arrayElement([faker.string.uuid(), null]),
+      forgivenessAmount: faker.helpers.arrayElement([
+        { amount: "12.34", currency: "CNY" },
+        null,
+      ]),
+      retainedCredit: { amount: "12.34", currency: "CNY" },
+    },
+    cancellation: faker.helpers.arrayElement([
+      {
+        allocationReleaseOrder: Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => faker.number.int()),
+        applications: Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          applicationTransactionId: faker.string.uuid(),
+          appliedAfter: { amount: "12.34", currency: "CNY" },
+          appliedBefore: { amount: "12.34", currency: "CNY" },
+          confirmationOrder: faker.number.int(),
+          obligationId: faker.string.uuid(),
+          originSettlementId: faker.string.uuid(),
+          originalApplied: { amount: "12.34", currency: "CNY" },
+          position: faker.number.int(),
+          released: { amount: "12.34", currency: "CNY" },
+          restatementTransactionId: faker.helpers.arrayElement([
+            faker.string.uuid(),
+            null,
+          ]),
+          settlementId: faker.string.uuid(),
+          transactionDate: faker.date.past().toISOString().slice(0, 10),
+        })),
+        blockedReasons: Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+        cashDidNotOccur: faker.datatype.boolean(),
+        original: {
+          acceptedSurplus: { amount: "12.34", currency: "CNY" },
+          allocations: Array.from(
             { length: faker.number.int({ min: 1, max: 10 }) },
             (_, i) => i + 1,
           ).map(() => ({
-            applicationTransactionId: faker.string.uuid(),
-            appliedAfter: { amount: "12.34", currency: "CNY" },
-            appliedBefore: { amount: "12.34", currency: "CNY" },
-            confirmationOrder: faker.number.int(),
-            obligationId: faker.string.uuid(),
-            originSettlementId: faker.string.uuid(),
-            originalApplied: { amount: "12.34", currency: "CNY" },
-            position: faker.number.int(),
-            released: { amount: "12.34", currency: "CNY" },
-            restatementTransactionId: faker.helpers.arrayElement([
+            cashPaid: { amount: "12.34", currency: "CNY" },
+            expenseTransactionId: faker.helpers.arrayElement([
               faker.string.uuid(),
               null,
             ]),
-            settlementId: faker.string.uuid(),
-            transactionDate: faker.date.past().toISOString().slice(0, 10),
-          })),
-          blockedReasons: Array.from(
-            { length: faker.number.int({ min: 1, max: 10 }) },
-            (_, i) => i + 1,
-          ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
-          cashDidNotOccur: faker.datatype.boolean(),
-          original: {
-            acceptedSurplus: { amount: "12.34", currency: "CNY" },
-            allocations: Array.from(
-              { length: faker.number.int({ min: 1, max: 10 }) },
-              (_, i) => i + 1,
-            ).map(() => ({
-              cashPaid: { amount: "12.34", currency: "CNY" },
-              expenseTransactionId: faker.helpers.arrayElement([
-                faker.string.uuid(),
-                null,
-              ]),
-              forgiven: faker.helpers.arrayElement([
-                { amount: "12.34", currency: "CNY" },
-                null,
-              ]),
-              obligationId: faker.string.uuid(),
-              originalCashPaid: { amount: "12.34", currency: "CNY" },
-              originalForgiven: faker.helpers.arrayElement([
-                { amount: "12.34", currency: "CNY" },
-                null,
-              ]),
-              position: faker.number.int(),
-            })),
-            amount: { amount: "12.34", currency: "CNY" },
-            categoryId: faker.helpers.arrayElement([faker.string.uuid(), null]),
-            forgivenessAmount: faker.helpers.arrayElement([
+            forgiven: faker.helpers.arrayElement([
               { amount: "12.34", currency: "CNY" },
               null,
             ]),
-            retainedCredit: { amount: "12.34", currency: "CNY" },
-          },
-          originalReceivingAccountId: faker.helpers.arrayElement([
-            faker.string.uuid(),
-            null,
-          ]),
-          origins: Array.from(
-            { length: faker.number.int({ min: 1, max: 10 }) },
-            (_, i) => i + 1,
-          ).map(() => ({
-            availableAfter: { amount: "12.34", currency: "CNY" },
-            origin: {
-              amount: { amount: "12.34", currency: "CNY" },
-              available: { amount: "12.34", currency: "CNY" },
-              confirmationOrder: faker.number.int(),
-              confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-              hasReturnedCredit: faker.helpers.arrayElement([true, null]),
-              ledgerId: faker.string.uuid(),
-              liabilityAccountId: faker.string.uuid(),
-              participantId: faker.string.uuid(),
-              receivingAccountId: faker.string.uuid(),
-              settlementId: faker.string.uuid(),
-              transactionDate: faker.date.past().toISOString().slice(0, 10),
-              transactionId: faker.string.uuid(),
-            },
-            originalAmount: { amount: "12.34", currency: "CNY" },
-            retainedAfter: { amount: "12.34", currency: "CNY" },
-          })),
-          payingAccountId: faker.helpers.arrayElement([
-            faker.string.uuid(),
-            null,
-          ]),
-          returns: Array.from(
-            { length: faker.number.int({ min: 1, max: 10 }) },
-            (_, i) => i + 1,
-          ).map(() => ({
-            confirmationOrder: faker.number.int(),
-            originAmount: { amount: "12.34", currency: "CNY" },
-            originSettlementId: faker.string.uuid(),
-            payingAccountId: faker.string.uuid(),
-            position: faker.number.int(),
-            returnAmount: { amount: "12.34", currency: "CNY" },
-            returnedAfter: { amount: "12.34", currency: "CNY" },
-            returnedBefore: { amount: "12.34", currency: "CNY" },
-            settlementId: faker.string.uuid(),
-            transactionDate: faker.date.past().toISOString().slice(0, 10),
-            transactionId: faker.string.uuid(),
-          })),
-          targetKind: faker.helpers.arrayElement([
-            "standard",
-            "creditApplication",
-            "creditReturn",
-          ] as const),
-        },
-        null,
-      ]),
-      confirmationOrder: faker.number.int(),
-      confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-      correctedParticipantId: faker.helpers.arrayElement([
-        faker.string.uuid(),
-        null,
-      ]),
-      correctedTransactionDate: faker.helpers.arrayElement([
-        faker.date.past().toISOString().slice(0, 10),
-        null,
-      ]),
-      creditCorrection: faker.helpers.arrayElement([
-        {
-          applications: Array.from(
-            { length: faker.number.int({ min: 1, max: 10 }) },
-            (_, i) => i + 1,
-          ).map(() => ({
-            applicationTransactionId: faker.string.uuid(),
-            appliedAfter: { amount: "12.34", currency: "CNY" },
-            appliedBefore: { amount: "12.34", currency: "CNY" },
-            confirmationOrder: faker.number.int(),
             obligationId: faker.string.uuid(),
-            originalApplied: { amount: "12.34", currency: "CNY" },
-            position: faker.number.int(),
-            released: { amount: "12.34", currency: "CNY" },
-            restatementTransactionId: faker.helpers.arrayElement([
-              faker.string.uuid(),
+            originalCashPaid: { amount: "12.34", currency: "CNY" },
+            originalForgiven: faker.helpers.arrayElement([
+              { amount: "12.34", currency: "CNY" },
               null,
             ]),
-            settlementId: faker.string.uuid(),
-            transactionDate: faker.date.past().toISOString().slice(0, 10),
+            position: faker.number.int(),
           })),
-          availableAfter: { amount: "12.34", currency: "CNY" },
-          directCashReleasedForReturns: faker.helpers.arrayElement([
+          amount: { amount: "12.34", currency: "CNY" },
+          categoryId: faker.helpers.arrayElement([faker.string.uuid(), null]),
+          forgivenessAmount: faker.helpers.arrayElement([
             { amount: "12.34", currency: "CNY" },
             null,
           ]),
+          retainedCredit: { amount: "12.34", currency: "CNY" },
+        },
+        originalReceivingAccountId: faker.helpers.arrayElement([
+          faker.string.uuid(),
+          null,
+        ]),
+        origins: Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          availableAfter: { amount: "12.34", currency: "CNY" },
           origin: {
             amount: { amount: "12.34", currency: "CNY" },
             available: { amount: "12.34", currency: "CNY" },
@@ -14617,423 +14615,422 @@ export const getListFinanceSettlementCorrectionsResponseMock =
             transactionDate: faker.date.past().toISOString().slice(0, 10),
             transactionId: faker.string.uuid(),
           },
-          participantPosition: {
-            availableCreditAfter: { amount: "12.34", currency: "CNY" },
-            availableCreditBefore: { amount: "12.34", currency: "CNY" },
-            outstandingReceivablesAfter: { amount: "12.34", currency: "CNY" },
-            outstandingReceivablesBefore: { amount: "12.34", currency: "CNY" },
-            participantId: faker.string.uuid(),
-          },
-          returns: faker.helpers.arrayElement([
-            Array.from(
-              { length: faker.number.int({ min: 1, max: 10 }) },
-              (_, i) => i + 1,
-            ).map(() => ({
-              confirmationOrder: faker.number.int(),
-              originAmount: { amount: "12.34", currency: "CNY" },
-              payingAccountId: faker.string.uuid(),
-              position: faker.number.int(),
-              returnAmount: { amount: "12.34", currency: "CNY" },
-              settlementId: faker.string.uuid(),
-              transactionDate: faker.date.past().toISOString().slice(0, 10),
-              transactionId: faker.string.uuid(),
-            })),
-            undefined,
+          originalAmount: { amount: "12.34", currency: "CNY" },
+          retainedAfter: { amount: "12.34", currency: "CNY" },
+        })),
+        payingAccountId: faker.helpers.arrayElement([
+          faker.string.uuid(),
+          null,
+        ]),
+        returns: Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          confirmationOrder: faker.number.int(),
+          originAmount: { amount: "12.34", currency: "CNY" },
+          originSettlementId: faker.string.uuid(),
+          payingAccountId: faker.string.uuid(),
+          position: faker.number.int(),
+          returnAmount: { amount: "12.34", currency: "CNY" },
+          returnedAfter: { amount: "12.34", currency: "CNY" },
+          returnedBefore: { amount: "12.34", currency: "CNY" },
+          settlementId: faker.string.uuid(),
+          transactionDate: faker.date.past().toISOString().slice(0, 10),
+          transactionId: faker.string.uuid(),
+        })),
+        targetKind: faker.helpers.arrayElement([
+          "standard",
+          "creditApplication",
+          "creditReturn",
+        ] as const),
+      },
+      null,
+    ]),
+    confirmationOrder: faker.number.int(),
+    confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+    correctedParticipantId: faker.helpers.arrayElement([
+      faker.string.uuid(),
+      null,
+    ]),
+    correctedTransactionDate: faker.helpers.arrayElement([
+      faker.date.past().toISOString().slice(0, 10),
+      null,
+    ]),
+    creditCorrection: faker.helpers.arrayElement([
+      {
+        applications: Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          applicationTransactionId: faker.string.uuid(),
+          appliedAfter: { amount: "12.34", currency: "CNY" },
+          appliedBefore: { amount: "12.34", currency: "CNY" },
+          confirmationOrder: faker.number.int(),
+          obligationId: faker.string.uuid(),
+          originalApplied: { amount: "12.34", currency: "CNY" },
+          position: faker.number.int(),
+          released: { amount: "12.34", currency: "CNY" },
+          restatementTransactionId: faker.helpers.arrayElement([
+            faker.string.uuid(),
+            null,
           ]),
+          settlementId: faker.string.uuid(),
+          transactionDate: faker.date.past().toISOString().slice(0, 10),
+        })),
+        availableAfter: { amount: "12.34", currency: "CNY" },
+        directCashReleasedForReturns: faker.helpers.arrayElement([
+          { amount: "12.34", currency: "CNY" },
+          null,
+        ]),
+        origin: {
+          amount: { amount: "12.34", currency: "CNY" },
+          available: { amount: "12.34", currency: "CNY" },
+          confirmationOrder: faker.number.int(),
+          confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+          hasReturnedCredit: faker.helpers.arrayElement([true, null]),
+          ledgerId: faker.string.uuid(),
+          liabilityAccountId: faker.string.uuid(),
+          participantId: faker.string.uuid(),
+          receivingAccountId: faker.string.uuid(),
+          settlementId: faker.string.uuid(),
+          transactionDate: faker.date.past().toISOString().slice(0, 10),
+          transactionId: faker.string.uuid(),
         },
-        null,
-      ]),
-      excessDisposition: faker.helpers.arrayElement([
-        "none",
-        "retainCredit",
-        "acceptIncome",
-      ] as const),
-      financialEffectsAfter: Array.from(
-        { length: faker.number.int({ min: 1, max: 10 }) },
-        (_, i) => i + 1,
-      ).map(() => ({
-        categoryId: faker.helpers.arrayElement([faker.string.uuid(), null]),
-        expense: faker.helpers.arrayElement([
-          { amount: "12.34", currency: "CNY" },
-          null,
-        ]),
-        income: { amount: "12.34", currency: "CNY" },
-        kind: faker.helpers.arrayElement([
-          "internalTransfer",
-          "income",
-          "expense",
-        ] as const),
-        movements: Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => ({
-          accountId: faker.string.uuid(),
-          amount: { amount: "12.34", currency: "CNY" },
-          role: faker.helpers.arrayElement([
-            "source",
-            "destination",
-            "primary",
-          ] as const),
-        })),
-        note: faker.helpers.arrayElement([
-          faker.string.alpha({ length: { min: 10, max: 20 } }),
-          null,
-        ]),
-        transactionDate: faker.date.past().toISOString().slice(0, 10),
-        transactionId: faker.string.uuid(),
-      })),
-      financialEffectsBefore: Array.from(
-        { length: faker.number.int({ min: 1, max: 10 }) },
-        (_, i) => i + 1,
-      ).map(() => ({
-        categoryId: faker.helpers.arrayElement([faker.string.uuid(), null]),
-        expense: faker.helpers.arrayElement([
-          { amount: "12.34", currency: "CNY" },
-          null,
-        ]),
-        income: { amount: "12.34", currency: "CNY" },
-        kind: faker.helpers.arrayElement([
-          "internalTransfer",
-          "income",
-          "expense",
-        ] as const),
-        movements: Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => ({
-          accountId: faker.string.uuid(),
-          amount: { amount: "12.34", currency: "CNY" },
-          role: faker.helpers.arrayElement([
-            "source",
-            "destination",
-            "primary",
-          ] as const),
-        })),
-        note: faker.helpers.arrayElement([
-          faker.string.alpha({ length: { min: 10, max: 20 } }),
-          null,
-        ]),
-        transactionDate: faker.date.past().toISOString().slice(0, 10),
-        transactionId: faker.string.uuid(),
-      })),
-      id: faker.string.uuid(),
-      ledgerId: faker.string.uuid(),
-      obligationsAfter: Array.from(
-        { length: faker.number.int({ min: 1, max: 10 }) },
-        (_, i) => i + 1,
-      ).map(() => ({
-        advanceId: faker.string.uuid(),
-        cashPaid: { amount: "12.34", currency: "CNY" },
-        creditApplied: { amount: "12.34", currency: "CNY" },
-        forgiven: { amount: "12.34", currency: "CNY" },
-        id: faker.string.uuid(),
-        ledgerId: faker.string.uuid(),
-        participantId: faker.string.uuid(),
-        principal: { amount: "12.34", currency: "CNY" },
-        receivableAccountId: faker.string.uuid(),
-        remaining: { amount: "12.34", currency: "CNY" },
-        sourceDate: faker.date.past().toISOString().slice(0, 10),
-      })),
-      obligationsBefore: Array.from(
-        { length: faker.number.int({ min: 1, max: 10 }) },
-        (_, i) => i + 1,
-      ).map(() => ({
-        advanceId: faker.string.uuid(),
-        cashPaid: { amount: "12.34", currency: "CNY" },
-        creditApplied: { amount: "12.34", currency: "CNY" },
-        forgiven: { amount: "12.34", currency: "CNY" },
-        id: faker.string.uuid(),
-        ledgerId: faker.string.uuid(),
-        participantId: faker.string.uuid(),
-        principal: { amount: "12.34", currency: "CNY" },
-        receivableAccountId: faker.string.uuid(),
-        remaining: { amount: "12.34", currency: "CNY" },
-        sourceDate: faker.date.past().toISOString().slice(0, 10),
-      })),
-      originalConfirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-      originalScopeParticipantId: faker.helpers.arrayElement([
-        faker.string.uuid(),
-        null,
-      ]),
-      originalTransactionDate: faker.helpers.arrayElement([
-        faker.date.past().toISOString().slice(0, 10),
-        null,
-      ]),
-      participantId: faker.string.uuid(),
-      participantPositions: faker.helpers.arrayElement([
-        Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => ({
+        participantPosition: {
           availableCreditAfter: { amount: "12.34", currency: "CNY" },
           availableCreditBefore: { amount: "12.34", currency: "CNY" },
           outstandingReceivablesAfter: { amount: "12.34", currency: "CNY" },
           outstandingReceivablesBefore: { amount: "12.34", currency: "CNY" },
           participantId: faker.string.uuid(),
-        })),
-        undefined,
-      ]),
-      previewToken: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      receivingAccountChange: faker.helpers.arrayElement([
-        {
-          after: {
-            id: faker.string.uuid(),
-            name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-          },
-          before: {
-            id: faker.string.uuid(),
-            name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-          },
         },
+        returns: faker.helpers.arrayElement([
+          Array.from(
+            { length: faker.number.int({ min: 1, max: 10 }) },
+            (_, i) => i + 1,
+          ).map(() => ({
+            confirmationOrder: faker.number.int(),
+            originAmount: { amount: "12.34", currency: "CNY" },
+            payingAccountId: faker.string.uuid(),
+            position: faker.number.int(),
+            returnAmount: { amount: "12.34", currency: "CNY" },
+            settlementId: faker.string.uuid(),
+            transactionDate: faker.date.past().toISOString().slice(0, 10),
+            transactionId: faker.string.uuid(),
+          })),
+          undefined,
+        ]),
+      },
+      null,
+    ]),
+    excessDisposition: faker.helpers.arrayElement([
+      "none",
+      "retainCredit",
+      "acceptIncome",
+    ] as const),
+    financialEffectsAfter: Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      categoryId: faker.helpers.arrayElement([faker.string.uuid(), null]),
+      expense: faker.helpers.arrayElement([
+        { amount: "12.34", currency: "CNY" },
         null,
       ]),
-      receivingAccountId: faker.helpers.arrayElement([
-        faker.string.uuid(),
+      income: { amount: "12.34", currency: "CNY" },
+      kind: faker.helpers.arrayElement([
+        "internalTransfer",
+        "income",
+        "expense",
+      ] as const),
+      movements: Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        accountId: faker.string.uuid(),
+        amount: { amount: "12.34", currency: "CNY" },
+        role: faker.helpers.arrayElement([
+          "source",
+          "destination",
+          "primary",
+        ] as const),
+      })),
+      note: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
         null,
       ]),
-      revision: faker.number.int(),
-      selectedObligationIds: faker.helpers.arrayElement([
-        Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => faker.string.uuid()),
-        null,
-      ]),
-      settlementId: faker.string.uuid(),
       transactionDate: faker.date.past().toISOString().slice(0, 10),
-    }));
+      transactionId: faker.string.uuid(),
+    })),
+    financialEffectsBefore: Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      categoryId: faker.helpers.arrayElement([faker.string.uuid(), null]),
+      expense: faker.helpers.arrayElement([
+        { amount: "12.34", currency: "CNY" },
+        null,
+      ]),
+      income: { amount: "12.34", currency: "CNY" },
+      kind: faker.helpers.arrayElement([
+        "internalTransfer",
+        "income",
+        "expense",
+      ] as const),
+      movements: Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        accountId: faker.string.uuid(),
+        amount: { amount: "12.34", currency: "CNY" },
+        role: faker.helpers.arrayElement([
+          "source",
+          "destination",
+          "primary",
+        ] as const),
+      })),
+      note: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
+      transactionDate: faker.date.past().toISOString().slice(0, 10),
+      transactionId: faker.string.uuid(),
+    })),
+    id: faker.string.uuid(),
+    ledgerId: faker.string.uuid(),
+    obligationsAfter: Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      advanceId: faker.string.uuid(),
+      cashPaid: { amount: "12.34", currency: "CNY" },
+      creditApplied: { amount: "12.34", currency: "CNY" },
+      forgiven: { amount: "12.34", currency: "CNY" },
+      id: faker.string.uuid(),
+      ledgerId: faker.string.uuid(),
+      participantId: faker.string.uuid(),
+      principal: { amount: "12.34", currency: "CNY" },
+      receivableAccountId: faker.string.uuid(),
+      remaining: { amount: "12.34", currency: "CNY" },
+      sourceDate: faker.date.past().toISOString().slice(0, 10),
+    })),
+    obligationsBefore: Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      advanceId: faker.string.uuid(),
+      cashPaid: { amount: "12.34", currency: "CNY" },
+      creditApplied: { amount: "12.34", currency: "CNY" },
+      forgiven: { amount: "12.34", currency: "CNY" },
+      id: faker.string.uuid(),
+      ledgerId: faker.string.uuid(),
+      participantId: faker.string.uuid(),
+      principal: { amount: "12.34", currency: "CNY" },
+      receivableAccountId: faker.string.uuid(),
+      remaining: { amount: "12.34", currency: "CNY" },
+      sourceDate: faker.date.past().toISOString().slice(0, 10),
+    })),
+    originalConfirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+    originalScopeParticipantId: faker.helpers.arrayElement([
+      faker.string.uuid(),
+      null,
+    ]),
+    originalTransactionDate: faker.helpers.arrayElement([
+      faker.date.past().toISOString().slice(0, 10),
+      null,
+    ]),
+    participantId: faker.string.uuid(),
+    participantPositions: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        availableCreditAfter: { amount: "12.34", currency: "CNY" },
+        availableCreditBefore: { amount: "12.34", currency: "CNY" },
+        outstandingReceivablesAfter: { amount: "12.34", currency: "CNY" },
+        outstandingReceivablesBefore: { amount: "12.34", currency: "CNY" },
+        participantId: faker.string.uuid(),
+      })),
+      undefined,
+    ]),
+    previewToken: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    receivingAccountChange: faker.helpers.arrayElement([
+      {
+        after: {
+          id: faker.string.uuid(),
+          name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        },
+        before: {
+          id: faker.string.uuid(),
+          name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        },
+      },
+      null,
+    ]),
+    receivingAccountId: faker.helpers.arrayElement([faker.string.uuid(), null]),
+    revision: faker.number.int(),
+    selectedObligationIds: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => faker.string.uuid()),
+      null,
+    ]),
+    settlementId: faker.string.uuid(),
+    transactionDate: faker.date.past().toISOString().slice(0, 10),
+  }));
 
-export const getListFinanceSettlementCorrectionsResponseMock200 =
-  (): SettlementCorrectionResponse[] =>
-    Array.from(
+export const getListFinanceSettlementCorrectionsResponseMock200 = (
+  overrideResponse?: SettlementCorrectionResponse[],
+): SettlementCorrectionResponse[] =>
+  overrideResponse ??
+  Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    accountEffects: Array.from(
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      accountEffects: Array.from(
+      accountId: faker.string.uuid(),
+      balanceAfter: { amount: "12.34", currency: "CNY" },
+      balanceBefore: { amount: "12.34", currency: "CNY" },
+      nature: faker.helpers.arrayElement(["asset", "liability"] as const),
+    })),
+    actorId: faker.string.uuid(),
+    after: {
+      acceptedSurplus: { amount: "12.34", currency: "CNY" },
+      allocations: Array.from(
         { length: faker.number.int({ min: 1, max: 10 }) },
         (_, i) => i + 1,
       ).map(() => ({
-        accountId: faker.string.uuid(),
-        balanceAfter: { amount: "12.34", currency: "CNY" },
-        balanceBefore: { amount: "12.34", currency: "CNY" },
-        nature: faker.helpers.arrayElement(["asset", "liability"] as const),
+        cashPaid: { amount: "12.34", currency: "CNY" },
+        expenseTransactionId: faker.helpers.arrayElement([
+          faker.string.uuid(),
+          null,
+        ]),
+        forgiven: faker.helpers.arrayElement([
+          { amount: "12.34", currency: "CNY" },
+          null,
+        ]),
+        obligationId: faker.string.uuid(),
+        originalCashPaid: { amount: "12.34", currency: "CNY" },
+        originalForgiven: faker.helpers.arrayElement([
+          { amount: "12.34", currency: "CNY" },
+          null,
+        ]),
+        position: faker.number.int(),
       })),
-      actorId: faker.string.uuid(),
-      after: {
-        acceptedSurplus: { amount: "12.34", currency: "CNY" },
-        allocations: Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => ({
-          cashPaid: { amount: "12.34", currency: "CNY" },
-          expenseTransactionId: faker.helpers.arrayElement([
-            faker.string.uuid(),
-            null,
-          ]),
-          forgiven: faker.helpers.arrayElement([
-            { amount: "12.34", currency: "CNY" },
-            null,
-          ]),
-          obligationId: faker.string.uuid(),
-          originalCashPaid: { amount: "12.34", currency: "CNY" },
-          originalForgiven: faker.helpers.arrayElement([
-            { amount: "12.34", currency: "CNY" },
-            null,
-          ]),
-          position: faker.number.int(),
-        })),
-        amount: { amount: "12.34", currency: "CNY" },
-        categoryId: faker.helpers.arrayElement([faker.string.uuid(), null]),
-        forgivenessAmount: faker.helpers.arrayElement([
+      amount: { amount: "12.34", currency: "CNY" },
+      categoryId: faker.helpers.arrayElement([faker.string.uuid(), null]),
+      forgivenessAmount: faker.helpers.arrayElement([
+        { amount: "12.34", currency: "CNY" },
+        null,
+      ]),
+      retainedCredit: { amount: "12.34", currency: "CNY" },
+    },
+    before: {
+      acceptedSurplus: { amount: "12.34", currency: "CNY" },
+      allocations: Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        cashPaid: { amount: "12.34", currency: "CNY" },
+        expenseTransactionId: faker.helpers.arrayElement([
+          faker.string.uuid(),
+          null,
+        ]),
+        forgiven: faker.helpers.arrayElement([
           { amount: "12.34", currency: "CNY" },
           null,
         ]),
-        retainedCredit: { amount: "12.34", currency: "CNY" },
-      },
-      before: {
-        acceptedSurplus: { amount: "12.34", currency: "CNY" },
-        allocations: Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => ({
-          cashPaid: { amount: "12.34", currency: "CNY" },
-          expenseTransactionId: faker.helpers.arrayElement([
-            faker.string.uuid(),
-            null,
-          ]),
-          forgiven: faker.helpers.arrayElement([
-            { amount: "12.34", currency: "CNY" },
-            null,
-          ]),
-          obligationId: faker.string.uuid(),
-          originalCashPaid: { amount: "12.34", currency: "CNY" },
-          originalForgiven: faker.helpers.arrayElement([
-            { amount: "12.34", currency: "CNY" },
-            null,
-          ]),
-          position: faker.number.int(),
-        })),
-        amount: { amount: "12.34", currency: "CNY" },
-        categoryId: faker.helpers.arrayElement([faker.string.uuid(), null]),
-        forgivenessAmount: faker.helpers.arrayElement([
+        obligationId: faker.string.uuid(),
+        originalCashPaid: { amount: "12.34", currency: "CNY" },
+        originalForgiven: faker.helpers.arrayElement([
           { amount: "12.34", currency: "CNY" },
           null,
         ]),
-        retainedCredit: { amount: "12.34", currency: "CNY" },
-      },
-      cancellation: faker.helpers.arrayElement([
-        {
-          allocationReleaseOrder: Array.from(
-            { length: faker.number.int({ min: 1, max: 10 }) },
-            (_, i) => i + 1,
-          ).map(() => faker.number.int()),
-          applications: Array.from(
+        position: faker.number.int(),
+      })),
+      amount: { amount: "12.34", currency: "CNY" },
+      categoryId: faker.helpers.arrayElement([faker.string.uuid(), null]),
+      forgivenessAmount: faker.helpers.arrayElement([
+        { amount: "12.34", currency: "CNY" },
+        null,
+      ]),
+      retainedCredit: { amount: "12.34", currency: "CNY" },
+    },
+    cancellation: faker.helpers.arrayElement([
+      {
+        allocationReleaseOrder: Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => faker.number.int()),
+        applications: Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          applicationTransactionId: faker.string.uuid(),
+          appliedAfter: { amount: "12.34", currency: "CNY" },
+          appliedBefore: { amount: "12.34", currency: "CNY" },
+          confirmationOrder: faker.number.int(),
+          obligationId: faker.string.uuid(),
+          originSettlementId: faker.string.uuid(),
+          originalApplied: { amount: "12.34", currency: "CNY" },
+          position: faker.number.int(),
+          released: { amount: "12.34", currency: "CNY" },
+          restatementTransactionId: faker.helpers.arrayElement([
+            faker.string.uuid(),
+            null,
+          ]),
+          settlementId: faker.string.uuid(),
+          transactionDate: faker.date.past().toISOString().slice(0, 10),
+        })),
+        blockedReasons: Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+        cashDidNotOccur: faker.datatype.boolean(),
+        original: {
+          acceptedSurplus: { amount: "12.34", currency: "CNY" },
+          allocations: Array.from(
             { length: faker.number.int({ min: 1, max: 10 }) },
             (_, i) => i + 1,
           ).map(() => ({
-            applicationTransactionId: faker.string.uuid(),
-            appliedAfter: { amount: "12.34", currency: "CNY" },
-            appliedBefore: { amount: "12.34", currency: "CNY" },
-            confirmationOrder: faker.number.int(),
-            obligationId: faker.string.uuid(),
-            originSettlementId: faker.string.uuid(),
-            originalApplied: { amount: "12.34", currency: "CNY" },
-            position: faker.number.int(),
-            released: { amount: "12.34", currency: "CNY" },
-            restatementTransactionId: faker.helpers.arrayElement([
+            cashPaid: { amount: "12.34", currency: "CNY" },
+            expenseTransactionId: faker.helpers.arrayElement([
               faker.string.uuid(),
               null,
             ]),
-            settlementId: faker.string.uuid(),
-            transactionDate: faker.date.past().toISOString().slice(0, 10),
-          })),
-          blockedReasons: Array.from(
-            { length: faker.number.int({ min: 1, max: 10 }) },
-            (_, i) => i + 1,
-          ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
-          cashDidNotOccur: faker.datatype.boolean(),
-          original: {
-            acceptedSurplus: { amount: "12.34", currency: "CNY" },
-            allocations: Array.from(
-              { length: faker.number.int({ min: 1, max: 10 }) },
-              (_, i) => i + 1,
-            ).map(() => ({
-              cashPaid: { amount: "12.34", currency: "CNY" },
-              expenseTransactionId: faker.helpers.arrayElement([
-                faker.string.uuid(),
-                null,
-              ]),
-              forgiven: faker.helpers.arrayElement([
-                { amount: "12.34", currency: "CNY" },
-                null,
-              ]),
-              obligationId: faker.string.uuid(),
-              originalCashPaid: { amount: "12.34", currency: "CNY" },
-              originalForgiven: faker.helpers.arrayElement([
-                { amount: "12.34", currency: "CNY" },
-                null,
-              ]),
-              position: faker.number.int(),
-            })),
-            amount: { amount: "12.34", currency: "CNY" },
-            categoryId: faker.helpers.arrayElement([faker.string.uuid(), null]),
-            forgivenessAmount: faker.helpers.arrayElement([
+            forgiven: faker.helpers.arrayElement([
               { amount: "12.34", currency: "CNY" },
               null,
             ]),
-            retainedCredit: { amount: "12.34", currency: "CNY" },
-          },
-          originalReceivingAccountId: faker.helpers.arrayElement([
-            faker.string.uuid(),
-            null,
-          ]),
-          origins: Array.from(
-            { length: faker.number.int({ min: 1, max: 10 }) },
-            (_, i) => i + 1,
-          ).map(() => ({
-            availableAfter: { amount: "12.34", currency: "CNY" },
-            origin: {
-              amount: { amount: "12.34", currency: "CNY" },
-              available: { amount: "12.34", currency: "CNY" },
-              confirmationOrder: faker.number.int(),
-              confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-              hasReturnedCredit: faker.helpers.arrayElement([true, null]),
-              ledgerId: faker.string.uuid(),
-              liabilityAccountId: faker.string.uuid(),
-              participantId: faker.string.uuid(),
-              receivingAccountId: faker.string.uuid(),
-              settlementId: faker.string.uuid(),
-              transactionDate: faker.date.past().toISOString().slice(0, 10),
-              transactionId: faker.string.uuid(),
-            },
-            originalAmount: { amount: "12.34", currency: "CNY" },
-            retainedAfter: { amount: "12.34", currency: "CNY" },
-          })),
-          payingAccountId: faker.helpers.arrayElement([
-            faker.string.uuid(),
-            null,
-          ]),
-          returns: Array.from(
-            { length: faker.number.int({ min: 1, max: 10 }) },
-            (_, i) => i + 1,
-          ).map(() => ({
-            confirmationOrder: faker.number.int(),
-            originAmount: { amount: "12.34", currency: "CNY" },
-            originSettlementId: faker.string.uuid(),
-            payingAccountId: faker.string.uuid(),
-            position: faker.number.int(),
-            returnAmount: { amount: "12.34", currency: "CNY" },
-            returnedAfter: { amount: "12.34", currency: "CNY" },
-            returnedBefore: { amount: "12.34", currency: "CNY" },
-            settlementId: faker.string.uuid(),
-            transactionDate: faker.date.past().toISOString().slice(0, 10),
-            transactionId: faker.string.uuid(),
-          })),
-          targetKind: faker.helpers.arrayElement([
-            "standard",
-            "creditApplication",
-            "creditReturn",
-          ] as const),
-        },
-        null,
-      ]),
-      confirmationOrder: faker.number.int(),
-      confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-      correctedParticipantId: faker.helpers.arrayElement([
-        faker.string.uuid(),
-        null,
-      ]),
-      correctedTransactionDate: faker.helpers.arrayElement([
-        faker.date.past().toISOString().slice(0, 10),
-        null,
-      ]),
-      creditCorrection: faker.helpers.arrayElement([
-        {
-          applications: Array.from(
-            { length: faker.number.int({ min: 1, max: 10 }) },
-            (_, i) => i + 1,
-          ).map(() => ({
-            applicationTransactionId: faker.string.uuid(),
-            appliedAfter: { amount: "12.34", currency: "CNY" },
-            appliedBefore: { amount: "12.34", currency: "CNY" },
-            confirmationOrder: faker.number.int(),
             obligationId: faker.string.uuid(),
-            originalApplied: { amount: "12.34", currency: "CNY" },
-            position: faker.number.int(),
-            released: { amount: "12.34", currency: "CNY" },
-            restatementTransactionId: faker.helpers.arrayElement([
-              faker.string.uuid(),
+            originalCashPaid: { amount: "12.34", currency: "CNY" },
+            originalForgiven: faker.helpers.arrayElement([
+              { amount: "12.34", currency: "CNY" },
               null,
             ]),
-            settlementId: faker.string.uuid(),
-            transactionDate: faker.date.past().toISOString().slice(0, 10),
+            position: faker.number.int(),
           })),
-          availableAfter: { amount: "12.34", currency: "CNY" },
-          directCashReleasedForReturns: faker.helpers.arrayElement([
+          amount: { amount: "12.34", currency: "CNY" },
+          categoryId: faker.helpers.arrayElement([faker.string.uuid(), null]),
+          forgivenessAmount: faker.helpers.arrayElement([
             { amount: "12.34", currency: "CNY" },
             null,
           ]),
+          retainedCredit: { amount: "12.34", currency: "CNY" },
+        },
+        originalReceivingAccountId: faker.helpers.arrayElement([
+          faker.string.uuid(),
+          null,
+        ]),
+        origins: Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          availableAfter: { amount: "12.34", currency: "CNY" },
           origin: {
             amount: { amount: "12.34", currency: "CNY" },
             available: { amount: "12.34", currency: "CNY" },
@@ -15048,192 +15045,270 @@ export const getListFinanceSettlementCorrectionsResponseMock200 =
             transactionDate: faker.date.past().toISOString().slice(0, 10),
             transactionId: faker.string.uuid(),
           },
-          participantPosition: {
-            availableCreditAfter: { amount: "12.34", currency: "CNY" },
-            availableCreditBefore: { amount: "12.34", currency: "CNY" },
-            outstandingReceivablesAfter: { amount: "12.34", currency: "CNY" },
-            outstandingReceivablesBefore: { amount: "12.34", currency: "CNY" },
-            participantId: faker.string.uuid(),
-          },
-          returns: faker.helpers.arrayElement([
-            Array.from(
-              { length: faker.number.int({ min: 1, max: 10 }) },
-              (_, i) => i + 1,
-            ).map(() => ({
-              confirmationOrder: faker.number.int(),
-              originAmount: { amount: "12.34", currency: "CNY" },
-              payingAccountId: faker.string.uuid(),
-              position: faker.number.int(),
-              returnAmount: { amount: "12.34", currency: "CNY" },
-              settlementId: faker.string.uuid(),
-              transactionDate: faker.date.past().toISOString().slice(0, 10),
-              transactionId: faker.string.uuid(),
-            })),
-            undefined,
+          originalAmount: { amount: "12.34", currency: "CNY" },
+          retainedAfter: { amount: "12.34", currency: "CNY" },
+        })),
+        payingAccountId: faker.helpers.arrayElement([
+          faker.string.uuid(),
+          null,
+        ]),
+        returns: Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          confirmationOrder: faker.number.int(),
+          originAmount: { amount: "12.34", currency: "CNY" },
+          originSettlementId: faker.string.uuid(),
+          payingAccountId: faker.string.uuid(),
+          position: faker.number.int(),
+          returnAmount: { amount: "12.34", currency: "CNY" },
+          returnedAfter: { amount: "12.34", currency: "CNY" },
+          returnedBefore: { amount: "12.34", currency: "CNY" },
+          settlementId: faker.string.uuid(),
+          transactionDate: faker.date.past().toISOString().slice(0, 10),
+          transactionId: faker.string.uuid(),
+        })),
+        targetKind: faker.helpers.arrayElement([
+          "standard",
+          "creditApplication",
+          "creditReturn",
+        ] as const),
+      },
+      null,
+    ]),
+    confirmationOrder: faker.number.int(),
+    confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+    correctedParticipantId: faker.helpers.arrayElement([
+      faker.string.uuid(),
+      null,
+    ]),
+    correctedTransactionDate: faker.helpers.arrayElement([
+      faker.date.past().toISOString().slice(0, 10),
+      null,
+    ]),
+    creditCorrection: faker.helpers.arrayElement([
+      {
+        applications: Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          applicationTransactionId: faker.string.uuid(),
+          appliedAfter: { amount: "12.34", currency: "CNY" },
+          appliedBefore: { amount: "12.34", currency: "CNY" },
+          confirmationOrder: faker.number.int(),
+          obligationId: faker.string.uuid(),
+          originalApplied: { amount: "12.34", currency: "CNY" },
+          position: faker.number.int(),
+          released: { amount: "12.34", currency: "CNY" },
+          restatementTransactionId: faker.helpers.arrayElement([
+            faker.string.uuid(),
+            null,
           ]),
+          settlementId: faker.string.uuid(),
+          transactionDate: faker.date.past().toISOString().slice(0, 10),
+        })),
+        availableAfter: { amount: "12.34", currency: "CNY" },
+        directCashReleasedForReturns: faker.helpers.arrayElement([
+          { amount: "12.34", currency: "CNY" },
+          null,
+        ]),
+        origin: {
+          amount: { amount: "12.34", currency: "CNY" },
+          available: { amount: "12.34", currency: "CNY" },
+          confirmationOrder: faker.number.int(),
+          confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+          hasReturnedCredit: faker.helpers.arrayElement([true, null]),
+          ledgerId: faker.string.uuid(),
+          liabilityAccountId: faker.string.uuid(),
+          participantId: faker.string.uuid(),
+          receivingAccountId: faker.string.uuid(),
+          settlementId: faker.string.uuid(),
+          transactionDate: faker.date.past().toISOString().slice(0, 10),
+          transactionId: faker.string.uuid(),
         },
-        null,
-      ]),
-      excessDisposition: faker.helpers.arrayElement([
-        "none",
-        "retainCredit",
-        "acceptIncome",
-      ] as const),
-      financialEffectsAfter: Array.from(
-        { length: faker.number.int({ min: 1, max: 10 }) },
-        (_, i) => i + 1,
-      ).map(() => ({
-        categoryId: faker.helpers.arrayElement([faker.string.uuid(), null]),
-        expense: faker.helpers.arrayElement([
-          { amount: "12.34", currency: "CNY" },
-          null,
-        ]),
-        income: { amount: "12.34", currency: "CNY" },
-        kind: faker.helpers.arrayElement([
-          "internalTransfer",
-          "income",
-          "expense",
-        ] as const),
-        movements: Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => ({
-          accountId: faker.string.uuid(),
-          amount: { amount: "12.34", currency: "CNY" },
-          role: faker.helpers.arrayElement([
-            "source",
-            "destination",
-            "primary",
-          ] as const),
-        })),
-        note: faker.helpers.arrayElement([
-          faker.string.alpha({ length: { min: 10, max: 20 } }),
-          null,
-        ]),
-        transactionDate: faker.date.past().toISOString().slice(0, 10),
-        transactionId: faker.string.uuid(),
-      })),
-      financialEffectsBefore: Array.from(
-        { length: faker.number.int({ min: 1, max: 10 }) },
-        (_, i) => i + 1,
-      ).map(() => ({
-        categoryId: faker.helpers.arrayElement([faker.string.uuid(), null]),
-        expense: faker.helpers.arrayElement([
-          { amount: "12.34", currency: "CNY" },
-          null,
-        ]),
-        income: { amount: "12.34", currency: "CNY" },
-        kind: faker.helpers.arrayElement([
-          "internalTransfer",
-          "income",
-          "expense",
-        ] as const),
-        movements: Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => ({
-          accountId: faker.string.uuid(),
-          amount: { amount: "12.34", currency: "CNY" },
-          role: faker.helpers.arrayElement([
-            "source",
-            "destination",
-            "primary",
-          ] as const),
-        })),
-        note: faker.helpers.arrayElement([
-          faker.string.alpha({ length: { min: 10, max: 20 } }),
-          null,
-        ]),
-        transactionDate: faker.date.past().toISOString().slice(0, 10),
-        transactionId: faker.string.uuid(),
-      })),
-      id: faker.string.uuid(),
-      ledgerId: faker.string.uuid(),
-      obligationsAfter: Array.from(
-        { length: faker.number.int({ min: 1, max: 10 }) },
-        (_, i) => i + 1,
-      ).map(() => ({
-        advanceId: faker.string.uuid(),
-        cashPaid: { amount: "12.34", currency: "CNY" },
-        creditApplied: { amount: "12.34", currency: "CNY" },
-        forgiven: { amount: "12.34", currency: "CNY" },
-        id: faker.string.uuid(),
-        ledgerId: faker.string.uuid(),
-        participantId: faker.string.uuid(),
-        principal: { amount: "12.34", currency: "CNY" },
-        receivableAccountId: faker.string.uuid(),
-        remaining: { amount: "12.34", currency: "CNY" },
-        sourceDate: faker.date.past().toISOString().slice(0, 10),
-      })),
-      obligationsBefore: Array.from(
-        { length: faker.number.int({ min: 1, max: 10 }) },
-        (_, i) => i + 1,
-      ).map(() => ({
-        advanceId: faker.string.uuid(),
-        cashPaid: { amount: "12.34", currency: "CNY" },
-        creditApplied: { amount: "12.34", currency: "CNY" },
-        forgiven: { amount: "12.34", currency: "CNY" },
-        id: faker.string.uuid(),
-        ledgerId: faker.string.uuid(),
-        participantId: faker.string.uuid(),
-        principal: { amount: "12.34", currency: "CNY" },
-        receivableAccountId: faker.string.uuid(),
-        remaining: { amount: "12.34", currency: "CNY" },
-        sourceDate: faker.date.past().toISOString().slice(0, 10),
-      })),
-      originalConfirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-      originalScopeParticipantId: faker.helpers.arrayElement([
-        faker.string.uuid(),
-        null,
-      ]),
-      originalTransactionDate: faker.helpers.arrayElement([
-        faker.date.past().toISOString().slice(0, 10),
-        null,
-      ]),
-      participantId: faker.string.uuid(),
-      participantPositions: faker.helpers.arrayElement([
-        Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => ({
+        participantPosition: {
           availableCreditAfter: { amount: "12.34", currency: "CNY" },
           availableCreditBefore: { amount: "12.34", currency: "CNY" },
           outstandingReceivablesAfter: { amount: "12.34", currency: "CNY" },
           outstandingReceivablesBefore: { amount: "12.34", currency: "CNY" },
           participantId: faker.string.uuid(),
-        })),
-        undefined,
-      ]),
-      previewToken: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      receivingAccountChange: faker.helpers.arrayElement([
-        {
-          after: {
-            id: faker.string.uuid(),
-            name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-          },
-          before: {
-            id: faker.string.uuid(),
-            name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-          },
         },
+        returns: faker.helpers.arrayElement([
+          Array.from(
+            { length: faker.number.int({ min: 1, max: 10 }) },
+            (_, i) => i + 1,
+          ).map(() => ({
+            confirmationOrder: faker.number.int(),
+            originAmount: { amount: "12.34", currency: "CNY" },
+            payingAccountId: faker.string.uuid(),
+            position: faker.number.int(),
+            returnAmount: { amount: "12.34", currency: "CNY" },
+            settlementId: faker.string.uuid(),
+            transactionDate: faker.date.past().toISOString().slice(0, 10),
+            transactionId: faker.string.uuid(),
+          })),
+          undefined,
+        ]),
+      },
+      null,
+    ]),
+    excessDisposition: faker.helpers.arrayElement([
+      "none",
+      "retainCredit",
+      "acceptIncome",
+    ] as const),
+    financialEffectsAfter: Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      categoryId: faker.helpers.arrayElement([faker.string.uuid(), null]),
+      expense: faker.helpers.arrayElement([
+        { amount: "12.34", currency: "CNY" },
         null,
       ]),
-      receivingAccountId: faker.helpers.arrayElement([
-        faker.string.uuid(),
+      income: { amount: "12.34", currency: "CNY" },
+      kind: faker.helpers.arrayElement([
+        "internalTransfer",
+        "income",
+        "expense",
+      ] as const),
+      movements: Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        accountId: faker.string.uuid(),
+        amount: { amount: "12.34", currency: "CNY" },
+        role: faker.helpers.arrayElement([
+          "source",
+          "destination",
+          "primary",
+        ] as const),
+      })),
+      note: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
         null,
       ]),
-      revision: faker.number.int(),
-      selectedObligationIds: faker.helpers.arrayElement([
-        Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => faker.string.uuid()),
-        null,
-      ]),
-      settlementId: faker.string.uuid(),
       transactionDate: faker.date.past().toISOString().slice(0, 10),
-    }));
+      transactionId: faker.string.uuid(),
+    })),
+    financialEffectsBefore: Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      categoryId: faker.helpers.arrayElement([faker.string.uuid(), null]),
+      expense: faker.helpers.arrayElement([
+        { amount: "12.34", currency: "CNY" },
+        null,
+      ]),
+      income: { amount: "12.34", currency: "CNY" },
+      kind: faker.helpers.arrayElement([
+        "internalTransfer",
+        "income",
+        "expense",
+      ] as const),
+      movements: Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        accountId: faker.string.uuid(),
+        amount: { amount: "12.34", currency: "CNY" },
+        role: faker.helpers.arrayElement([
+          "source",
+          "destination",
+          "primary",
+        ] as const),
+      })),
+      note: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
+      transactionDate: faker.date.past().toISOString().slice(0, 10),
+      transactionId: faker.string.uuid(),
+    })),
+    id: faker.string.uuid(),
+    ledgerId: faker.string.uuid(),
+    obligationsAfter: Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      advanceId: faker.string.uuid(),
+      cashPaid: { amount: "12.34", currency: "CNY" },
+      creditApplied: { amount: "12.34", currency: "CNY" },
+      forgiven: { amount: "12.34", currency: "CNY" },
+      id: faker.string.uuid(),
+      ledgerId: faker.string.uuid(),
+      participantId: faker.string.uuid(),
+      principal: { amount: "12.34", currency: "CNY" },
+      receivableAccountId: faker.string.uuid(),
+      remaining: { amount: "12.34", currency: "CNY" },
+      sourceDate: faker.date.past().toISOString().slice(0, 10),
+    })),
+    obligationsBefore: Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      advanceId: faker.string.uuid(),
+      cashPaid: { amount: "12.34", currency: "CNY" },
+      creditApplied: { amount: "12.34", currency: "CNY" },
+      forgiven: { amount: "12.34", currency: "CNY" },
+      id: faker.string.uuid(),
+      ledgerId: faker.string.uuid(),
+      participantId: faker.string.uuid(),
+      principal: { amount: "12.34", currency: "CNY" },
+      receivableAccountId: faker.string.uuid(),
+      remaining: { amount: "12.34", currency: "CNY" },
+      sourceDate: faker.date.past().toISOString().slice(0, 10),
+    })),
+    originalConfirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+    originalScopeParticipantId: faker.helpers.arrayElement([
+      faker.string.uuid(),
+      null,
+    ]),
+    originalTransactionDate: faker.helpers.arrayElement([
+      faker.date.past().toISOString().slice(0, 10),
+      null,
+    ]),
+    participantId: faker.string.uuid(),
+    participantPositions: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        availableCreditAfter: { amount: "12.34", currency: "CNY" },
+        availableCreditBefore: { amount: "12.34", currency: "CNY" },
+        outstandingReceivablesAfter: { amount: "12.34", currency: "CNY" },
+        outstandingReceivablesBefore: { amount: "12.34", currency: "CNY" },
+        participantId: faker.string.uuid(),
+      })),
+      undefined,
+    ]),
+    previewToken: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    receivingAccountChange: faker.helpers.arrayElement([
+      {
+        after: {
+          id: faker.string.uuid(),
+          name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        },
+        before: {
+          id: faker.string.uuid(),
+          name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        },
+      },
+      null,
+    ]),
+    receivingAccountId: faker.helpers.arrayElement([faker.string.uuid(), null]),
+    revision: faker.number.int(),
+    selectedObligationIds: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => faker.string.uuid()),
+      null,
+    ]),
+    settlementId: faker.string.uuid(),
+    transactionDate: faker.date.past().toISOString().slice(0, 10),
+  }));
 
 export const getListFinanceSettlementCorrectionsResponseMock403 = (
   overrideResponse: Partial<Extract<ProblemDetails, object>> = {},
@@ -17890,7 +17965,10 @@ export const getGetCurrentUserResponseMock503 = (
   ...overrideResponse,
 });
 
-export const getListUsersResponseMock = (): UserResponse[] =>
+export const getListUsersResponseMock = (
+  overrideResponse?: UserResponse[],
+): UserResponse[] =>
+  overrideResponse ??
   Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
@@ -17913,7 +17991,10 @@ export const getListUsersResponseMock = (): UserResponse[] =>
     ]),
   }));
 
-export const getListUsersResponseMock200 = (): UserResponse[] =>
+export const getListUsersResponseMock200 = (
+  overrideResponse?: UserResponse[],
+): UserResponse[] =>
+  overrideResponse ??
   Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
@@ -18620,13 +18701,13 @@ export const getListFinanceCurrenciesMockHandler = (
   overrideResponse?:
     | CurrencyResponse[]
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver>[0],
       ) => Promise<CurrencyResponse[]> | CurrencyResponse[]),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
     "*/api/finance/currencies",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -18644,13 +18725,13 @@ export const getListFinanceCurrenciesMockHandler200 = (
   overrideResponse?:
     | CurrencyResponse[]
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver>[0],
       ) => Promise<CurrencyResponse[]> | CurrencyResponse[]),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
     "*/api/finance/currencies",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -18668,13 +18749,13 @@ export const getListFinanceCurrenciesMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
     "*/api/finance/currencies",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -18695,13 +18776,13 @@ export const getListFinanceCurrenciesMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
     "*/api/finance/currencies",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -18722,13 +18803,13 @@ export const getListFinanceCurrenciesMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
     "*/api/finance/currencies",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -18749,13 +18830,13 @@ export const getListFinanceLedgersMockHandler = (
   overrideResponse?:
     | LedgerResponse[]
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver>[0],
       ) => Promise<LedgerResponse[]> | LedgerResponse[]),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
     "*/api/finance/ledgers",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -18773,13 +18854,13 @@ export const getListFinanceLedgersMockHandler200 = (
   overrideResponse?:
     | LedgerResponse[]
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver>[0],
       ) => Promise<LedgerResponse[]> | LedgerResponse[]),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
     "*/api/finance/ledgers",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -18797,13 +18878,13 @@ export const getListFinanceLedgersMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
     "*/api/finance/ledgers",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -18824,13 +18905,13 @@ export const getListFinanceLedgersMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
     "*/api/finance/ledgers",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -18851,13 +18932,13 @@ export const getListFinanceLedgersMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
     "*/api/finance/ledgers",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -18878,13 +18959,19 @@ export const getCreateFinanceLedgerMockHandler = (
   overrideResponse?:
     | LedgerCreatedReceipt
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<PathParams, CreateFinanceLedgerBody>
+        >[0],
       ) => Promise<LedgerCreatedReceipt> | LedgerCreatedReceipt),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<PathParams, CreateFinanceLedgerBody>(
     "*/api/finance/ledgers",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<PathParams, CreateFinanceLedgerBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -18902,13 +18989,19 @@ export const getCreateFinanceLedgerMockHandler201 = (
   overrideResponse?:
     | LedgerCreatedReceipt
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<PathParams, CreateFinanceLedgerBody>
+        >[0],
       ) => Promise<LedgerCreatedReceipt> | LedgerCreatedReceipt),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<PathParams, CreateFinanceLedgerBody>(
     "*/api/finance/ledgers",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<PathParams, CreateFinanceLedgerBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -18926,13 +19019,19 @@ export const getCreateFinanceLedgerMockHandler400 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<PathParams, CreateFinanceLedgerBody>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<PathParams, CreateFinanceLedgerBody>(
     "*/api/finance/ledgers",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<PathParams, CreateFinanceLedgerBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -18953,13 +19052,19 @@ export const getCreateFinanceLedgerMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<PathParams, CreateFinanceLedgerBody>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<PathParams, CreateFinanceLedgerBody>(
     "*/api/finance/ledgers",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<PathParams, CreateFinanceLedgerBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -18980,13 +19085,19 @@ export const getCreateFinanceLedgerMockHandler404 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<PathParams, CreateFinanceLedgerBody>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<PathParams, CreateFinanceLedgerBody>(
     "*/api/finance/ledgers",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<PathParams, CreateFinanceLedgerBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -19007,13 +19118,19 @@ export const getCreateFinanceLedgerMockHandler409 = (
   overrideResponse?:
     | LedgerConflictResponse
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<PathParams, CreateFinanceLedgerBody>
+        >[0],
       ) => Promise<LedgerConflictResponse> | LedgerConflictResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<PathParams, CreateFinanceLedgerBody>(
     "*/api/finance/ledgers",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<PathParams, CreateFinanceLedgerBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -19034,13 +19151,19 @@ export const getCreateFinanceLedgerMockHandler422 = (
   overrideResponse?:
     | LedgerValidationResponse
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<PathParams, CreateFinanceLedgerBody>
+        >[0],
       ) => Promise<LedgerValidationResponse> | LedgerValidationResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<PathParams, CreateFinanceLedgerBody>(
     "*/api/finance/ledgers",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<PathParams, CreateFinanceLedgerBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -19061,13 +19184,19 @@ export const getCreateFinanceLedgerMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<PathParams, CreateFinanceLedgerBody>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<PathParams, CreateFinanceLedgerBody>(
     "*/api/finance/ledgers",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<PathParams, CreateFinanceLedgerBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -19088,13 +19217,19 @@ export const getCreateFinanceLedgerMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<PathParams, CreateFinanceLedgerBody>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<PathParams, CreateFinanceLedgerBody>(
     "*/api/finance/ledgers",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<PathParams, CreateFinanceLedgerBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -19115,13 +19250,19 @@ export const getUpdateFinanceLedgerMockHandler = (
   overrideResponse?:
     | LedgerResponse
     | ((
-        info: Parameters<Parameters<typeof http.patch>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string }, UpdateLedgerRequest>
+        >[0],
       ) => Promise<LedgerResponse> | LedgerResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.patch(
+  return http.patch<{ ledgerId: string }, UpdateLedgerRequest>(
     "*/api/finance/ledgers/:ledgerId",
-    async (info: Parameters<Parameters<typeof http.patch>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, UpdateLedgerRequest>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -19139,13 +19280,19 @@ export const getUpdateFinanceLedgerMockHandler200 = (
   overrideResponse?:
     | LedgerResponse
     | ((
-        info: Parameters<Parameters<typeof http.patch>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string }, UpdateLedgerRequest>
+        >[0],
       ) => Promise<LedgerResponse> | LedgerResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.patch(
+  return http.patch<{ ledgerId: string }, UpdateLedgerRequest>(
     "*/api/finance/ledgers/:ledgerId",
-    async (info: Parameters<Parameters<typeof http.patch>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, UpdateLedgerRequest>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -19163,13 +19310,19 @@ export const getUpdateFinanceLedgerMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.patch>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string }, UpdateLedgerRequest>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.patch(
+  return http.patch<{ ledgerId: string }, UpdateLedgerRequest>(
     "*/api/finance/ledgers/:ledgerId",
-    async (info: Parameters<Parameters<typeof http.patch>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, UpdateLedgerRequest>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -19190,13 +19343,19 @@ export const getUpdateFinanceLedgerMockHandler404 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.patch>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string }, UpdateLedgerRequest>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.patch(
+  return http.patch<{ ledgerId: string }, UpdateLedgerRequest>(
     "*/api/finance/ledgers/:ledgerId",
-    async (info: Parameters<Parameters<typeof http.patch>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, UpdateLedgerRequest>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -19217,13 +19376,19 @@ export const getUpdateFinanceLedgerMockHandler409 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.patch>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string }, UpdateLedgerRequest>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.patch(
+  return http.patch<{ ledgerId: string }, UpdateLedgerRequest>(
     "*/api/finance/ledgers/:ledgerId",
-    async (info: Parameters<Parameters<typeof http.patch>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, UpdateLedgerRequest>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -19244,13 +19409,19 @@ export const getUpdateFinanceLedgerMockHandler422 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.patch>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string }, UpdateLedgerRequest>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.patch(
+  return http.patch<{ ledgerId: string }, UpdateLedgerRequest>(
     "*/api/finance/ledgers/:ledgerId",
-    async (info: Parameters<Parameters<typeof http.patch>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, UpdateLedgerRequest>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -19271,13 +19442,19 @@ export const getUpdateFinanceLedgerMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.patch>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string }, UpdateLedgerRequest>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.patch(
+  return http.patch<{ ledgerId: string }, UpdateLedgerRequest>(
     "*/api/finance/ledgers/:ledgerId",
-    async (info: Parameters<Parameters<typeof http.patch>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, UpdateLedgerRequest>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -19298,13 +19475,19 @@ export const getUpdateFinanceLedgerMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.patch>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string }, UpdateLedgerRequest>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.patch(
+  return http.patch<{ ledgerId: string }, UpdateLedgerRequest>(
     "*/api/finance/ledgers/:ledgerId",
-    async (info: Parameters<Parameters<typeof http.patch>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, UpdateLedgerRequest>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -19325,13 +19508,13 @@ export const getListFinanceAccountsMockHandler = (
   overrideResponse?:
     | AccountResponse[]
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0],
       ) => Promise<AccountResponse[]> | AccountResponse[]),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string }>(
     "*/api/finance/ledgers/:ledgerId/accounts",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -19349,13 +19532,13 @@ export const getListFinanceAccountsMockHandler200 = (
   overrideResponse?:
     | AccountResponse[]
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0],
       ) => Promise<AccountResponse[]> | AccountResponse[]),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string }>(
     "*/api/finance/ledgers/:ledgerId/accounts",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -19373,13 +19556,13 @@ export const getListFinanceAccountsMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string }>(
     "*/api/finance/ledgers/:ledgerId/accounts",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -19400,13 +19583,13 @@ export const getListFinanceAccountsMockHandler404 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string }>(
     "*/api/finance/ledgers/:ledgerId/accounts",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -19427,13 +19610,13 @@ export const getListFinanceAccountsMockHandler422 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string }>(
     "*/api/finance/ledgers/:ledgerId/accounts",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -19454,13 +19637,13 @@ export const getListFinanceAccountsMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string }>(
     "*/api/finance/ledgers/:ledgerId/accounts",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -19481,13 +19664,13 @@ export const getListFinanceAccountsMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string }>(
     "*/api/finance/ledgers/:ledgerId/accounts",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -19508,13 +19691,19 @@ export const getCreateFinanceAccountMockHandler = (
   overrideResponse?:
     | AccountCreatedReceipt
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string }, CreateFinanceAccountBody>
+        >[0],
       ) => Promise<AccountCreatedReceipt> | AccountCreatedReceipt),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceAccountBody>(
     "*/api/finance/ledgers/:ledgerId/accounts",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateFinanceAccountBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -19532,13 +19721,19 @@ export const getCreateFinanceAccountMockHandler201 = (
   overrideResponse?:
     | AccountCreatedReceipt
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string }, CreateFinanceAccountBody>
+        >[0],
       ) => Promise<AccountCreatedReceipt> | AccountCreatedReceipt),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceAccountBody>(
     "*/api/finance/ledgers/:ledgerId/accounts",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateFinanceAccountBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -19556,13 +19751,19 @@ export const getCreateFinanceAccountMockHandler400 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string }, CreateFinanceAccountBody>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceAccountBody>(
     "*/api/finance/ledgers/:ledgerId/accounts",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateFinanceAccountBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -19583,13 +19784,19 @@ export const getCreateFinanceAccountMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string }, CreateFinanceAccountBody>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceAccountBody>(
     "*/api/finance/ledgers/:ledgerId/accounts",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateFinanceAccountBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -19610,13 +19817,19 @@ export const getCreateFinanceAccountMockHandler404 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string }, CreateFinanceAccountBody>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceAccountBody>(
     "*/api/finance/ledgers/:ledgerId/accounts",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateFinanceAccountBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -19637,14 +19850,20 @@ export const getCreateFinanceAccountMockHandler409 = (
   overrideResponse?:
     | SubmissionNonterminalProblem
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string }, CreateFinanceAccountBody>
+        >[0],
       ) =>
         Promise<SubmissionNonterminalProblem> | SubmissionNonterminalProblem),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceAccountBody>(
     "*/api/finance/ledgers/:ledgerId/accounts",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateFinanceAccountBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -19665,13 +19884,19 @@ export const getCreateFinanceAccountMockHandler422 = (
   overrideResponse?:
     | AccountValidationResponse
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string }, CreateFinanceAccountBody>
+        >[0],
       ) => Promise<AccountValidationResponse> | AccountValidationResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceAccountBody>(
     "*/api/finance/ledgers/:ledgerId/accounts",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateFinanceAccountBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -19692,13 +19917,19 @@ export const getCreateFinanceAccountMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string }, CreateFinanceAccountBody>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceAccountBody>(
     "*/api/finance/ledgers/:ledgerId/accounts",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateFinanceAccountBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -19719,13 +19950,19 @@ export const getCreateFinanceAccountMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string }, CreateFinanceAccountBody>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceAccountBody>(
     "*/api/finance/ledgers/:ledgerId/accounts",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateFinanceAccountBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -19746,13 +19983,28 @@ export const getUpdateFinanceAccountMockHandler = (
   overrideResponse?:
     | AccountResponse
     | ((
-        info: Parameters<Parameters<typeof http.patch>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string; accountId: string },
+            UpdateAccountRequest | CorrectAccountSemanticsRequest
+          >
+        >[0],
       ) => Promise<AccountResponse> | AccountResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.patch(
+  return http.patch<
+    { ledgerId: string; accountId: string },
+    UpdateAccountRequest | CorrectAccountSemanticsRequest
+  >(
     "*/api/finance/ledgers/:ledgerId/accounts/:accountId",
-    async (info: Parameters<Parameters<typeof http.patch>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string; accountId: string },
+          UpdateAccountRequest | CorrectAccountSemanticsRequest
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -19770,13 +20022,28 @@ export const getUpdateFinanceAccountMockHandler200 = (
   overrideResponse?:
     | AccountResponse
     | ((
-        info: Parameters<Parameters<typeof http.patch>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string; accountId: string },
+            UpdateAccountRequest | CorrectAccountSemanticsRequest
+          >
+        >[0],
       ) => Promise<AccountResponse> | AccountResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.patch(
+  return http.patch<
+    { ledgerId: string; accountId: string },
+    UpdateAccountRequest | CorrectAccountSemanticsRequest
+  >(
     "*/api/finance/ledgers/:ledgerId/accounts/:accountId",
-    async (info: Parameters<Parameters<typeof http.patch>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string; accountId: string },
+          UpdateAccountRequest | CorrectAccountSemanticsRequest
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -19794,13 +20061,28 @@ export const getUpdateFinanceAccountMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.patch>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string; accountId: string },
+            UpdateAccountRequest | CorrectAccountSemanticsRequest
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.patch(
+  return http.patch<
+    { ledgerId: string; accountId: string },
+    UpdateAccountRequest | CorrectAccountSemanticsRequest
+  >(
     "*/api/finance/ledgers/:ledgerId/accounts/:accountId",
-    async (info: Parameters<Parameters<typeof http.patch>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string; accountId: string },
+          UpdateAccountRequest | CorrectAccountSemanticsRequest
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -19821,13 +20103,28 @@ export const getUpdateFinanceAccountMockHandler404 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.patch>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string; accountId: string },
+            UpdateAccountRequest | CorrectAccountSemanticsRequest
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.patch(
+  return http.patch<
+    { ledgerId: string; accountId: string },
+    UpdateAccountRequest | CorrectAccountSemanticsRequest
+  >(
     "*/api/finance/ledgers/:ledgerId/accounts/:accountId",
-    async (info: Parameters<Parameters<typeof http.patch>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string; accountId: string },
+          UpdateAccountRequest | CorrectAccountSemanticsRequest
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -19848,13 +20145,28 @@ export const getUpdateFinanceAccountMockHandler409 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.patch>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string; accountId: string },
+            UpdateAccountRequest | CorrectAccountSemanticsRequest
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.patch(
+  return http.patch<
+    { ledgerId: string; accountId: string },
+    UpdateAccountRequest | CorrectAccountSemanticsRequest
+  >(
     "*/api/finance/ledgers/:ledgerId/accounts/:accountId",
-    async (info: Parameters<Parameters<typeof http.patch>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string; accountId: string },
+          UpdateAccountRequest | CorrectAccountSemanticsRequest
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -19875,13 +20187,28 @@ export const getUpdateFinanceAccountMockHandler422 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.patch>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string; accountId: string },
+            UpdateAccountRequest | CorrectAccountSemanticsRequest
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.patch(
+  return http.patch<
+    { ledgerId: string; accountId: string },
+    UpdateAccountRequest | CorrectAccountSemanticsRequest
+  >(
     "*/api/finance/ledgers/:ledgerId/accounts/:accountId",
-    async (info: Parameters<Parameters<typeof http.patch>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string; accountId: string },
+          UpdateAccountRequest | CorrectAccountSemanticsRequest
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -19902,13 +20229,28 @@ export const getUpdateFinanceAccountMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.patch>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string; accountId: string },
+            UpdateAccountRequest | CorrectAccountSemanticsRequest
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.patch(
+  return http.patch<
+    { ledgerId: string; accountId: string },
+    UpdateAccountRequest | CorrectAccountSemanticsRequest
+  >(
     "*/api/finance/ledgers/:ledgerId/accounts/:accountId",
-    async (info: Parameters<Parameters<typeof http.patch>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string; accountId: string },
+          UpdateAccountRequest | CorrectAccountSemanticsRequest
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -19929,13 +20271,28 @@ export const getUpdateFinanceAccountMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.patch>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string; accountId: string },
+            UpdateAccountRequest | CorrectAccountSemanticsRequest
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.patch(
+  return http.patch<
+    { ledgerId: string; accountId: string },
+    UpdateAccountRequest | CorrectAccountSemanticsRequest
+  >(
     "*/api/finance/ledgers/:ledgerId/accounts/:accountId",
-    async (info: Parameters<Parameters<typeof http.patch>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string; accountId: string },
+          UpdateAccountRequest | CorrectAccountSemanticsRequest
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -19956,13 +20313,19 @@ export const getArchiveFinanceAccountMockHandler = (
   overrideResponse?:
     | AccountResponse
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; accountId: string }>
+        >[0],
       ) => Promise<AccountResponse> | AccountResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string; accountId: string }>(
     "*/api/finance/ledgers/:ledgerId/accounts/:accountId/archive",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; accountId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -19980,13 +20343,19 @@ export const getArchiveFinanceAccountMockHandler200 = (
   overrideResponse?:
     | AccountResponse
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; accountId: string }>
+        >[0],
       ) => Promise<AccountResponse> | AccountResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string; accountId: string }>(
     "*/api/finance/ledgers/:ledgerId/accounts/:accountId/archive",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; accountId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -20004,13 +20373,19 @@ export const getArchiveFinanceAccountMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; accountId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string; accountId: string }>(
     "*/api/finance/ledgers/:ledgerId/accounts/:accountId/archive",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; accountId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -20031,13 +20406,19 @@ export const getArchiveFinanceAccountMockHandler404 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; accountId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string; accountId: string }>(
     "*/api/finance/ledgers/:ledgerId/accounts/:accountId/archive",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; accountId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -20058,13 +20439,19 @@ export const getArchiveFinanceAccountMockHandler409 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; accountId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string; accountId: string }>(
     "*/api/finance/ledgers/:ledgerId/accounts/:accountId/archive",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; accountId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -20085,13 +20472,19 @@ export const getArchiveFinanceAccountMockHandler422 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; accountId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string; accountId: string }>(
     "*/api/finance/ledgers/:ledgerId/accounts/:accountId/archive",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; accountId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -20112,13 +20505,19 @@ export const getArchiveFinanceAccountMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; accountId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string; accountId: string }>(
     "*/api/finance/ledgers/:ledgerId/accounts/:accountId/archive",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; accountId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -20139,13 +20538,19 @@ export const getArchiveFinanceAccountMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; accountId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string; accountId: string }>(
     "*/api/finance/ledgers/:ledgerId/accounts/:accountId/archive",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; accountId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -20166,15 +20571,21 @@ export const getGetBalanceAdjustmentContextMockHandler = (
   overrideResponse?:
     | BalanceAdjustmentContextResponse
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; accountId: string }>
+        >[0],
       ) =>
         | Promise<BalanceAdjustmentContextResponse>
         | BalanceAdjustmentContextResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; accountId: string }>(
     "*/api/finance/ledgers/:ledgerId/accounts/:accountId/balance-adjustment-context",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; accountId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -20192,15 +20603,21 @@ export const getGetBalanceAdjustmentContextMockHandler200 = (
   overrideResponse?:
     | BalanceAdjustmentContextResponse
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; accountId: string }>
+        >[0],
       ) =>
         | Promise<BalanceAdjustmentContextResponse>
         | BalanceAdjustmentContextResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; accountId: string }>(
     "*/api/finance/ledgers/:ledgerId/accounts/:accountId/balance-adjustment-context",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; accountId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -20218,13 +20635,19 @@ export const getGetBalanceAdjustmentContextMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; accountId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; accountId: string }>(
     "*/api/finance/ledgers/:ledgerId/accounts/:accountId/balance-adjustment-context",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; accountId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -20245,13 +20668,19 @@ export const getGetBalanceAdjustmentContextMockHandler404 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; accountId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; accountId: string }>(
     "*/api/finance/ledgers/:ledgerId/accounts/:accountId/balance-adjustment-context",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; accountId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -20272,13 +20701,19 @@ export const getGetBalanceAdjustmentContextMockHandler409 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; accountId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; accountId: string }>(
     "*/api/finance/ledgers/:ledgerId/accounts/:accountId/balance-adjustment-context",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; accountId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -20299,13 +20734,19 @@ export const getGetBalanceAdjustmentContextMockHandler422 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; accountId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; accountId: string }>(
     "*/api/finance/ledgers/:ledgerId/accounts/:accountId/balance-adjustment-context",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; accountId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -20326,13 +20767,19 @@ export const getGetBalanceAdjustmentContextMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; accountId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; accountId: string }>(
     "*/api/finance/ledgers/:ledgerId/accounts/:accountId/balance-adjustment-context",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; accountId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -20353,13 +20800,19 @@ export const getGetBalanceAdjustmentContextMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; accountId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; accountId: string }>(
     "*/api/finance/ledgers/:ledgerId/accounts/:accountId/balance-adjustment-context",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; accountId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -20380,13 +20833,19 @@ export const getUnarchiveFinanceAccountMockHandler = (
   overrideResponse?:
     | AccountResponse
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; accountId: string }>
+        >[0],
       ) => Promise<AccountResponse> | AccountResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string; accountId: string }>(
     "*/api/finance/ledgers/:ledgerId/accounts/:accountId/unarchive",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; accountId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -20404,13 +20863,19 @@ export const getUnarchiveFinanceAccountMockHandler200 = (
   overrideResponse?:
     | AccountResponse
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; accountId: string }>
+        >[0],
       ) => Promise<AccountResponse> | AccountResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string; accountId: string }>(
     "*/api/finance/ledgers/:ledgerId/accounts/:accountId/unarchive",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; accountId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -20428,13 +20893,19 @@ export const getUnarchiveFinanceAccountMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; accountId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string; accountId: string }>(
     "*/api/finance/ledgers/:ledgerId/accounts/:accountId/unarchive",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; accountId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -20455,13 +20926,19 @@ export const getUnarchiveFinanceAccountMockHandler404 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; accountId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string; accountId: string }>(
     "*/api/finance/ledgers/:ledgerId/accounts/:accountId/unarchive",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; accountId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -20482,13 +20959,19 @@ export const getUnarchiveFinanceAccountMockHandler409 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; accountId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string; accountId: string }>(
     "*/api/finance/ledgers/:ledgerId/accounts/:accountId/unarchive",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; accountId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -20509,13 +20992,19 @@ export const getUnarchiveFinanceAccountMockHandler422 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; accountId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string; accountId: string }>(
     "*/api/finance/ledgers/:ledgerId/accounts/:accountId/unarchive",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; accountId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -20536,13 +21025,19 @@ export const getUnarchiveFinanceAccountMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; accountId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string; accountId: string }>(
     "*/api/finance/ledgers/:ledgerId/accounts/:accountId/unarchive",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; accountId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -20563,13 +21058,19 @@ export const getUnarchiveFinanceAccountMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; accountId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string; accountId: string }>(
     "*/api/finance/ledgers/:ledgerId/accounts/:accountId/unarchive",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; accountId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -20590,15 +21091,27 @@ export const getCreateFinanceAdvanceCorrectionMockHandler = (
   overrideResponse?:
     | AdvanceCorrectionCreatedReceipt
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            CreateFinanceAdvanceCorrectionBody
+          >
+        >[0],
       ) =>
         | Promise<AdvanceCorrectionCreatedReceipt>
         | AdvanceCorrectionCreatedReceipt),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceAdvanceCorrectionBody>(
     "*/api/finance/ledgers/:ledgerId/advance-corrections",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string },
+          CreateFinanceAdvanceCorrectionBody
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -20616,15 +21129,27 @@ export const getCreateFinanceAdvanceCorrectionMockHandler201 = (
   overrideResponse?:
     | AdvanceCorrectionCreatedReceipt
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            CreateFinanceAdvanceCorrectionBody
+          >
+        >[0],
       ) =>
         | Promise<AdvanceCorrectionCreatedReceipt>
         | AdvanceCorrectionCreatedReceipt),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceAdvanceCorrectionBody>(
     "*/api/finance/ledgers/:ledgerId/advance-corrections",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string },
+          CreateFinanceAdvanceCorrectionBody
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -20642,13 +21167,25 @@ export const getCreateFinanceAdvanceCorrectionMockHandler400 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            CreateFinanceAdvanceCorrectionBody
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceAdvanceCorrectionBody>(
     "*/api/finance/ledgers/:ledgerId/advance-corrections",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string },
+          CreateFinanceAdvanceCorrectionBody
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -20669,13 +21206,25 @@ export const getCreateFinanceAdvanceCorrectionMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            CreateFinanceAdvanceCorrectionBody
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceAdvanceCorrectionBody>(
     "*/api/finance/ledgers/:ledgerId/advance-corrections",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string },
+          CreateFinanceAdvanceCorrectionBody
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -20696,15 +21245,27 @@ export const getCreateFinanceAdvanceCorrectionMockHandler404 = (
   overrideResponse?:
     | AdvanceCorrectionFailureResponse
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            CreateFinanceAdvanceCorrectionBody
+          >
+        >[0],
       ) =>
         | Promise<AdvanceCorrectionFailureResponse>
         | AdvanceCorrectionFailureResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceAdvanceCorrectionBody>(
     "*/api/finance/ledgers/:ledgerId/advance-corrections",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string },
+          CreateFinanceAdvanceCorrectionBody
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -20725,15 +21286,27 @@ export const getCreateFinanceAdvanceCorrectionMockHandler409 = (
   overrideResponse?:
     | AdvanceCorrectionFailureResponse
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            CreateFinanceAdvanceCorrectionBody
+          >
+        >[0],
       ) =>
         | Promise<AdvanceCorrectionFailureResponse>
         | AdvanceCorrectionFailureResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceAdvanceCorrectionBody>(
     "*/api/finance/ledgers/:ledgerId/advance-corrections",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string },
+          CreateFinanceAdvanceCorrectionBody
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -20754,15 +21327,27 @@ export const getCreateFinanceAdvanceCorrectionMockHandler422 = (
   overrideResponse?:
     | AdvanceCorrectionFailureResponse
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            CreateFinanceAdvanceCorrectionBody
+          >
+        >[0],
       ) =>
         | Promise<AdvanceCorrectionFailureResponse>
         | AdvanceCorrectionFailureResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceAdvanceCorrectionBody>(
     "*/api/finance/ledgers/:ledgerId/advance-corrections",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string },
+          CreateFinanceAdvanceCorrectionBody
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -20783,13 +21368,25 @@ export const getCreateFinanceAdvanceCorrectionMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            CreateFinanceAdvanceCorrectionBody
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceAdvanceCorrectionBody>(
     "*/api/finance/ledgers/:ledgerId/advance-corrections",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string },
+          CreateFinanceAdvanceCorrectionBody
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -20810,13 +21407,25 @@ export const getCreateFinanceAdvanceCorrectionMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            CreateFinanceAdvanceCorrectionBody
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceAdvanceCorrectionBody>(
     "*/api/finance/ledgers/:ledgerId/advance-corrections",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string },
+          CreateFinanceAdvanceCorrectionBody
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -20837,13 +21446,25 @@ export const getPreviewFinanceAdvanceCorrectionMockHandler = (
   overrideResponse?:
     | AdvanceCorrectionPreview
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            PreviewFinanceAdvanceCorrectionBody
+          >
+        >[0],
       ) => Promise<AdvanceCorrectionPreview> | AdvanceCorrectionPreview),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, PreviewFinanceAdvanceCorrectionBody>(
     "*/api/finance/ledgers/:ledgerId/advance-corrections/preview",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string },
+          PreviewFinanceAdvanceCorrectionBody
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -20861,13 +21482,25 @@ export const getPreviewFinanceAdvanceCorrectionMockHandler200 = (
   overrideResponse?:
     | AdvanceCorrectionPreview
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            PreviewFinanceAdvanceCorrectionBody
+          >
+        >[0],
       ) => Promise<AdvanceCorrectionPreview> | AdvanceCorrectionPreview),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, PreviewFinanceAdvanceCorrectionBody>(
     "*/api/finance/ledgers/:ledgerId/advance-corrections/preview",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string },
+          PreviewFinanceAdvanceCorrectionBody
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -20885,13 +21518,25 @@ export const getPreviewFinanceAdvanceCorrectionMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            PreviewFinanceAdvanceCorrectionBody
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, PreviewFinanceAdvanceCorrectionBody>(
     "*/api/finance/ledgers/:ledgerId/advance-corrections/preview",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string },
+          PreviewFinanceAdvanceCorrectionBody
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -20912,13 +21557,25 @@ export const getPreviewFinanceAdvanceCorrectionMockHandler404 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            PreviewFinanceAdvanceCorrectionBody
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, PreviewFinanceAdvanceCorrectionBody>(
     "*/api/finance/ledgers/:ledgerId/advance-corrections/preview",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string },
+          PreviewFinanceAdvanceCorrectionBody
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -20939,13 +21596,25 @@ export const getPreviewFinanceAdvanceCorrectionMockHandler409 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            PreviewFinanceAdvanceCorrectionBody
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, PreviewFinanceAdvanceCorrectionBody>(
     "*/api/finance/ledgers/:ledgerId/advance-corrections/preview",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string },
+          PreviewFinanceAdvanceCorrectionBody
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -20966,13 +21635,25 @@ export const getPreviewFinanceAdvanceCorrectionMockHandler422 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            PreviewFinanceAdvanceCorrectionBody
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, PreviewFinanceAdvanceCorrectionBody>(
     "*/api/finance/ledgers/:ledgerId/advance-corrections/preview",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string },
+          PreviewFinanceAdvanceCorrectionBody
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -20993,13 +21674,25 @@ export const getPreviewFinanceAdvanceCorrectionMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            PreviewFinanceAdvanceCorrectionBody
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, PreviewFinanceAdvanceCorrectionBody>(
     "*/api/finance/ledgers/:ledgerId/advance-corrections/preview",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string },
+          PreviewFinanceAdvanceCorrectionBody
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -21020,13 +21713,25 @@ export const getPreviewFinanceAdvanceCorrectionMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            PreviewFinanceAdvanceCorrectionBody
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, PreviewFinanceAdvanceCorrectionBody>(
     "*/api/finance/ledgers/:ledgerId/advance-corrections/preview",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string },
+          PreviewFinanceAdvanceCorrectionBody
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -21047,13 +21752,19 @@ export const getGetFinanceAdvanceCorrectionMockHandler = (
   overrideResponse?:
     | AdvanceCorrectionResponse
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; correctionId: string }>
+        >[0],
       ) => Promise<AdvanceCorrectionResponse> | AdvanceCorrectionResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; correctionId: string }>(
     "*/api/finance/ledgers/:ledgerId/advance-corrections/:correctionId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; correctionId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -21071,13 +21782,19 @@ export const getGetFinanceAdvanceCorrectionMockHandler200 = (
   overrideResponse?:
     | AdvanceCorrectionResponse
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; correctionId: string }>
+        >[0],
       ) => Promise<AdvanceCorrectionResponse> | AdvanceCorrectionResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; correctionId: string }>(
     "*/api/finance/ledgers/:ledgerId/advance-corrections/:correctionId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; correctionId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -21095,13 +21812,19 @@ export const getGetFinanceAdvanceCorrectionMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; correctionId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; correctionId: string }>(
     "*/api/finance/ledgers/:ledgerId/advance-corrections/:correctionId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; correctionId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -21122,13 +21845,19 @@ export const getGetFinanceAdvanceCorrectionMockHandler404 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; correctionId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; correctionId: string }>(
     "*/api/finance/ledgers/:ledgerId/advance-corrections/:correctionId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; correctionId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -21149,13 +21878,19 @@ export const getGetFinanceAdvanceCorrectionMockHandler409 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; correctionId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; correctionId: string }>(
     "*/api/finance/ledgers/:ledgerId/advance-corrections/:correctionId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; correctionId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -21176,13 +21911,19 @@ export const getGetFinanceAdvanceCorrectionMockHandler422 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; correctionId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; correctionId: string }>(
     "*/api/finance/ledgers/:ledgerId/advance-corrections/:correctionId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; correctionId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -21203,13 +21944,19 @@ export const getGetFinanceAdvanceCorrectionMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; correctionId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; correctionId: string }>(
     "*/api/finance/ledgers/:ledgerId/advance-corrections/:correctionId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; correctionId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -21230,13 +21977,19 @@ export const getGetFinanceAdvanceCorrectionMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; correctionId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; correctionId: string }>(
     "*/api/finance/ledgers/:ledgerId/advance-corrections/:correctionId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; correctionId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -21257,13 +22010,19 @@ export const getCreateFinanceAdvanceMockHandler = (
   overrideResponse?:
     | AdvanceCreatedReceipt
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string }, CreateFinanceAdvanceBody>
+        >[0],
       ) => Promise<AdvanceCreatedReceipt> | AdvanceCreatedReceipt),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceAdvanceBody>(
     "*/api/finance/ledgers/:ledgerId/advances",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateFinanceAdvanceBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -21281,13 +22040,19 @@ export const getCreateFinanceAdvanceMockHandler201 = (
   overrideResponse?:
     | AdvanceCreatedReceipt
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string }, CreateFinanceAdvanceBody>
+        >[0],
       ) => Promise<AdvanceCreatedReceipt> | AdvanceCreatedReceipt),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceAdvanceBody>(
     "*/api/finance/ledgers/:ledgerId/advances",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateFinanceAdvanceBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -21305,13 +22070,19 @@ export const getCreateFinanceAdvanceMockHandler400 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string }, CreateFinanceAdvanceBody>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceAdvanceBody>(
     "*/api/finance/ledgers/:ledgerId/advances",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateFinanceAdvanceBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -21332,13 +22103,19 @@ export const getCreateFinanceAdvanceMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string }, CreateFinanceAdvanceBody>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceAdvanceBody>(
     "*/api/finance/ledgers/:ledgerId/advances",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateFinanceAdvanceBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -21359,13 +22136,19 @@ export const getCreateFinanceAdvanceMockHandler404 = (
   overrideResponse?:
     | AdvanceFailureResponse
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string }, CreateFinanceAdvanceBody>
+        >[0],
       ) => Promise<AdvanceFailureResponse> | AdvanceFailureResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceAdvanceBody>(
     "*/api/finance/ledgers/:ledgerId/advances",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateFinanceAdvanceBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -21386,13 +22169,19 @@ export const getCreateFinanceAdvanceMockHandler409 = (
   overrideResponse?:
     | AdvanceFailureResponse
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string }, CreateFinanceAdvanceBody>
+        >[0],
       ) => Promise<AdvanceFailureResponse> | AdvanceFailureResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceAdvanceBody>(
     "*/api/finance/ledgers/:ledgerId/advances",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateFinanceAdvanceBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -21413,13 +22202,19 @@ export const getCreateFinanceAdvanceMockHandler422 = (
   overrideResponse?:
     | AdvanceFailureResponse
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string }, CreateFinanceAdvanceBody>
+        >[0],
       ) => Promise<AdvanceFailureResponse> | AdvanceFailureResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceAdvanceBody>(
     "*/api/finance/ledgers/:ledgerId/advances",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateFinanceAdvanceBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -21440,13 +22235,19 @@ export const getCreateFinanceAdvanceMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string }, CreateFinanceAdvanceBody>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceAdvanceBody>(
     "*/api/finance/ledgers/:ledgerId/advances",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateFinanceAdvanceBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -21467,13 +22268,19 @@ export const getCreateFinanceAdvanceMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string }, CreateFinanceAdvanceBody>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceAdvanceBody>(
     "*/api/finance/ledgers/:ledgerId/advances",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateFinanceAdvanceBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -21495,16 +22302,28 @@ export const getPreviewFinanceAdvanceMockHandler = (
     | SharedAdvancePreview
     | AdvancePreview
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            AdvanceDraftV1 | AdvanceDraftV2
+          >
+        >[0],
       ) =>
         | Promise<SharedAdvancePreview | AdvancePreview>
         | SharedAdvancePreview
         | AdvancePreview),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, AdvanceDraftV1 | AdvanceDraftV2>(
     "*/api/finance/ledgers/:ledgerId/advances/preview",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string },
+          AdvanceDraftV1 | AdvanceDraftV2
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -21523,16 +22342,28 @@ export const getPreviewFinanceAdvanceMockHandler200 = (
     | SharedAdvancePreview
     | AdvancePreview
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            AdvanceDraftV1 | AdvanceDraftV2
+          >
+        >[0],
       ) =>
         | Promise<SharedAdvancePreview | AdvancePreview>
         | SharedAdvancePreview
         | AdvancePreview),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, AdvanceDraftV1 | AdvanceDraftV2>(
     "*/api/finance/ledgers/:ledgerId/advances/preview",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string },
+          AdvanceDraftV1 | AdvanceDraftV2
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -21550,13 +22381,25 @@ export const getPreviewFinanceAdvanceMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            AdvanceDraftV1 | AdvanceDraftV2
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, AdvanceDraftV1 | AdvanceDraftV2>(
     "*/api/finance/ledgers/:ledgerId/advances/preview",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string },
+          AdvanceDraftV1 | AdvanceDraftV2
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -21577,13 +22420,25 @@ export const getPreviewFinanceAdvanceMockHandler404 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            AdvanceDraftV1 | AdvanceDraftV2
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, AdvanceDraftV1 | AdvanceDraftV2>(
     "*/api/finance/ledgers/:ledgerId/advances/preview",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string },
+          AdvanceDraftV1 | AdvanceDraftV2
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -21604,13 +22459,25 @@ export const getPreviewFinanceAdvanceMockHandler409 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            AdvanceDraftV1 | AdvanceDraftV2
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, AdvanceDraftV1 | AdvanceDraftV2>(
     "*/api/finance/ledgers/:ledgerId/advances/preview",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string },
+          AdvanceDraftV1 | AdvanceDraftV2
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -21631,13 +22498,25 @@ export const getPreviewFinanceAdvanceMockHandler422 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            AdvanceDraftV1 | AdvanceDraftV2
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, AdvanceDraftV1 | AdvanceDraftV2>(
     "*/api/finance/ledgers/:ledgerId/advances/preview",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string },
+          AdvanceDraftV1 | AdvanceDraftV2
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -21658,13 +22537,25 @@ export const getPreviewFinanceAdvanceMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            AdvanceDraftV1 | AdvanceDraftV2
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, AdvanceDraftV1 | AdvanceDraftV2>(
     "*/api/finance/ledgers/:ledgerId/advances/preview",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string },
+          AdvanceDraftV1 | AdvanceDraftV2
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -21685,13 +22576,25 @@ export const getPreviewFinanceAdvanceMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            AdvanceDraftV1 | AdvanceDraftV2
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, AdvanceDraftV1 | AdvanceDraftV2>(
     "*/api/finance/ledgers/:ledgerId/advances/preview",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string },
+          AdvanceDraftV1 | AdvanceDraftV2
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -21713,16 +22616,22 @@ export const getGetFinanceAdvanceMockHandler = (
     | AdvanceResponse
     | SharedAdvanceResponse
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; advanceId: string }>
+        >[0],
       ) =>
         | Promise<AdvanceResponse | SharedAdvanceResponse>
         | AdvanceResponse
         | SharedAdvanceResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; advanceId: string }>(
     "*/api/finance/ledgers/:ledgerId/advances/:advanceId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; advanceId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -21741,16 +22650,22 @@ export const getGetFinanceAdvanceMockHandler200 = (
     | AdvanceResponse
     | SharedAdvanceResponse
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; advanceId: string }>
+        >[0],
       ) =>
         | Promise<AdvanceResponse | SharedAdvanceResponse>
         | AdvanceResponse
         | SharedAdvanceResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; advanceId: string }>(
     "*/api/finance/ledgers/:ledgerId/advances/:advanceId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; advanceId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -21768,13 +22683,19 @@ export const getGetFinanceAdvanceMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; advanceId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; advanceId: string }>(
     "*/api/finance/ledgers/:ledgerId/advances/:advanceId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; advanceId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -21795,13 +22716,19 @@ export const getGetFinanceAdvanceMockHandler404 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; advanceId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; advanceId: string }>(
     "*/api/finance/ledgers/:ledgerId/advances/:advanceId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; advanceId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -21822,13 +22749,19 @@ export const getGetFinanceAdvanceMockHandler422 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; advanceId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; advanceId: string }>(
     "*/api/finance/ledgers/:ledgerId/advances/:advanceId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; advanceId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -21849,13 +22782,19 @@ export const getGetFinanceAdvanceMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; advanceId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; advanceId: string }>(
     "*/api/finance/ledgers/:ledgerId/advances/:advanceId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; advanceId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -21876,13 +22815,19 @@ export const getGetFinanceAdvanceMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; advanceId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; advanceId: string }>(
     "*/api/finance/ledgers/:ledgerId/advances/:advanceId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; advanceId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -21903,13 +22848,19 @@ export const getListFinanceAdvanceCorrectionsMockHandler = (
   overrideResponse?:
     | AdvanceCorrectionResponse[]
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; advanceId: string }>
+        >[0],
       ) => Promise<AdvanceCorrectionResponse[]> | AdvanceCorrectionResponse[]),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; advanceId: string }>(
     "*/api/finance/ledgers/:ledgerId/advances/:advanceId/corrections",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; advanceId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -21927,13 +22878,19 @@ export const getListFinanceAdvanceCorrectionsMockHandler200 = (
   overrideResponse?:
     | AdvanceCorrectionResponse[]
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; advanceId: string }>
+        >[0],
       ) => Promise<AdvanceCorrectionResponse[]> | AdvanceCorrectionResponse[]),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; advanceId: string }>(
     "*/api/finance/ledgers/:ledgerId/advances/:advanceId/corrections",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; advanceId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -21951,13 +22908,19 @@ export const getListFinanceAdvanceCorrectionsMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; advanceId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; advanceId: string }>(
     "*/api/finance/ledgers/:ledgerId/advances/:advanceId/corrections",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; advanceId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -21978,13 +22941,19 @@ export const getListFinanceAdvanceCorrectionsMockHandler404 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; advanceId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; advanceId: string }>(
     "*/api/finance/ledgers/:ledgerId/advances/:advanceId/corrections",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; advanceId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -22005,13 +22974,19 @@ export const getListFinanceAdvanceCorrectionsMockHandler409 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; advanceId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; advanceId: string }>(
     "*/api/finance/ledgers/:ledgerId/advances/:advanceId/corrections",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; advanceId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -22032,13 +23007,19 @@ export const getListFinanceAdvanceCorrectionsMockHandler422 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; advanceId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; advanceId: string }>(
     "*/api/finance/ledgers/:ledgerId/advances/:advanceId/corrections",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; advanceId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -22059,13 +23040,19 @@ export const getListFinanceAdvanceCorrectionsMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; advanceId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; advanceId: string }>(
     "*/api/finance/ledgers/:ledgerId/advances/:advanceId/corrections",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; advanceId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -22086,13 +23073,19 @@ export const getListFinanceAdvanceCorrectionsMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; advanceId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; advanceId: string }>(
     "*/api/finance/ledgers/:ledgerId/advances/:advanceId/corrections",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; advanceId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -22113,13 +23106,22 @@ export const getCreateBalanceAdjustmentMockHandler = (
   overrideResponse?:
     | AdjustmentSuccessReceipt
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            CreateBalanceAdjustmentBody
+          >
+        >[0],
       ) => Promise<AdjustmentSuccessReceipt> | AdjustmentSuccessReceipt),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateBalanceAdjustmentBody>(
     "*/api/finance/ledgers/:ledgerId/balance-adjustments",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateBalanceAdjustmentBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -22137,13 +23139,22 @@ export const getCreateBalanceAdjustmentMockHandler200 = (
   overrideResponse?:
     | AdjustmentSuccessReceipt
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            CreateBalanceAdjustmentBody
+          >
+        >[0],
       ) => Promise<AdjustmentSuccessReceipt> | AdjustmentSuccessReceipt),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateBalanceAdjustmentBody>(
     "*/api/finance/ledgers/:ledgerId/balance-adjustments",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateBalanceAdjustmentBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -22161,13 +23172,22 @@ export const getCreateBalanceAdjustmentMockHandler400 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            CreateBalanceAdjustmentBody
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateBalanceAdjustmentBody>(
     "*/api/finance/ledgers/:ledgerId/balance-adjustments",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateBalanceAdjustmentBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -22188,13 +23208,22 @@ export const getCreateBalanceAdjustmentMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            CreateBalanceAdjustmentBody
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateBalanceAdjustmentBody>(
     "*/api/finance/ledgers/:ledgerId/balance-adjustments",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateBalanceAdjustmentBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -22215,13 +23244,22 @@ export const getCreateBalanceAdjustmentMockHandler404 = (
   overrideResponse?:
     | AdjustmentNotFoundResponse
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            CreateBalanceAdjustmentBody
+          >
+        >[0],
       ) => Promise<AdjustmentNotFoundResponse> | AdjustmentNotFoundResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateBalanceAdjustmentBody>(
     "*/api/finance/ledgers/:ledgerId/balance-adjustments",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateBalanceAdjustmentBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -22242,13 +23280,22 @@ export const getCreateBalanceAdjustmentMockHandler409 = (
   overrideResponse?:
     | AdjustmentConflictResponse
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            CreateBalanceAdjustmentBody
+          >
+        >[0],
       ) => Promise<AdjustmentConflictResponse> | AdjustmentConflictResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateBalanceAdjustmentBody>(
     "*/api/finance/ledgers/:ledgerId/balance-adjustments",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateBalanceAdjustmentBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -22269,14 +23316,23 @@ export const getCreateBalanceAdjustmentMockHandler422 = (
   overrideResponse?:
     | AdjustmentValidationResponse
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            CreateBalanceAdjustmentBody
+          >
+        >[0],
       ) =>
         Promise<AdjustmentValidationResponse> | AdjustmentValidationResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateBalanceAdjustmentBody>(
     "*/api/finance/ledgers/:ledgerId/balance-adjustments",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateBalanceAdjustmentBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -22297,13 +23353,22 @@ export const getCreateBalanceAdjustmentMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            CreateBalanceAdjustmentBody
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateBalanceAdjustmentBody>(
     "*/api/finance/ledgers/:ledgerId/balance-adjustments",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateBalanceAdjustmentBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -22324,13 +23389,22 @@ export const getCreateBalanceAdjustmentMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            CreateBalanceAdjustmentBody
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateBalanceAdjustmentBody>(
     "*/api/finance/ledgers/:ledgerId/balance-adjustments",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateBalanceAdjustmentBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -22351,15 +23425,30 @@ export const getReplaceBalanceAdjustmentMockHandler = (
   overrideResponse?:
     | ReplaceBalanceAdjustmentResultResponse
     | ((
-        info: Parameters<Parameters<typeof http.put>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string; transactionId: string },
+            ReplaceBalanceAdjustmentRequest
+          >
+        >[0],
       ) =>
         | Promise<ReplaceBalanceAdjustmentResultResponse>
         | ReplaceBalanceAdjustmentResultResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.put(
+  return http.put<
+    { ledgerId: string; transactionId: string },
+    ReplaceBalanceAdjustmentRequest
+  >(
     "*/api/finance/ledgers/:ledgerId/balance-adjustments/:transactionId",
-    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string; transactionId: string },
+          ReplaceBalanceAdjustmentRequest
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -22377,15 +23466,30 @@ export const getReplaceBalanceAdjustmentMockHandler200 = (
   overrideResponse?:
     | ReplaceBalanceAdjustmentResultResponse
     | ((
-        info: Parameters<Parameters<typeof http.put>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string; transactionId: string },
+            ReplaceBalanceAdjustmentRequest
+          >
+        >[0],
       ) =>
         | Promise<ReplaceBalanceAdjustmentResultResponse>
         | ReplaceBalanceAdjustmentResultResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.put(
+  return http.put<
+    { ledgerId: string; transactionId: string },
+    ReplaceBalanceAdjustmentRequest
+  >(
     "*/api/finance/ledgers/:ledgerId/balance-adjustments/:transactionId",
-    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string; transactionId: string },
+          ReplaceBalanceAdjustmentRequest
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -22403,13 +23507,28 @@ export const getReplaceBalanceAdjustmentMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.put>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string; transactionId: string },
+            ReplaceBalanceAdjustmentRequest
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.put(
+  return http.put<
+    { ledgerId: string; transactionId: string },
+    ReplaceBalanceAdjustmentRequest
+  >(
     "*/api/finance/ledgers/:ledgerId/balance-adjustments/:transactionId",
-    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string; transactionId: string },
+          ReplaceBalanceAdjustmentRequest
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -22430,13 +23549,28 @@ export const getReplaceBalanceAdjustmentMockHandler404 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.put>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string; transactionId: string },
+            ReplaceBalanceAdjustmentRequest
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.put(
+  return http.put<
+    { ledgerId: string; transactionId: string },
+    ReplaceBalanceAdjustmentRequest
+  >(
     "*/api/finance/ledgers/:ledgerId/balance-adjustments/:transactionId",
-    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string; transactionId: string },
+          ReplaceBalanceAdjustmentRequest
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -22457,13 +23591,28 @@ export const getReplaceBalanceAdjustmentMockHandler409 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.put>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string; transactionId: string },
+            ReplaceBalanceAdjustmentRequest
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.put(
+  return http.put<
+    { ledgerId: string; transactionId: string },
+    ReplaceBalanceAdjustmentRequest
+  >(
     "*/api/finance/ledgers/:ledgerId/balance-adjustments/:transactionId",
-    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string; transactionId: string },
+          ReplaceBalanceAdjustmentRequest
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -22484,13 +23633,28 @@ export const getReplaceBalanceAdjustmentMockHandler422 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.put>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string; transactionId: string },
+            ReplaceBalanceAdjustmentRequest
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.put(
+  return http.put<
+    { ledgerId: string; transactionId: string },
+    ReplaceBalanceAdjustmentRequest
+  >(
     "*/api/finance/ledgers/:ledgerId/balance-adjustments/:transactionId",
-    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string; transactionId: string },
+          ReplaceBalanceAdjustmentRequest
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -22511,13 +23675,28 @@ export const getReplaceBalanceAdjustmentMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.put>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string; transactionId: string },
+            ReplaceBalanceAdjustmentRequest
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.put(
+  return http.put<
+    { ledgerId: string; transactionId: string },
+    ReplaceBalanceAdjustmentRequest
+  >(
     "*/api/finance/ledgers/:ledgerId/balance-adjustments/:transactionId",
-    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string; transactionId: string },
+          ReplaceBalanceAdjustmentRequest
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -22538,13 +23717,28 @@ export const getReplaceBalanceAdjustmentMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.put>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string; transactionId: string },
+            ReplaceBalanceAdjustmentRequest
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.put(
+  return http.put<
+    { ledgerId: string; transactionId: string },
+    ReplaceBalanceAdjustmentRequest
+  >(
     "*/api/finance/ledgers/:ledgerId/balance-adjustments/:transactionId",
-    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string; transactionId: string },
+          ReplaceBalanceAdjustmentRequest
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -22565,13 +23759,13 @@ export const getListFinanceCategoriesMockHandler = (
   overrideResponse?:
     | CategoryResponse[]
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0],
       ) => Promise<CategoryResponse[]> | CategoryResponse[]),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string }>(
     "*/api/finance/ledgers/:ledgerId/categories",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -22589,13 +23783,13 @@ export const getListFinanceCategoriesMockHandler200 = (
   overrideResponse?:
     | CategoryResponse[]
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0],
       ) => Promise<CategoryResponse[]> | CategoryResponse[]),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string }>(
     "*/api/finance/ledgers/:ledgerId/categories",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -22613,13 +23807,13 @@ export const getListFinanceCategoriesMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string }>(
     "*/api/finance/ledgers/:ledgerId/categories",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -22640,13 +23834,13 @@ export const getListFinanceCategoriesMockHandler404 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string }>(
     "*/api/finance/ledgers/:ledgerId/categories",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -22667,13 +23861,13 @@ export const getListFinanceCategoriesMockHandler422 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string }>(
     "*/api/finance/ledgers/:ledgerId/categories",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -22694,13 +23888,13 @@ export const getListFinanceCategoriesMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string }>(
     "*/api/finance/ledgers/:ledgerId/categories",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -22721,13 +23915,13 @@ export const getListFinanceCategoriesMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string }>(
     "*/api/finance/ledgers/:ledgerId/categories",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -22748,13 +23942,19 @@ export const getCreateFinanceCategoryMockHandler = (
   overrideResponse?:
     | CategoryCreatedReceipt
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string }, CreateFinanceCategoryBody>
+        >[0],
       ) => Promise<CategoryCreatedReceipt> | CategoryCreatedReceipt),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceCategoryBody>(
     "*/api/finance/ledgers/:ledgerId/categories",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateFinanceCategoryBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -22772,13 +23972,19 @@ export const getCreateFinanceCategoryMockHandler201 = (
   overrideResponse?:
     | CategoryCreatedReceipt
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string }, CreateFinanceCategoryBody>
+        >[0],
       ) => Promise<CategoryCreatedReceipt> | CategoryCreatedReceipt),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceCategoryBody>(
     "*/api/finance/ledgers/:ledgerId/categories",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateFinanceCategoryBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -22796,13 +24002,19 @@ export const getCreateFinanceCategoryMockHandler400 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string }, CreateFinanceCategoryBody>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceCategoryBody>(
     "*/api/finance/ledgers/:ledgerId/categories",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateFinanceCategoryBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -22823,13 +24035,19 @@ export const getCreateFinanceCategoryMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string }, CreateFinanceCategoryBody>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceCategoryBody>(
     "*/api/finance/ledgers/:ledgerId/categories",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateFinanceCategoryBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -22850,13 +24068,19 @@ export const getCreateFinanceCategoryMockHandler404 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string }, CreateFinanceCategoryBody>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceCategoryBody>(
     "*/api/finance/ledgers/:ledgerId/categories",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateFinanceCategoryBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -22877,13 +24101,19 @@ export const getCreateFinanceCategoryMockHandler409 = (
   overrideResponse?:
     | CategoryConflictResponse
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string }, CreateFinanceCategoryBody>
+        >[0],
       ) => Promise<CategoryConflictResponse> | CategoryConflictResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceCategoryBody>(
     "*/api/finance/ledgers/:ledgerId/categories",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateFinanceCategoryBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -22904,13 +24134,19 @@ export const getCreateFinanceCategoryMockHandler422 = (
   overrideResponse?:
     | CategoryValidationResponse
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string }, CreateFinanceCategoryBody>
+        >[0],
       ) => Promise<CategoryValidationResponse> | CategoryValidationResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceCategoryBody>(
     "*/api/finance/ledgers/:ledgerId/categories",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateFinanceCategoryBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -22931,13 +24167,19 @@ export const getCreateFinanceCategoryMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string }, CreateFinanceCategoryBody>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceCategoryBody>(
     "*/api/finance/ledgers/:ledgerId/categories",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateFinanceCategoryBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -22958,13 +24200,19 @@ export const getCreateFinanceCategoryMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string }, CreateFinanceCategoryBody>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceCategoryBody>(
     "*/api/finance/ledgers/:ledgerId/categories",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateFinanceCategoryBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -22985,13 +24233,28 @@ export const getUpdateFinanceCategoryMockHandler = (
   overrideResponse?:
     | CategoryResponse
     | ((
-        info: Parameters<Parameters<typeof http.patch>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string; categoryId: string },
+            UpdateCategoryRequest
+          >
+        >[0],
       ) => Promise<CategoryResponse> | CategoryResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.patch(
+  return http.patch<
+    { ledgerId: string; categoryId: string },
+    UpdateCategoryRequest
+  >(
     "*/api/finance/ledgers/:ledgerId/categories/:categoryId",
-    async (info: Parameters<Parameters<typeof http.patch>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string; categoryId: string },
+          UpdateCategoryRequest
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -23009,13 +24272,28 @@ export const getUpdateFinanceCategoryMockHandler200 = (
   overrideResponse?:
     | CategoryResponse
     | ((
-        info: Parameters<Parameters<typeof http.patch>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string; categoryId: string },
+            UpdateCategoryRequest
+          >
+        >[0],
       ) => Promise<CategoryResponse> | CategoryResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.patch(
+  return http.patch<
+    { ledgerId: string; categoryId: string },
+    UpdateCategoryRequest
+  >(
     "*/api/finance/ledgers/:ledgerId/categories/:categoryId",
-    async (info: Parameters<Parameters<typeof http.patch>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string; categoryId: string },
+          UpdateCategoryRequest
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -23033,13 +24311,28 @@ export const getUpdateFinanceCategoryMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.patch>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string; categoryId: string },
+            UpdateCategoryRequest
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.patch(
+  return http.patch<
+    { ledgerId: string; categoryId: string },
+    UpdateCategoryRequest
+  >(
     "*/api/finance/ledgers/:ledgerId/categories/:categoryId",
-    async (info: Parameters<Parameters<typeof http.patch>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string; categoryId: string },
+          UpdateCategoryRequest
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -23060,13 +24353,28 @@ export const getUpdateFinanceCategoryMockHandler404 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.patch>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string; categoryId: string },
+            UpdateCategoryRequest
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.patch(
+  return http.patch<
+    { ledgerId: string; categoryId: string },
+    UpdateCategoryRequest
+  >(
     "*/api/finance/ledgers/:ledgerId/categories/:categoryId",
-    async (info: Parameters<Parameters<typeof http.patch>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string; categoryId: string },
+          UpdateCategoryRequest
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -23087,13 +24395,28 @@ export const getUpdateFinanceCategoryMockHandler409 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.patch>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string; categoryId: string },
+            UpdateCategoryRequest
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.patch(
+  return http.patch<
+    { ledgerId: string; categoryId: string },
+    UpdateCategoryRequest
+  >(
     "*/api/finance/ledgers/:ledgerId/categories/:categoryId",
-    async (info: Parameters<Parameters<typeof http.patch>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string; categoryId: string },
+          UpdateCategoryRequest
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -23114,13 +24437,28 @@ export const getUpdateFinanceCategoryMockHandler422 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.patch>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string; categoryId: string },
+            UpdateCategoryRequest
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.patch(
+  return http.patch<
+    { ledgerId: string; categoryId: string },
+    UpdateCategoryRequest
+  >(
     "*/api/finance/ledgers/:ledgerId/categories/:categoryId",
-    async (info: Parameters<Parameters<typeof http.patch>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string; categoryId: string },
+          UpdateCategoryRequest
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -23141,13 +24479,28 @@ export const getUpdateFinanceCategoryMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.patch>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string; categoryId: string },
+            UpdateCategoryRequest
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.patch(
+  return http.patch<
+    { ledgerId: string; categoryId: string },
+    UpdateCategoryRequest
+  >(
     "*/api/finance/ledgers/:ledgerId/categories/:categoryId",
-    async (info: Parameters<Parameters<typeof http.patch>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string; categoryId: string },
+          UpdateCategoryRequest
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -23168,13 +24521,28 @@ export const getUpdateFinanceCategoryMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.patch>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string; categoryId: string },
+            UpdateCategoryRequest
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.patch(
+  return http.patch<
+    { ledgerId: string; categoryId: string },
+    UpdateCategoryRequest
+  >(
     "*/api/finance/ledgers/:ledgerId/categories/:categoryId",
-    async (info: Parameters<Parameters<typeof http.patch>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string; categoryId: string },
+          UpdateCategoryRequest
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -23195,13 +24563,19 @@ export const getArchiveFinanceCategoryMockHandler = (
   overrideResponse?:
     | CategoryResponse
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; categoryId: string }>
+        >[0],
       ) => Promise<CategoryResponse> | CategoryResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string; categoryId: string }>(
     "*/api/finance/ledgers/:ledgerId/categories/:categoryId/archive",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; categoryId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -23219,13 +24593,19 @@ export const getArchiveFinanceCategoryMockHandler200 = (
   overrideResponse?:
     | CategoryResponse
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; categoryId: string }>
+        >[0],
       ) => Promise<CategoryResponse> | CategoryResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string; categoryId: string }>(
     "*/api/finance/ledgers/:ledgerId/categories/:categoryId/archive",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; categoryId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -23243,13 +24623,19 @@ export const getArchiveFinanceCategoryMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; categoryId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string; categoryId: string }>(
     "*/api/finance/ledgers/:ledgerId/categories/:categoryId/archive",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; categoryId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -23270,13 +24656,19 @@ export const getArchiveFinanceCategoryMockHandler404 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; categoryId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string; categoryId: string }>(
     "*/api/finance/ledgers/:ledgerId/categories/:categoryId/archive",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; categoryId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -23297,13 +24689,19 @@ export const getArchiveFinanceCategoryMockHandler422 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; categoryId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string; categoryId: string }>(
     "*/api/finance/ledgers/:ledgerId/categories/:categoryId/archive",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; categoryId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -23324,13 +24722,19 @@ export const getArchiveFinanceCategoryMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; categoryId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string; categoryId: string }>(
     "*/api/finance/ledgers/:ledgerId/categories/:categoryId/archive",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; categoryId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -23351,13 +24755,19 @@ export const getArchiveFinanceCategoryMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; categoryId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string; categoryId: string }>(
     "*/api/finance/ledgers/:ledgerId/categories/:categoryId/archive",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; categoryId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -23378,13 +24788,19 @@ export const getUnarchiveFinanceCategoryMockHandler = (
   overrideResponse?:
     | CategoryResponse
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; categoryId: string }>
+        >[0],
       ) => Promise<CategoryResponse> | CategoryResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string; categoryId: string }>(
     "*/api/finance/ledgers/:ledgerId/categories/:categoryId/unarchive",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; categoryId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -23402,13 +24818,19 @@ export const getUnarchiveFinanceCategoryMockHandler200 = (
   overrideResponse?:
     | CategoryResponse
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; categoryId: string }>
+        >[0],
       ) => Promise<CategoryResponse> | CategoryResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string; categoryId: string }>(
     "*/api/finance/ledgers/:ledgerId/categories/:categoryId/unarchive",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; categoryId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -23426,13 +24848,19 @@ export const getUnarchiveFinanceCategoryMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; categoryId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string; categoryId: string }>(
     "*/api/finance/ledgers/:ledgerId/categories/:categoryId/unarchive",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; categoryId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -23453,13 +24881,19 @@ export const getUnarchiveFinanceCategoryMockHandler404 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; categoryId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string; categoryId: string }>(
     "*/api/finance/ledgers/:ledgerId/categories/:categoryId/unarchive",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; categoryId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -23480,13 +24914,19 @@ export const getUnarchiveFinanceCategoryMockHandler409 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; categoryId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string; categoryId: string }>(
     "*/api/finance/ledgers/:ledgerId/categories/:categoryId/unarchive",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; categoryId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -23507,13 +24947,19 @@ export const getUnarchiveFinanceCategoryMockHandler422 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; categoryId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string; categoryId: string }>(
     "*/api/finance/ledgers/:ledgerId/categories/:categoryId/unarchive",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; categoryId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -23534,13 +24980,19 @@ export const getUnarchiveFinanceCategoryMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; categoryId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string; categoryId: string }>(
     "*/api/finance/ledgers/:ledgerId/categories/:categoryId/unarchive",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; categoryId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -23561,13 +25013,19 @@ export const getUnarchiveFinanceCategoryMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; categoryId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string; categoryId: string }>(
     "*/api/finance/ledgers/:ledgerId/categories/:categoryId/unarchive",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; categoryId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -23588,13 +25046,13 @@ export const getGetFinanceOverviewMockHandler = (
   overrideResponse?:
     | FinanceOverviewResponse
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0],
       ) => Promise<FinanceOverviewResponse> | FinanceOverviewResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string }>(
     "*/api/finance/ledgers/:ledgerId/overview",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -23612,13 +25070,13 @@ export const getGetFinanceOverviewMockHandler200 = (
   overrideResponse?:
     | FinanceOverviewResponse
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0],
       ) => Promise<FinanceOverviewResponse> | FinanceOverviewResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string }>(
     "*/api/finance/ledgers/:ledgerId/overview",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -23636,13 +25094,13 @@ export const getGetFinanceOverviewMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string }>(
     "*/api/finance/ledgers/:ledgerId/overview",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -23663,13 +25121,13 @@ export const getGetFinanceOverviewMockHandler404 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string }>(
     "*/api/finance/ledgers/:ledgerId/overview",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -23690,13 +25148,13 @@ export const getGetFinanceOverviewMockHandler422 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string }>(
     "*/api/finance/ledgers/:ledgerId/overview",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -23717,13 +25175,13 @@ export const getGetFinanceOverviewMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string }>(
     "*/api/finance/ledgers/:ledgerId/overview",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -23744,13 +25202,13 @@ export const getGetFinanceOverviewMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string }>(
     "*/api/finance/ledgers/:ledgerId/overview",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -23771,13 +25229,13 @@ export const getListFinanceParticipantsMockHandler = (
   overrideResponse?:
     | ParticipantResponse[]
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0],
       ) => Promise<ParticipantResponse[]> | ParticipantResponse[]),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -23795,13 +25253,13 @@ export const getListFinanceParticipantsMockHandler200 = (
   overrideResponse?:
     | ParticipantResponse[]
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0],
       ) => Promise<ParticipantResponse[]> | ParticipantResponse[]),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -23819,13 +25277,13 @@ export const getListFinanceParticipantsMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -23846,13 +25304,13 @@ export const getListFinanceParticipantsMockHandler404 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -23873,13 +25331,13 @@ export const getListFinanceParticipantsMockHandler422 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -23900,13 +25358,13 @@ export const getListFinanceParticipantsMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -23927,13 +25385,13 @@ export const getListFinanceParticipantsMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -23954,13 +25412,19 @@ export const getCreateFinanceParticipantMockHandler = (
   overrideResponse?:
     | ParticipantResponse
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string }, ParticipantNameRequest>
+        >[0],
       ) => Promise<ParticipantResponse> | ParticipantResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, ParticipantNameRequest>(
     "*/api/finance/ledgers/:ledgerId/participants",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, ParticipantNameRequest>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -23978,13 +25442,19 @@ export const getCreateFinanceParticipantMockHandler201 = (
   overrideResponse?:
     | ParticipantResponse
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string }, ParticipantNameRequest>
+        >[0],
       ) => Promise<ParticipantResponse> | ParticipantResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, ParticipantNameRequest>(
     "*/api/finance/ledgers/:ledgerId/participants",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, ParticipantNameRequest>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -24002,13 +25472,19 @@ export const getCreateFinanceParticipantMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string }, ParticipantNameRequest>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, ParticipantNameRequest>(
     "*/api/finance/ledgers/:ledgerId/participants",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, ParticipantNameRequest>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -24029,13 +25505,19 @@ export const getCreateFinanceParticipantMockHandler404 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string }, ParticipantNameRequest>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, ParticipantNameRequest>(
     "*/api/finance/ledgers/:ledgerId/participants",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, ParticipantNameRequest>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -24056,13 +25538,19 @@ export const getCreateFinanceParticipantMockHandler422 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string }, ParticipantNameRequest>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, ParticipantNameRequest>(
     "*/api/finance/ledgers/:ledgerId/participants",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, ParticipantNameRequest>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -24083,13 +25571,19 @@ export const getCreateFinanceParticipantMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string }, ParticipantNameRequest>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, ParticipantNameRequest>(
     "*/api/finance/ledgers/:ledgerId/participants",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, ParticipantNameRequest>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -24110,13 +25604,19 @@ export const getCreateFinanceParticipantMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string }, ParticipantNameRequest>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, ParticipantNameRequest>(
     "*/api/finance/ledgers/:ledgerId/participants",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, ParticipantNameRequest>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -24137,13 +25637,19 @@ export const getGetFinanceParticipantMockHandler = (
   overrideResponse?:
     | ParticipantResponse
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; participantId: string }>
+        >[0],
       ) => Promise<ParticipantResponse> | ParticipantResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; participantId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; participantId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -24161,13 +25667,19 @@ export const getGetFinanceParticipantMockHandler200 = (
   overrideResponse?:
     | ParticipantResponse
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; participantId: string }>
+        >[0],
       ) => Promise<ParticipantResponse> | ParticipantResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; participantId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; participantId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -24185,13 +25697,19 @@ export const getGetFinanceParticipantMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; participantId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; participantId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; participantId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -24212,13 +25730,19 @@ export const getGetFinanceParticipantMockHandler404 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; participantId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; participantId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; participantId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -24239,13 +25763,19 @@ export const getGetFinanceParticipantMockHandler422 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; participantId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; participantId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; participantId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -24266,13 +25796,19 @@ export const getGetFinanceParticipantMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; participantId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; participantId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; participantId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -24293,13 +25829,19 @@ export const getGetFinanceParticipantMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; participantId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; participantId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; participantId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -24320,13 +25862,28 @@ export const getRenameFinanceParticipantMockHandler = (
   overrideResponse?:
     | ParticipantResponse
     | ((
-        info: Parameters<Parameters<typeof http.patch>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string; participantId: string },
+            ParticipantNameRequest
+          >
+        >[0],
       ) => Promise<ParticipantResponse> | ParticipantResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.patch(
+  return http.patch<
+    { ledgerId: string; participantId: string },
+    ParticipantNameRequest
+  >(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId",
-    async (info: Parameters<Parameters<typeof http.patch>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string; participantId: string },
+          ParticipantNameRequest
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -24344,13 +25901,28 @@ export const getRenameFinanceParticipantMockHandler200 = (
   overrideResponse?:
     | ParticipantResponse
     | ((
-        info: Parameters<Parameters<typeof http.patch>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string; participantId: string },
+            ParticipantNameRequest
+          >
+        >[0],
       ) => Promise<ParticipantResponse> | ParticipantResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.patch(
+  return http.patch<
+    { ledgerId: string; participantId: string },
+    ParticipantNameRequest
+  >(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId",
-    async (info: Parameters<Parameters<typeof http.patch>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string; participantId: string },
+          ParticipantNameRequest
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -24368,13 +25940,28 @@ export const getRenameFinanceParticipantMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.patch>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string; participantId: string },
+            ParticipantNameRequest
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.patch(
+  return http.patch<
+    { ledgerId: string; participantId: string },
+    ParticipantNameRequest
+  >(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId",
-    async (info: Parameters<Parameters<typeof http.patch>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string; participantId: string },
+          ParticipantNameRequest
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -24395,13 +25982,28 @@ export const getRenameFinanceParticipantMockHandler404 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.patch>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string; participantId: string },
+            ParticipantNameRequest
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.patch(
+  return http.patch<
+    { ledgerId: string; participantId: string },
+    ParticipantNameRequest
+  >(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId",
-    async (info: Parameters<Parameters<typeof http.patch>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string; participantId: string },
+          ParticipantNameRequest
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -24422,13 +26024,28 @@ export const getRenameFinanceParticipantMockHandler422 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.patch>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string; participantId: string },
+            ParticipantNameRequest
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.patch(
+  return http.patch<
+    { ledgerId: string; participantId: string },
+    ParticipantNameRequest
+  >(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId",
-    async (info: Parameters<Parameters<typeof http.patch>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string; participantId: string },
+          ParticipantNameRequest
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -24449,13 +26066,28 @@ export const getRenameFinanceParticipantMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.patch>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string; participantId: string },
+            ParticipantNameRequest
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.patch(
+  return http.patch<
+    { ledgerId: string; participantId: string },
+    ParticipantNameRequest
+  >(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId",
-    async (info: Parameters<Parameters<typeof http.patch>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string; participantId: string },
+          ParticipantNameRequest
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -24476,13 +26108,28 @@ export const getRenameFinanceParticipantMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.patch>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string; participantId: string },
+            ParticipantNameRequest
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.patch(
+  return http.patch<
+    { ledgerId: string; participantId: string },
+    ParticipantNameRequest
+  >(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId",
-    async (info: Parameters<Parameters<typeof http.patch>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string; participantId: string },
+          ParticipantNameRequest
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -24503,13 +26150,19 @@ export const getArchiveFinanceParticipantMockHandler = (
   overrideResponse?:
     | ParticipantResponse
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; participantId: string }>
+        >[0],
       ) => Promise<ParticipantResponse> | ParticipantResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string; participantId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId/archive",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; participantId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -24527,13 +26180,19 @@ export const getArchiveFinanceParticipantMockHandler200 = (
   overrideResponse?:
     | ParticipantResponse
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; participantId: string }>
+        >[0],
       ) => Promise<ParticipantResponse> | ParticipantResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string; participantId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId/archive",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; participantId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -24551,13 +26210,19 @@ export const getArchiveFinanceParticipantMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; participantId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string; participantId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId/archive",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; participantId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -24578,13 +26243,19 @@ export const getArchiveFinanceParticipantMockHandler404 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; participantId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string; participantId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId/archive",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; participantId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -24605,13 +26276,19 @@ export const getArchiveFinanceParticipantMockHandler422 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; participantId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string; participantId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId/archive",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; participantId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -24632,13 +26309,19 @@ export const getArchiveFinanceParticipantMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; participantId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string; participantId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId/archive",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; participantId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -24659,13 +26342,19 @@ export const getArchiveFinanceParticipantMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; participantId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string; participantId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId/archive",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; participantId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -24686,13 +26375,19 @@ export const getListFinanceParticipantCreditsMockHandler = (
   overrideResponse?:
     | CreditOriginResponse[]
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; participantId: string }>
+        >[0],
       ) => Promise<CreditOriginResponse[]> | CreditOriginResponse[]),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; participantId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId/credits",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; participantId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -24710,13 +26405,19 @@ export const getListFinanceParticipantCreditsMockHandler200 = (
   overrideResponse?:
     | CreditOriginResponse[]
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; participantId: string }>
+        >[0],
       ) => Promise<CreditOriginResponse[]> | CreditOriginResponse[]),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; participantId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId/credits",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; participantId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -24734,13 +26435,19 @@ export const getListFinanceParticipantCreditsMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; participantId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; participantId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId/credits",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; participantId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -24761,13 +26468,19 @@ export const getListFinanceParticipantCreditsMockHandler404 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; participantId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; participantId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId/credits",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; participantId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -24788,13 +26501,19 @@ export const getListFinanceParticipantCreditsMockHandler422 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; participantId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; participantId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId/credits",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; participantId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -24815,13 +26534,19 @@ export const getListFinanceParticipantCreditsMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; participantId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; participantId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId/credits",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; participantId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -24842,13 +26567,19 @@ export const getListFinanceParticipantCreditsMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; participantId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; participantId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId/credits",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; participantId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -24869,13 +26600,19 @@ export const getListFinanceParticipantObligationsMockHandler = (
   overrideResponse?:
     | ObligationResponse[]
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; participantId: string }>
+        >[0],
       ) => Promise<ObligationResponse[]> | ObligationResponse[]),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; participantId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId/obligations",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; participantId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -24893,13 +26630,19 @@ export const getListFinanceParticipantObligationsMockHandler200 = (
   overrideResponse?:
     | ObligationResponse[]
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; participantId: string }>
+        >[0],
       ) => Promise<ObligationResponse[]> | ObligationResponse[]),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; participantId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId/obligations",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; participantId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -24917,13 +26660,19 @@ export const getListFinanceParticipantObligationsMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; participantId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; participantId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId/obligations",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; participantId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -24944,13 +26693,19 @@ export const getListFinanceParticipantObligationsMockHandler404 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; participantId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; participantId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId/obligations",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; participantId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -24971,13 +26726,19 @@ export const getListFinanceParticipantObligationsMockHandler422 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; participantId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; participantId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId/obligations",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; participantId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -24998,13 +26759,19 @@ export const getListFinanceParticipantObligationsMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; participantId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; participantId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId/obligations",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; participantId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -25025,13 +26792,19 @@ export const getListFinanceParticipantObligationsMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; participantId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; participantId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId/obligations",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; participantId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -25052,14 +26825,20 @@ export const getGetFinanceParticipantPositionsMockHandler = (
   overrideResponse?:
     | ParticipantPositionResponse[]
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; participantId: string }>
+        >[0],
       ) =>
         Promise<ParticipantPositionResponse[]> | ParticipantPositionResponse[]),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; participantId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId/positions",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; participantId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -25077,14 +26856,20 @@ export const getGetFinanceParticipantPositionsMockHandler200 = (
   overrideResponse?:
     | ParticipantPositionResponse[]
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; participantId: string }>
+        >[0],
       ) =>
         Promise<ParticipantPositionResponse[]> | ParticipantPositionResponse[]),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; participantId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId/positions",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; participantId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -25102,13 +26887,19 @@ export const getGetFinanceParticipantPositionsMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; participantId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; participantId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId/positions",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; participantId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -25129,13 +26920,19 @@ export const getGetFinanceParticipantPositionsMockHandler404 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; participantId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; participantId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId/positions",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; participantId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -25156,13 +26953,19 @@ export const getGetFinanceParticipantPositionsMockHandler422 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; participantId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; participantId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId/positions",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; participantId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -25183,13 +26986,19 @@ export const getGetFinanceParticipantPositionsMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; participantId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; participantId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId/positions",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; participantId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -25210,13 +27019,19 @@ export const getGetFinanceParticipantPositionsMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; participantId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; participantId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId/positions",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; participantId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -25237,13 +27052,19 @@ export const getListFinanceParticipantSettlementsMockHandler = (
   overrideResponse?:
     | SettlementHistorySummary[]
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; participantId: string }>
+        >[0],
       ) => Promise<SettlementHistorySummary[]> | SettlementHistorySummary[]),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; participantId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId/settlements",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; participantId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -25261,13 +27082,19 @@ export const getListFinanceParticipantSettlementsMockHandler200 = (
   overrideResponse?:
     | SettlementHistorySummary[]
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; participantId: string }>
+        >[0],
       ) => Promise<SettlementHistorySummary[]> | SettlementHistorySummary[]),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; participantId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId/settlements",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; participantId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -25285,13 +27112,19 @@ export const getListFinanceParticipantSettlementsMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; participantId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; participantId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId/settlements",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; participantId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -25312,13 +27145,19 @@ export const getListFinanceParticipantSettlementsMockHandler404 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; participantId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; participantId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId/settlements",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; participantId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -25339,13 +27178,19 @@ export const getListFinanceParticipantSettlementsMockHandler422 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; participantId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; participantId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId/settlements",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; participantId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -25366,13 +27211,19 @@ export const getListFinanceParticipantSettlementsMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; participantId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; participantId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId/settlements",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; participantId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -25393,13 +27244,19 @@ export const getListFinanceParticipantSettlementsMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; participantId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; participantId: string }>(
     "*/api/finance/ledgers/:ledgerId/participants/:participantId/settlements",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; participantId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -25420,15 +27277,27 @@ export const getCreateFinanceSettlementCorrectionMockHandler = (
   overrideResponse?:
     | SettlementCorrectionCreatedReceipt
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            CreateFinanceSettlementCorrectionBody
+          >
+        >[0],
       ) =>
         | Promise<SettlementCorrectionCreatedReceipt>
         | SettlementCorrectionCreatedReceipt),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceSettlementCorrectionBody>(
     "*/api/finance/ledgers/:ledgerId/settlement-corrections",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string },
+          CreateFinanceSettlementCorrectionBody
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -25446,15 +27315,27 @@ export const getCreateFinanceSettlementCorrectionMockHandler201 = (
   overrideResponse?:
     | SettlementCorrectionCreatedReceipt
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            CreateFinanceSettlementCorrectionBody
+          >
+        >[0],
       ) =>
         | Promise<SettlementCorrectionCreatedReceipt>
         | SettlementCorrectionCreatedReceipt),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceSettlementCorrectionBody>(
     "*/api/finance/ledgers/:ledgerId/settlement-corrections",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string },
+          CreateFinanceSettlementCorrectionBody
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -25472,13 +27353,25 @@ export const getCreateFinanceSettlementCorrectionMockHandler400 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            CreateFinanceSettlementCorrectionBody
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceSettlementCorrectionBody>(
     "*/api/finance/ledgers/:ledgerId/settlement-corrections",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string },
+          CreateFinanceSettlementCorrectionBody
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -25499,13 +27392,25 @@ export const getCreateFinanceSettlementCorrectionMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            CreateFinanceSettlementCorrectionBody
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceSettlementCorrectionBody>(
     "*/api/finance/ledgers/:ledgerId/settlement-corrections",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string },
+          CreateFinanceSettlementCorrectionBody
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -25526,15 +27431,27 @@ export const getCreateFinanceSettlementCorrectionMockHandler404 = (
   overrideResponse?:
     | SettlementCorrectionFailureResponse
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            CreateFinanceSettlementCorrectionBody
+          >
+        >[0],
       ) =>
         | Promise<SettlementCorrectionFailureResponse>
         | SettlementCorrectionFailureResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceSettlementCorrectionBody>(
     "*/api/finance/ledgers/:ledgerId/settlement-corrections",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string },
+          CreateFinanceSettlementCorrectionBody
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -25555,15 +27472,27 @@ export const getCreateFinanceSettlementCorrectionMockHandler409 = (
   overrideResponse?:
     | SettlementCorrectionFailureResponse
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            CreateFinanceSettlementCorrectionBody
+          >
+        >[0],
       ) =>
         | Promise<SettlementCorrectionFailureResponse>
         | SettlementCorrectionFailureResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceSettlementCorrectionBody>(
     "*/api/finance/ledgers/:ledgerId/settlement-corrections",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string },
+          CreateFinanceSettlementCorrectionBody
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -25584,15 +27513,27 @@ export const getCreateFinanceSettlementCorrectionMockHandler422 = (
   overrideResponse?:
     | SettlementCorrectionFailureResponse
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            CreateFinanceSettlementCorrectionBody
+          >
+        >[0],
       ) =>
         | Promise<SettlementCorrectionFailureResponse>
         | SettlementCorrectionFailureResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceSettlementCorrectionBody>(
     "*/api/finance/ledgers/:ledgerId/settlement-corrections",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string },
+          CreateFinanceSettlementCorrectionBody
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -25613,13 +27554,25 @@ export const getCreateFinanceSettlementCorrectionMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            CreateFinanceSettlementCorrectionBody
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceSettlementCorrectionBody>(
     "*/api/finance/ledgers/:ledgerId/settlement-corrections",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string },
+          CreateFinanceSettlementCorrectionBody
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -25640,13 +27593,25 @@ export const getCreateFinanceSettlementCorrectionMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            CreateFinanceSettlementCorrectionBody
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceSettlementCorrectionBody>(
     "*/api/finance/ledgers/:ledgerId/settlement-corrections",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string },
+          CreateFinanceSettlementCorrectionBody
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -25667,13 +27632,28 @@ export const getPreviewFinanceSettlementCorrectionMockHandler = (
   overrideResponse?:
     | SettlementCorrectionPreview
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            PreviewFinanceSettlementCorrectionBody
+          >
+        >[0],
       ) => Promise<SettlementCorrectionPreview> | SettlementCorrectionPreview),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<
+    { ledgerId: string },
+    PreviewFinanceSettlementCorrectionBody
+  >(
     "*/api/finance/ledgers/:ledgerId/settlement-corrections/preview",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string },
+          PreviewFinanceSettlementCorrectionBody
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -25691,13 +27671,28 @@ export const getPreviewFinanceSettlementCorrectionMockHandler200 = (
   overrideResponse?:
     | SettlementCorrectionPreview
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            PreviewFinanceSettlementCorrectionBody
+          >
+        >[0],
       ) => Promise<SettlementCorrectionPreview> | SettlementCorrectionPreview),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<
+    { ledgerId: string },
+    PreviewFinanceSettlementCorrectionBody
+  >(
     "*/api/finance/ledgers/:ledgerId/settlement-corrections/preview",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string },
+          PreviewFinanceSettlementCorrectionBody
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -25715,13 +27710,28 @@ export const getPreviewFinanceSettlementCorrectionMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            PreviewFinanceSettlementCorrectionBody
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<
+    { ledgerId: string },
+    PreviewFinanceSettlementCorrectionBody
+  >(
     "*/api/finance/ledgers/:ledgerId/settlement-corrections/preview",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string },
+          PreviewFinanceSettlementCorrectionBody
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -25742,13 +27752,28 @@ export const getPreviewFinanceSettlementCorrectionMockHandler404 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            PreviewFinanceSettlementCorrectionBody
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<
+    { ledgerId: string },
+    PreviewFinanceSettlementCorrectionBody
+  >(
     "*/api/finance/ledgers/:ledgerId/settlement-corrections/preview",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string },
+          PreviewFinanceSettlementCorrectionBody
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -25769,13 +27794,28 @@ export const getPreviewFinanceSettlementCorrectionMockHandler409 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            PreviewFinanceSettlementCorrectionBody
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<
+    { ledgerId: string },
+    PreviewFinanceSettlementCorrectionBody
+  >(
     "*/api/finance/ledgers/:ledgerId/settlement-corrections/preview",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string },
+          PreviewFinanceSettlementCorrectionBody
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -25796,13 +27836,28 @@ export const getPreviewFinanceSettlementCorrectionMockHandler422 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            PreviewFinanceSettlementCorrectionBody
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<
+    { ledgerId: string },
+    PreviewFinanceSettlementCorrectionBody
+  >(
     "*/api/finance/ledgers/:ledgerId/settlement-corrections/preview",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string },
+          PreviewFinanceSettlementCorrectionBody
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -25823,13 +27878,28 @@ export const getPreviewFinanceSettlementCorrectionMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            PreviewFinanceSettlementCorrectionBody
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<
+    { ledgerId: string },
+    PreviewFinanceSettlementCorrectionBody
+  >(
     "*/api/finance/ledgers/:ledgerId/settlement-corrections/preview",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string },
+          PreviewFinanceSettlementCorrectionBody
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -25850,13 +27920,28 @@ export const getPreviewFinanceSettlementCorrectionMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            PreviewFinanceSettlementCorrectionBody
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<
+    { ledgerId: string },
+    PreviewFinanceSettlementCorrectionBody
+  >(
     "*/api/finance/ledgers/:ledgerId/settlement-corrections/preview",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string },
+          PreviewFinanceSettlementCorrectionBody
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -25877,14 +27962,20 @@ export const getGetFinanceSettlementCorrectionMockHandler = (
   overrideResponse?:
     | SettlementCorrectionResponse
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; correctionId: string }>
+        >[0],
       ) =>
         Promise<SettlementCorrectionResponse> | SettlementCorrectionResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; correctionId: string }>(
     "*/api/finance/ledgers/:ledgerId/settlement-corrections/:correctionId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; correctionId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -25902,14 +27993,20 @@ export const getGetFinanceSettlementCorrectionMockHandler200 = (
   overrideResponse?:
     | SettlementCorrectionResponse
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; correctionId: string }>
+        >[0],
       ) =>
         Promise<SettlementCorrectionResponse> | SettlementCorrectionResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; correctionId: string }>(
     "*/api/finance/ledgers/:ledgerId/settlement-corrections/:correctionId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; correctionId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -25927,13 +28024,19 @@ export const getGetFinanceSettlementCorrectionMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; correctionId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; correctionId: string }>(
     "*/api/finance/ledgers/:ledgerId/settlement-corrections/:correctionId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; correctionId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -25954,13 +28057,19 @@ export const getGetFinanceSettlementCorrectionMockHandler404 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; correctionId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; correctionId: string }>(
     "*/api/finance/ledgers/:ledgerId/settlement-corrections/:correctionId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; correctionId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -25981,13 +28090,19 @@ export const getGetFinanceSettlementCorrectionMockHandler409 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; correctionId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; correctionId: string }>(
     "*/api/finance/ledgers/:ledgerId/settlement-corrections/:correctionId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; correctionId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -26008,13 +28123,19 @@ export const getGetFinanceSettlementCorrectionMockHandler422 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; correctionId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; correctionId: string }>(
     "*/api/finance/ledgers/:ledgerId/settlement-corrections/:correctionId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; correctionId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -26035,13 +28156,19 @@ export const getGetFinanceSettlementCorrectionMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; correctionId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; correctionId: string }>(
     "*/api/finance/ledgers/:ledgerId/settlement-corrections/:correctionId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; correctionId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -26062,13 +28189,19 @@ export const getGetFinanceSettlementCorrectionMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; correctionId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; correctionId: string }>(
     "*/api/finance/ledgers/:ledgerId/settlement-corrections/:correctionId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; correctionId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -26089,13 +28222,22 @@ export const getCreateFinanceSettlementMockHandler = (
   overrideResponse?:
     | SettlementCreatedReceipt
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            CreateFinanceSettlementBody
+          >
+        >[0],
       ) => Promise<SettlementCreatedReceipt> | SettlementCreatedReceipt),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceSettlementBody>(
     "*/api/finance/ledgers/:ledgerId/settlements",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateFinanceSettlementBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -26113,13 +28255,22 @@ export const getCreateFinanceSettlementMockHandler201 = (
   overrideResponse?:
     | SettlementCreatedReceipt
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            CreateFinanceSettlementBody
+          >
+        >[0],
       ) => Promise<SettlementCreatedReceipt> | SettlementCreatedReceipt),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceSettlementBody>(
     "*/api/finance/ledgers/:ledgerId/settlements",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateFinanceSettlementBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -26137,13 +28288,22 @@ export const getCreateFinanceSettlementMockHandler400 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            CreateFinanceSettlementBody
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceSettlementBody>(
     "*/api/finance/ledgers/:ledgerId/settlements",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateFinanceSettlementBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -26164,13 +28324,22 @@ export const getCreateFinanceSettlementMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            CreateFinanceSettlementBody
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceSettlementBody>(
     "*/api/finance/ledgers/:ledgerId/settlements",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateFinanceSettlementBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -26191,13 +28360,22 @@ export const getCreateFinanceSettlementMockHandler404 = (
   overrideResponse?:
     | SettlementFailureResponse
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            CreateFinanceSettlementBody
+          >
+        >[0],
       ) => Promise<SettlementFailureResponse> | SettlementFailureResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceSettlementBody>(
     "*/api/finance/ledgers/:ledgerId/settlements",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateFinanceSettlementBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -26218,13 +28396,22 @@ export const getCreateFinanceSettlementMockHandler409 = (
   overrideResponse?:
     | SettlementFailureResponse
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            CreateFinanceSettlementBody
+          >
+        >[0],
       ) => Promise<SettlementFailureResponse> | SettlementFailureResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceSettlementBody>(
     "*/api/finance/ledgers/:ledgerId/settlements",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateFinanceSettlementBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -26245,13 +28432,22 @@ export const getCreateFinanceSettlementMockHandler422 = (
   overrideResponse?:
     | SettlementFailureResponse
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            CreateFinanceSettlementBody
+          >
+        >[0],
       ) => Promise<SettlementFailureResponse> | SettlementFailureResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceSettlementBody>(
     "*/api/finance/ledgers/:ledgerId/settlements",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateFinanceSettlementBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -26272,13 +28468,22 @@ export const getCreateFinanceSettlementMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            CreateFinanceSettlementBody
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceSettlementBody>(
     "*/api/finance/ledgers/:ledgerId/settlements",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateFinanceSettlementBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -26299,13 +28504,22 @@ export const getCreateFinanceSettlementMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            CreateFinanceSettlementBody
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceSettlementBody>(
     "*/api/finance/ledgers/:ledgerId/settlements",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateFinanceSettlementBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -26332,7 +28546,12 @@ export const getPreviewFinanceSettlementMockHandler = (
     | CreditSettlementPreview
     | SettlementPreview
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            PreviewFinanceSettlementBody
+          >
+        >[0],
       ) =>
         | Promise<
             | CreditReturnPreview
@@ -26352,9 +28571,13 @@ export const getPreviewFinanceSettlementMockHandler = (
         | SettlementPreview),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, PreviewFinanceSettlementBody>(
     "*/api/finance/ledgers/:ledgerId/settlements/preview",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, PreviewFinanceSettlementBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -26378,7 +28601,12 @@ export const getPreviewFinanceSettlementMockHandler200 = (
     | CreditSettlementPreview
     | SettlementPreview
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            PreviewFinanceSettlementBody
+          >
+        >[0],
       ) =>
         | Promise<
             | CreditReturnPreview
@@ -26398,9 +28626,13 @@ export const getPreviewFinanceSettlementMockHandler200 = (
         | SettlementPreview),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, PreviewFinanceSettlementBody>(
     "*/api/finance/ledgers/:ledgerId/settlements/preview",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, PreviewFinanceSettlementBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -26418,13 +28650,22 @@ export const getPreviewFinanceSettlementMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            PreviewFinanceSettlementBody
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, PreviewFinanceSettlementBody>(
     "*/api/finance/ledgers/:ledgerId/settlements/preview",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, PreviewFinanceSettlementBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -26445,13 +28686,22 @@ export const getPreviewFinanceSettlementMockHandler404 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            PreviewFinanceSettlementBody
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, PreviewFinanceSettlementBody>(
     "*/api/finance/ledgers/:ledgerId/settlements/preview",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, PreviewFinanceSettlementBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -26472,13 +28722,22 @@ export const getPreviewFinanceSettlementMockHandler409 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            PreviewFinanceSettlementBody
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, PreviewFinanceSettlementBody>(
     "*/api/finance/ledgers/:ledgerId/settlements/preview",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, PreviewFinanceSettlementBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -26499,13 +28758,22 @@ export const getPreviewFinanceSettlementMockHandler422 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            PreviewFinanceSettlementBody
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, PreviewFinanceSettlementBody>(
     "*/api/finance/ledgers/:ledgerId/settlements/preview",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, PreviewFinanceSettlementBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -26526,13 +28794,22 @@ export const getPreviewFinanceSettlementMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            PreviewFinanceSettlementBody
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, PreviewFinanceSettlementBody>(
     "*/api/finance/ledgers/:ledgerId/settlements/preview",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, PreviewFinanceSettlementBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -26553,13 +28830,22 @@ export const getPreviewFinanceSettlementMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            PreviewFinanceSettlementBody
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, PreviewFinanceSettlementBody>(
     "*/api/finance/ledgers/:ledgerId/settlements/preview",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, PreviewFinanceSettlementBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -26580,13 +28866,19 @@ export const getGetFinanceSettlementMockHandler = (
   overrideResponse?:
     | SettlementSource
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; settlementId: string }>
+        >[0],
       ) => Promise<SettlementSource> | SettlementSource),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; settlementId: string }>(
     "*/api/finance/ledgers/:ledgerId/settlements/:settlementId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; settlementId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -26604,13 +28896,19 @@ export const getGetFinanceSettlementMockHandler200 = (
   overrideResponse?:
     | SettlementSource
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; settlementId: string }>
+        >[0],
       ) => Promise<SettlementSource> | SettlementSource),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; settlementId: string }>(
     "*/api/finance/ledgers/:ledgerId/settlements/:settlementId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; settlementId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -26628,13 +28926,19 @@ export const getGetFinanceSettlementMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; settlementId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; settlementId: string }>(
     "*/api/finance/ledgers/:ledgerId/settlements/:settlementId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; settlementId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -26655,13 +28959,19 @@ export const getGetFinanceSettlementMockHandler404 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; settlementId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; settlementId: string }>(
     "*/api/finance/ledgers/:ledgerId/settlements/:settlementId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; settlementId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -26682,13 +28992,19 @@ export const getGetFinanceSettlementMockHandler422 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; settlementId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; settlementId: string }>(
     "*/api/finance/ledgers/:ledgerId/settlements/:settlementId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; settlementId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -26709,13 +29025,19 @@ export const getGetFinanceSettlementMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; settlementId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; settlementId: string }>(
     "*/api/finance/ledgers/:ledgerId/settlements/:settlementId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; settlementId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -26736,13 +29058,19 @@ export const getGetFinanceSettlementMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; settlementId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; settlementId: string }>(
     "*/api/finance/ledgers/:ledgerId/settlements/:settlementId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; settlementId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -26763,15 +29091,21 @@ export const getListFinanceSettlementCorrectionsMockHandler = (
   overrideResponse?:
     | SettlementCorrectionResponse[]
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; settlementId: string }>
+        >[0],
       ) =>
         | Promise<SettlementCorrectionResponse[]>
         | SettlementCorrectionResponse[]),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; settlementId: string }>(
     "*/api/finance/ledgers/:ledgerId/settlements/:settlementId/corrections",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; settlementId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -26789,15 +29123,21 @@ export const getListFinanceSettlementCorrectionsMockHandler200 = (
   overrideResponse?:
     | SettlementCorrectionResponse[]
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; settlementId: string }>
+        >[0],
       ) =>
         | Promise<SettlementCorrectionResponse[]>
         | SettlementCorrectionResponse[]),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; settlementId: string }>(
     "*/api/finance/ledgers/:ledgerId/settlements/:settlementId/corrections",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; settlementId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -26815,13 +29155,19 @@ export const getListFinanceSettlementCorrectionsMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; settlementId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; settlementId: string }>(
     "*/api/finance/ledgers/:ledgerId/settlements/:settlementId/corrections",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; settlementId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -26842,13 +29188,19 @@ export const getListFinanceSettlementCorrectionsMockHandler404 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; settlementId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; settlementId: string }>(
     "*/api/finance/ledgers/:ledgerId/settlements/:settlementId/corrections",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; settlementId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -26869,13 +29221,19 @@ export const getListFinanceSettlementCorrectionsMockHandler409 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; settlementId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; settlementId: string }>(
     "*/api/finance/ledgers/:ledgerId/settlements/:settlementId/corrections",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; settlementId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -26896,13 +29254,19 @@ export const getListFinanceSettlementCorrectionsMockHandler422 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; settlementId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; settlementId: string }>(
     "*/api/finance/ledgers/:ledgerId/settlements/:settlementId/corrections",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; settlementId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -26923,13 +29287,19 @@ export const getListFinanceSettlementCorrectionsMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; settlementId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; settlementId: string }>(
     "*/api/finance/ledgers/:ledgerId/settlements/:settlementId/corrections",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; settlementId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -26950,13 +29320,19 @@ export const getListFinanceSettlementCorrectionsMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; settlementId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; settlementId: string }>(
     "*/api/finance/ledgers/:ledgerId/settlements/:settlementId/corrections",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; settlementId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -26977,15 +29353,15 @@ export const getListFinanceTransactionsMockHandler = (
   overrideResponse?:
     | TransactionHistoryPageResponse
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0],
       ) =>
         | Promise<TransactionHistoryPageResponse>
         | TransactionHistoryPageResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string }>(
     "*/api/finance/ledgers/:ledgerId/transactions",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -27003,15 +29379,15 @@ export const getListFinanceTransactionsMockHandler200 = (
   overrideResponse?:
     | TransactionHistoryPageResponse
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0],
       ) =>
         | Promise<TransactionHistoryPageResponse>
         | TransactionHistoryPageResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string }>(
     "*/api/finance/ledgers/:ledgerId/transactions",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -27029,13 +29405,13 @@ export const getListFinanceTransactionsMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string }>(
     "*/api/finance/ledgers/:ledgerId/transactions",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -27056,13 +29432,13 @@ export const getListFinanceTransactionsMockHandler404 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string }>(
     "*/api/finance/ledgers/:ledgerId/transactions",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -27083,13 +29459,13 @@ export const getListFinanceTransactionsMockHandler422 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string }>(
     "*/api/finance/ledgers/:ledgerId/transactions",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -27110,13 +29486,13 @@ export const getListFinanceTransactionsMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string }>(
     "*/api/finance/ledgers/:ledgerId/transactions",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -27137,13 +29513,13 @@ export const getListFinanceTransactionsMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string }>(
     "*/api/finance/ledgers/:ledgerId/transactions",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ ledgerId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -27164,13 +29540,22 @@ export const getCreateFinanceTransactionMockHandler = (
   overrideResponse?:
     | TransactionCreatedReceipt
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            CreateFinanceTransactionBody
+          >
+        >[0],
       ) => Promise<TransactionCreatedReceipt> | TransactionCreatedReceipt),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceTransactionBody>(
     "*/api/finance/ledgers/:ledgerId/transactions",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateFinanceTransactionBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -27188,13 +29573,22 @@ export const getCreateFinanceTransactionMockHandler201 = (
   overrideResponse?:
     | TransactionCreatedReceipt
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            CreateFinanceTransactionBody
+          >
+        >[0],
       ) => Promise<TransactionCreatedReceipt> | TransactionCreatedReceipt),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceTransactionBody>(
     "*/api/finance/ledgers/:ledgerId/transactions",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateFinanceTransactionBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -27212,13 +29606,22 @@ export const getCreateFinanceTransactionMockHandler400 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            CreateFinanceTransactionBody
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceTransactionBody>(
     "*/api/finance/ledgers/:ledgerId/transactions",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateFinanceTransactionBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -27239,13 +29642,22 @@ export const getCreateFinanceTransactionMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            CreateFinanceTransactionBody
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceTransactionBody>(
     "*/api/finance/ledgers/:ledgerId/transactions",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateFinanceTransactionBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -27266,13 +29678,22 @@ export const getCreateFinanceTransactionMockHandler404 = (
   overrideResponse?:
     | TransactionNotFoundResponse
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            CreateFinanceTransactionBody
+          >
+        >[0],
       ) => Promise<TransactionNotFoundResponse> | TransactionNotFoundResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceTransactionBody>(
     "*/api/finance/ledgers/:ledgerId/transactions",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateFinanceTransactionBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -27293,13 +29714,22 @@ export const getCreateFinanceTransactionMockHandler409 = (
   overrideResponse?:
     | TransactionConflictResponse
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            CreateFinanceTransactionBody
+          >
+        >[0],
       ) => Promise<TransactionConflictResponse> | TransactionConflictResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceTransactionBody>(
     "*/api/finance/ledgers/:ledgerId/transactions",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateFinanceTransactionBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -27320,14 +29750,23 @@ export const getCreateFinanceTransactionMockHandler422 = (
   overrideResponse?:
     | TransactionValidationResponse
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            CreateFinanceTransactionBody
+          >
+        >[0],
       ) =>
         Promise<TransactionValidationResponse> | TransactionValidationResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceTransactionBody>(
     "*/api/finance/ledgers/:ledgerId/transactions",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateFinanceTransactionBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -27348,13 +29787,22 @@ export const getCreateFinanceTransactionMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            CreateFinanceTransactionBody
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceTransactionBody>(
     "*/api/finance/ledgers/:ledgerId/transactions",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateFinanceTransactionBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -27375,13 +29823,22 @@ export const getCreateFinanceTransactionMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string },
+            CreateFinanceTransactionBody
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ ledgerId: string }, CreateFinanceTransactionBody>(
     "*/api/finance/ledgers/:ledgerId/transactions",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string }, CreateFinanceTransactionBody>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -27402,13 +29859,19 @@ export const getDeleteFinanceTransactionMockHandler = (
   overrideResponse?:
     | void
     | ((
-        info: Parameters<Parameters<typeof http.delete>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; transactionId: string }>
+        >[0],
       ) => Promise<void> | void),
   options?: RequestHandlerOptions,
 ) => {
-  return http.delete(
+  return http.delete<{ ledgerId: string; transactionId: string }>(
     "*/api/finance/ledgers/:ledgerId/transactions/:transactionId",
-    async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; transactionId: string }>
+      >[0],
+    ) => {
       if (typeof overrideResponse === "function") {
         await overrideResponse(info);
       }
@@ -27423,13 +29886,19 @@ export const getDeleteFinanceTransactionMockHandler204 = (
   overrideResponse?:
     | void
     | ((
-        info: Parameters<Parameters<typeof http.delete>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; transactionId: string }>
+        >[0],
       ) => Promise<void> | void),
   options?: RequestHandlerOptions,
 ) => {
-  return http.delete(
+  return http.delete<{ ledgerId: string; transactionId: string }>(
     "*/api/finance/ledgers/:ledgerId/transactions/:transactionId",
-    async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; transactionId: string }>
+      >[0],
+    ) => {
       if (typeof overrideResponse === "function") {
         await overrideResponse(info);
       }
@@ -27444,13 +29913,19 @@ export const getDeleteFinanceTransactionMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.delete>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; transactionId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.delete(
+  return http.delete<{ ledgerId: string; transactionId: string }>(
     "*/api/finance/ledgers/:ledgerId/transactions/:transactionId",
-    async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; transactionId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -27471,13 +29946,19 @@ export const getDeleteFinanceTransactionMockHandler404 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.delete>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; transactionId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.delete(
+  return http.delete<{ ledgerId: string; transactionId: string }>(
     "*/api/finance/ledgers/:ledgerId/transactions/:transactionId",
-    async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; transactionId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -27498,13 +29979,19 @@ export const getDeleteFinanceTransactionMockHandler409 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.delete>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; transactionId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.delete(
+  return http.delete<{ ledgerId: string; transactionId: string }>(
     "*/api/finance/ledgers/:ledgerId/transactions/:transactionId",
-    async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; transactionId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -27525,13 +30012,19 @@ export const getDeleteFinanceTransactionMockHandler422 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.delete>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; transactionId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.delete(
+  return http.delete<{ ledgerId: string; transactionId: string }>(
     "*/api/finance/ledgers/:ledgerId/transactions/:transactionId",
-    async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; transactionId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -27552,13 +30045,19 @@ export const getDeleteFinanceTransactionMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.delete>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; transactionId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.delete(
+  return http.delete<{ ledgerId: string; transactionId: string }>(
     "*/api/finance/ledgers/:ledgerId/transactions/:transactionId",
-    async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; transactionId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -27579,13 +30078,19 @@ export const getDeleteFinanceTransactionMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.delete>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; transactionId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.delete(
+  return http.delete<{ ledgerId: string; transactionId: string }>(
     "*/api/finance/ledgers/:ledgerId/transactions/:transactionId",
-    async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; transactionId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -27606,13 +30111,19 @@ export const getGetFinanceTransactionMockHandler = (
   overrideResponse?:
     | FinanceTransactionResponse
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; transactionId: string }>
+        >[0],
       ) => Promise<FinanceTransactionResponse> | FinanceTransactionResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; transactionId: string }>(
     "*/api/finance/ledgers/:ledgerId/transactions/:transactionId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; transactionId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -27630,13 +30141,19 @@ export const getGetFinanceTransactionMockHandler200 = (
   overrideResponse?:
     | FinanceTransactionResponse
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; transactionId: string }>
+        >[0],
       ) => Promise<FinanceTransactionResponse> | FinanceTransactionResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; transactionId: string }>(
     "*/api/finance/ledgers/:ledgerId/transactions/:transactionId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; transactionId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -27654,13 +30171,19 @@ export const getGetFinanceTransactionMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; transactionId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; transactionId: string }>(
     "*/api/finance/ledgers/:ledgerId/transactions/:transactionId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; transactionId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -27681,13 +30204,19 @@ export const getGetFinanceTransactionMockHandler404 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; transactionId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; transactionId: string }>(
     "*/api/finance/ledgers/:ledgerId/transactions/:transactionId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; transactionId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -27708,13 +30237,19 @@ export const getGetFinanceTransactionMockHandler422 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; transactionId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; transactionId: string }>(
     "*/api/finance/ledgers/:ledgerId/transactions/:transactionId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; transactionId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -27735,13 +30270,19 @@ export const getGetFinanceTransactionMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; transactionId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; transactionId: string }>(
     "*/api/finance/ledgers/:ledgerId/transactions/:transactionId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; transactionId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -27762,13 +30303,19 @@ export const getGetFinanceTransactionMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ ledgerId: string; transactionId: string }>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ ledgerId: string; transactionId: string }>(
     "*/api/finance/ledgers/:ledgerId/transactions/:transactionId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ ledgerId: string; transactionId: string }>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -27789,13 +30336,34 @@ export const getReplaceFinanceTransactionMockHandler = (
   overrideResponse?:
     | FinanceTransactionResponse
     | ((
-        info: Parameters<Parameters<typeof http.put>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string; transactionId: string },
+            | ReplaceIncomeTransactionRequest
+            | ReplaceExpenseTransactionRequest
+            | ReplaceInternalTransferTransactionRequest
+          >
+        >[0],
       ) => Promise<FinanceTransactionResponse> | FinanceTransactionResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.put(
+  return http.put<
+    { ledgerId: string; transactionId: string },
+    | ReplaceIncomeTransactionRequest
+    | ReplaceExpenseTransactionRequest
+    | ReplaceInternalTransferTransactionRequest
+  >(
     "*/api/finance/ledgers/:ledgerId/transactions/:transactionId",
-    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string; transactionId: string },
+          | ReplaceIncomeTransactionRequest
+          | ReplaceExpenseTransactionRequest
+          | ReplaceInternalTransferTransactionRequest
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -27813,13 +30381,34 @@ export const getReplaceFinanceTransactionMockHandler200 = (
   overrideResponse?:
     | FinanceTransactionResponse
     | ((
-        info: Parameters<Parameters<typeof http.put>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string; transactionId: string },
+            | ReplaceIncomeTransactionRequest
+            | ReplaceExpenseTransactionRequest
+            | ReplaceInternalTransferTransactionRequest
+          >
+        >[0],
       ) => Promise<FinanceTransactionResponse> | FinanceTransactionResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.put(
+  return http.put<
+    { ledgerId: string; transactionId: string },
+    | ReplaceIncomeTransactionRequest
+    | ReplaceExpenseTransactionRequest
+    | ReplaceInternalTransferTransactionRequest
+  >(
     "*/api/finance/ledgers/:ledgerId/transactions/:transactionId",
-    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string; transactionId: string },
+          | ReplaceIncomeTransactionRequest
+          | ReplaceExpenseTransactionRequest
+          | ReplaceInternalTransferTransactionRequest
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -27837,13 +30426,34 @@ export const getReplaceFinanceTransactionMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.put>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string; transactionId: string },
+            | ReplaceIncomeTransactionRequest
+            | ReplaceExpenseTransactionRequest
+            | ReplaceInternalTransferTransactionRequest
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.put(
+  return http.put<
+    { ledgerId: string; transactionId: string },
+    | ReplaceIncomeTransactionRequest
+    | ReplaceExpenseTransactionRequest
+    | ReplaceInternalTransferTransactionRequest
+  >(
     "*/api/finance/ledgers/:ledgerId/transactions/:transactionId",
-    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string; transactionId: string },
+          | ReplaceIncomeTransactionRequest
+          | ReplaceExpenseTransactionRequest
+          | ReplaceInternalTransferTransactionRequest
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -27864,13 +30474,34 @@ export const getReplaceFinanceTransactionMockHandler404 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.put>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string; transactionId: string },
+            | ReplaceIncomeTransactionRequest
+            | ReplaceExpenseTransactionRequest
+            | ReplaceInternalTransferTransactionRequest
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.put(
+  return http.put<
+    { ledgerId: string; transactionId: string },
+    | ReplaceIncomeTransactionRequest
+    | ReplaceExpenseTransactionRequest
+    | ReplaceInternalTransferTransactionRequest
+  >(
     "*/api/finance/ledgers/:ledgerId/transactions/:transactionId",
-    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string; transactionId: string },
+          | ReplaceIncomeTransactionRequest
+          | ReplaceExpenseTransactionRequest
+          | ReplaceInternalTransferTransactionRequest
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -27891,13 +30522,34 @@ export const getReplaceFinanceTransactionMockHandler409 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.put>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string; transactionId: string },
+            | ReplaceIncomeTransactionRequest
+            | ReplaceExpenseTransactionRequest
+            | ReplaceInternalTransferTransactionRequest
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.put(
+  return http.put<
+    { ledgerId: string; transactionId: string },
+    | ReplaceIncomeTransactionRequest
+    | ReplaceExpenseTransactionRequest
+    | ReplaceInternalTransferTransactionRequest
+  >(
     "*/api/finance/ledgers/:ledgerId/transactions/:transactionId",
-    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string; transactionId: string },
+          | ReplaceIncomeTransactionRequest
+          | ReplaceExpenseTransactionRequest
+          | ReplaceInternalTransferTransactionRequest
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -27918,13 +30570,34 @@ export const getReplaceFinanceTransactionMockHandler422 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.put>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string; transactionId: string },
+            | ReplaceIncomeTransactionRequest
+            | ReplaceExpenseTransactionRequest
+            | ReplaceInternalTransferTransactionRequest
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.put(
+  return http.put<
+    { ledgerId: string; transactionId: string },
+    | ReplaceIncomeTransactionRequest
+    | ReplaceExpenseTransactionRequest
+    | ReplaceInternalTransferTransactionRequest
+  >(
     "*/api/finance/ledgers/:ledgerId/transactions/:transactionId",
-    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string; transactionId: string },
+          | ReplaceIncomeTransactionRequest
+          | ReplaceExpenseTransactionRequest
+          | ReplaceInternalTransferTransactionRequest
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -27945,13 +30618,34 @@ export const getReplaceFinanceTransactionMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.put>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string; transactionId: string },
+            | ReplaceIncomeTransactionRequest
+            | ReplaceExpenseTransactionRequest
+            | ReplaceInternalTransferTransactionRequest
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.put(
+  return http.put<
+    { ledgerId: string; transactionId: string },
+    | ReplaceIncomeTransactionRequest
+    | ReplaceExpenseTransactionRequest
+    | ReplaceInternalTransferTransactionRequest
+  >(
     "*/api/finance/ledgers/:ledgerId/transactions/:transactionId",
-    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string; transactionId: string },
+          | ReplaceIncomeTransactionRequest
+          | ReplaceExpenseTransactionRequest
+          | ReplaceInternalTransferTransactionRequest
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -27972,13 +30666,34 @@ export const getReplaceFinanceTransactionMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.put>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<
+            { ledgerId: string; transactionId: string },
+            | ReplaceIncomeTransactionRequest
+            | ReplaceExpenseTransactionRequest
+            | ReplaceInternalTransferTransactionRequest
+          >
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.put(
+  return http.put<
+    { ledgerId: string; transactionId: string },
+    | ReplaceIncomeTransactionRequest
+    | ReplaceExpenseTransactionRequest
+    | ReplaceInternalTransferTransactionRequest
+  >(
     "*/api/finance/ledgers/:ledgerId/transactions/:transactionId",
-    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<
+          { ledgerId: string; transactionId: string },
+          | ReplaceIncomeTransactionRequest
+          | ReplaceExpenseTransactionRequest
+          | ReplaceInternalTransferTransactionRequest
+        >
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -27999,13 +30714,15 @@ export const getGetFinanceSubmissionMockHandler = (
   overrideResponse?:
     | FinanceSubmissionResponse
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ submissionId: string }>>[0],
       ) => Promise<FinanceSubmissionResponse> | FinanceSubmissionResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ submissionId: string }>(
     "*/api/finance/submissions/:submissionId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<HttpResponseResolver<{ submissionId: string }>>[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -28023,13 +30740,15 @@ export const getGetFinanceSubmissionMockHandler200 = (
   overrideResponse?:
     | FinanceSubmissionResponse
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ submissionId: string }>>[0],
       ) => Promise<FinanceSubmissionResponse> | FinanceSubmissionResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ submissionId: string }>(
     "*/api/finance/submissions/:submissionId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<HttpResponseResolver<{ submissionId: string }>>[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -28047,13 +30766,15 @@ export const getGetFinanceSubmissionMockHandler400 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ submissionId: string }>>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ submissionId: string }>(
     "*/api/finance/submissions/:submissionId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<HttpResponseResolver<{ submissionId: string }>>[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -28074,13 +30795,15 @@ export const getGetFinanceSubmissionMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ submissionId: string }>>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ submissionId: string }>(
     "*/api/finance/submissions/:submissionId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<HttpResponseResolver<{ submissionId: string }>>[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -28101,13 +30824,15 @@ export const getGetFinanceSubmissionMockHandler404 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ submissionId: string }>>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ submissionId: string }>(
     "*/api/finance/submissions/:submissionId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<HttpResponseResolver<{ submissionId: string }>>[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -28128,13 +30853,15 @@ export const getGetFinanceSubmissionMockHandler422 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ submissionId: string }>>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ submissionId: string }>(
     "*/api/finance/submissions/:submissionId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<HttpResponseResolver<{ submissionId: string }>>[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -28155,13 +30882,15 @@ export const getGetFinanceSubmissionMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ submissionId: string }>>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ submissionId: string }>(
     "*/api/finance/submissions/:submissionId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<HttpResponseResolver<{ submissionId: string }>>[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -28182,13 +30911,15 @@ export const getGetFinanceSubmissionMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ submissionId: string }>>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ submissionId: string }>(
     "*/api/finance/submissions/:submissionId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (
+      info: Parameters<HttpResponseResolver<{ submissionId: string }>>[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -28209,13 +30940,13 @@ export const getGetHelloWorldMockHandler = (
   overrideResponse?:
     | HelloWorldResponse
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver>[0],
       ) => Promise<HelloWorldResponse> | HelloWorldResponse),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
     "*/api/helloWorld",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -28233,13 +30964,13 @@ export const getGetHelloWorldMockHandler200 = (
   overrideResponse?:
     | HelloWorldResponse
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver>[0],
       ) => Promise<HelloWorldResponse> | HelloWorldResponse),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
     "*/api/helloWorld",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -28257,13 +30988,13 @@ export const getGetHelloWorldMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
     "*/api/helloWorld",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -28284,13 +31015,13 @@ export const getGetCurrentUserMockHandler = (
   overrideResponse?:
     | MeResponse
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver>[0],
       ) => Promise<MeResponse> | MeResponse),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
     "*/api/me",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -28308,13 +31039,13 @@ export const getGetCurrentUserMockHandler200 = (
   overrideResponse?:
     | MeResponse
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver>[0],
       ) => Promise<MeResponse> | MeResponse),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
     "*/api/me",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -28332,13 +31063,13 @@ export const getGetCurrentUserMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
     "*/api/me",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -28359,13 +31090,13 @@ export const getGetCurrentUserMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
     "*/api/me",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -28386,13 +31117,13 @@ export const getGetCurrentUserMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
     "*/api/me",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -28413,13 +31144,13 @@ export const getListUsersMockHandler = (
   overrideResponse?:
     | UserResponse[]
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver>[0],
       ) => Promise<UserResponse[]> | UserResponse[]),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
     "*/api/users",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -28437,13 +31168,13 @@ export const getListUsersMockHandler200 = (
   overrideResponse?:
     | UserResponse[]
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver>[0],
       ) => Promise<UserResponse[]> | UserResponse[]),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
     "*/api/users",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -28461,13 +31192,13 @@ export const getListUsersMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
     "*/api/users",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -28488,13 +31219,13 @@ export const getListUsersMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
     "*/api/users",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -28515,13 +31246,13 @@ export const getListUsersMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
     "*/api/users",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -28542,13 +31273,17 @@ export const getCreateUserMockHandler = (
   overrideResponse?:
     | UserResponse
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<PathParams, CreateUserRequest>
+        >[0],
       ) => Promise<UserResponse> | UserResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<PathParams, CreateUserRequest>(
     "*/api/users",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<HttpResponseResolver<PathParams, CreateUserRequest>>[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -28566,13 +31301,17 @@ export const getCreateUserMockHandler201 = (
   overrideResponse?:
     | UserResponse
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<PathParams, CreateUserRequest>
+        >[0],
       ) => Promise<UserResponse> | UserResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<PathParams, CreateUserRequest>(
     "*/api/users",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<HttpResponseResolver<PathParams, CreateUserRequest>>[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -28590,13 +31329,17 @@ export const getCreateUserMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<PathParams, CreateUserRequest>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<PathParams, CreateUserRequest>(
     "*/api/users",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<HttpResponseResolver<PathParams, CreateUserRequest>>[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -28617,13 +31360,17 @@ export const getCreateUserMockHandler409 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<PathParams, CreateUserRequest>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<PathParams, CreateUserRequest>(
     "*/api/users",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<HttpResponseResolver<PathParams, CreateUserRequest>>[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -28644,13 +31391,17 @@ export const getCreateUserMockHandler422 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<PathParams, CreateUserRequest>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<PathParams, CreateUserRequest>(
     "*/api/users",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<HttpResponseResolver<PathParams, CreateUserRequest>>[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -28671,13 +31422,17 @@ export const getCreateUserMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<PathParams, CreateUserRequest>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<PathParams, CreateUserRequest>(
     "*/api/users",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<HttpResponseResolver<PathParams, CreateUserRequest>>[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -28698,13 +31453,17 @@ export const getCreateUserMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<PathParams, CreateUserRequest>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<PathParams, CreateUserRequest>(
     "*/api/users",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (
+      info: Parameters<HttpResponseResolver<PathParams, CreateUserRequest>>[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -28725,13 +31484,19 @@ export const getUpdateUserMockHandler = (
   overrideResponse?:
     | UserResponse
     | ((
-        info: Parameters<Parameters<typeof http.patch>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ userId: string }, UpdateUserRequest>
+        >[0],
       ) => Promise<UserResponse> | UserResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.patch(
+  return http.patch<{ userId: string }, UpdateUserRequest>(
     "*/api/users/:userId",
-    async (info: Parameters<Parameters<typeof http.patch>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ userId: string }, UpdateUserRequest>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -28749,13 +31514,19 @@ export const getUpdateUserMockHandler200 = (
   overrideResponse?:
     | UserResponse
     | ((
-        info: Parameters<Parameters<typeof http.patch>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ userId: string }, UpdateUserRequest>
+        >[0],
       ) => Promise<UserResponse> | UserResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.patch(
+  return http.patch<{ userId: string }, UpdateUserRequest>(
     "*/api/users/:userId",
-    async (info: Parameters<Parameters<typeof http.patch>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ userId: string }, UpdateUserRequest>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -28773,13 +31544,19 @@ export const getUpdateUserMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.patch>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ userId: string }, UpdateUserRequest>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.patch(
+  return http.patch<{ userId: string }, UpdateUserRequest>(
     "*/api/users/:userId",
-    async (info: Parameters<Parameters<typeof http.patch>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ userId: string }, UpdateUserRequest>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -28800,13 +31577,19 @@ export const getUpdateUserMockHandler404 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.patch>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ userId: string }, UpdateUserRequest>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.patch(
+  return http.patch<{ userId: string }, UpdateUserRequest>(
     "*/api/users/:userId",
-    async (info: Parameters<Parameters<typeof http.patch>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ userId: string }, UpdateUserRequest>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -28827,13 +31610,19 @@ export const getUpdateUserMockHandler422 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.patch>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ userId: string }, UpdateUserRequest>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.patch(
+  return http.patch<{ userId: string }, UpdateUserRequest>(
     "*/api/users/:userId",
-    async (info: Parameters<Parameters<typeof http.patch>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ userId: string }, UpdateUserRequest>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -28854,13 +31643,19 @@ export const getUpdateUserMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.patch>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ userId: string }, UpdateUserRequest>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.patch(
+  return http.patch<{ userId: string }, UpdateUserRequest>(
     "*/api/users/:userId",
-    async (info: Parameters<Parameters<typeof http.patch>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ userId: string }, UpdateUserRequest>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -28881,13 +31676,19 @@ export const getUpdateUserMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.patch>[1]>[0],
+        info: Parameters<
+          HttpResponseResolver<{ userId: string }, UpdateUserRequest>
+        >[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.patch(
+  return http.patch<{ userId: string }, UpdateUserRequest>(
     "*/api/users/:userId",
-    async (info: Parameters<Parameters<typeof http.patch>[1]>[0]) => {
+    async (
+      info: Parameters<
+        HttpResponseResolver<{ userId: string }, UpdateUserRequest>
+      >[0],
+    ) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -28908,13 +31709,13 @@ export const getDeactivateUserMockHandler = (
   overrideResponse?:
     | UserResponse
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ userId: string }>>[0],
       ) => Promise<UserResponse> | UserResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ userId: string }>(
     "*/api/users/:userId/deactivate",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ userId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -28932,13 +31733,13 @@ export const getDeactivateUserMockHandler200 = (
   overrideResponse?:
     | UserResponse
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ userId: string }>>[0],
       ) => Promise<UserResponse> | UserResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ userId: string }>(
     "*/api/users/:userId/deactivate",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ userId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -28956,13 +31757,13 @@ export const getDeactivateUserMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ userId: string }>>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ userId: string }>(
     "*/api/users/:userId/deactivate",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ userId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -28983,13 +31784,13 @@ export const getDeactivateUserMockHandler404 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ userId: string }>>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ userId: string }>(
     "*/api/users/:userId/deactivate",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ userId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -29010,13 +31811,13 @@ export const getDeactivateUserMockHandler409 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ userId: string }>>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ userId: string }>(
     "*/api/users/:userId/deactivate",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ userId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -29037,13 +31838,13 @@ export const getDeactivateUserMockHandler422 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ userId: string }>>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ userId: string }>(
     "*/api/users/:userId/deactivate",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ userId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -29064,13 +31865,13 @@ export const getDeactivateUserMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ userId: string }>>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ userId: string }>(
     "*/api/users/:userId/deactivate",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ userId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -29091,13 +31892,13 @@ export const getDeactivateUserMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ userId: string }>>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ userId: string }>(
     "*/api/users/:userId/deactivate",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ userId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -29118,13 +31919,13 @@ export const getReactivateUserMockHandler = (
   overrideResponse?:
     | UserResponse
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ userId: string }>>[0],
       ) => Promise<UserResponse> | UserResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ userId: string }>(
     "*/api/users/:userId/reactivate",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ userId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -29142,13 +31943,13 @@ export const getReactivateUserMockHandler200 = (
   overrideResponse?:
     | UserResponse
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ userId: string }>>[0],
       ) => Promise<UserResponse> | UserResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ userId: string }>(
     "*/api/users/:userId/reactivate",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ userId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -29166,13 +31967,13 @@ export const getReactivateUserMockHandler403 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ userId: string }>>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ userId: string }>(
     "*/api/users/:userId/reactivate",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ userId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -29193,13 +31994,13 @@ export const getReactivateUserMockHandler404 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ userId: string }>>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ userId: string }>(
     "*/api/users/:userId/reactivate",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ userId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -29220,13 +32021,13 @@ export const getReactivateUserMockHandler422 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ userId: string }>>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ userId: string }>(
     "*/api/users/:userId/reactivate",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ userId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -29247,13 +32048,13 @@ export const getReactivateUserMockHandler500 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ userId: string }>>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ userId: string }>(
     "*/api/users/:userId/reactivate",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ userId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
@@ -29274,13 +32075,13 @@ export const getReactivateUserMockHandler503 = (
   overrideResponse?:
     | ProblemDetails
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<HttpResponseResolver<{ userId: string }>>[0],
       ) => Promise<ProblemDetails> | ProblemDetails),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<{ userId: string }>(
     "*/api/users/:userId/reactivate",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ userId: string }>>[0]) => {
       return HttpResponse.json(
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"

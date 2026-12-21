@@ -132,13 +132,19 @@ import type {
   UserResponse,
 } from "./schemas";
 
-export const getListFinanceCurrenciesResponseMock = (): CurrencyResponse[] =>
+export const getListFinanceCurrenciesResponseMock = (
+  overrideResponse?: CurrencyResponse[],
+): CurrencyResponse[] =>
+  overrideResponse ??
   Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({ code: "CNY", minorUnit: faker.number.int({ min: 0 }) }));
 
-export const getListFinanceCurrenciesResponseMock200 = (): CurrencyResponse[] =>
+export const getListFinanceCurrenciesResponseMock200 = (
+  overrideResponse?: CurrencyResponse[],
+): CurrencyResponse[] =>
+  overrideResponse ??
   Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
@@ -207,7 +213,10 @@ export const getListFinanceCurrenciesResponseMock503 = (
   ...overrideResponse,
 });
 
-export const getListFinanceLedgersResponseMock = (): LedgerResponse[] =>
+export const getListFinanceLedgersResponseMock = (
+  overrideResponse?: LedgerResponse[],
+): LedgerResponse[] =>
+  overrideResponse ??
   Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
@@ -216,7 +225,10 @@ export const getListFinanceLedgersResponseMock = (): LedgerResponse[] =>
     name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   }));
 
-export const getListFinanceLedgersResponseMock200 = (): LedgerResponse[] =>
+export const getListFinanceLedgersResponseMock200 = (
+  overrideResponse?: LedgerResponse[],
+): LedgerResponse[] =>
+  overrideResponse ??
   Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
@@ -692,7 +704,10 @@ export const getUpdateFinanceLedgerResponseMock503 = (
   ...overrideResponse,
 });
 
-export const getListFinanceAccountsResponseMock = (): AccountResponse[] =>
+export const getListFinanceAccountsResponseMock = (
+  overrideResponse?: AccountResponse[],
+): AccountResponse[] =>
+  overrideResponse ??
   Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
@@ -707,7 +722,10 @@ export const getListFinanceAccountsResponseMock = (): AccountResponse[] =>
     trackingStartDate: faker.date.past().toISOString().slice(0, 10),
   }));
 
-export const getListFinanceAccountsResponseMock200 = (): AccountResponse[] =>
+export const getListFinanceAccountsResponseMock200 = (
+  overrideResponse?: AccountResponse[],
+): AccountResponse[] =>
+  overrideResponse ??
   Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
@@ -5238,24 +5256,156 @@ export const getGetFinanceAdvanceResponseMock503 = (
   ...overrideResponse,
 });
 
-export const getListFinanceAdvanceCorrectionsResponseMock =
-  (): AdvanceCorrectionResponse[] =>
-    Array.from(
+export const getListFinanceAdvanceCorrectionsResponseMock = (
+  overrideResponse?: AdvanceCorrectionResponse[],
+): AdvanceCorrectionResponse[] =>
+  overrideResponse ??
+  Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    accountEffects: Array.from(
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      accountEffects: Array.from(
+      accountId: faker.string.uuid(),
+      balanceAfter: { amount: "12.34", currency: "CNY" },
+      balanceBefore: { amount: "12.34", currency: "CNY" },
+      nature: faker.helpers.arrayElement(["asset", "liability"] as const),
+    })),
+    actorId: faker.string.uuid(),
+    advanceId: faker.string.uuid(),
+    after: {
+      amount: { amount: "12.34", currency: "CNY" },
+      cancelled: faker.helpers.arrayElement([true, null]),
+      confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+      fundingAccountId: faker.string.uuid(),
+      hasConfirmedAllocations: faker.datatype.boolean(),
+      id: faker.string.uuid(),
+      ledgerId: faker.string.uuid(),
+      note: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
+      obligations: Array.from(
         { length: faker.number.int({ min: 1, max: 10 }) },
         (_, i) => i + 1,
       ).map(() => ({
-        accountId: faker.string.uuid(),
-        balanceAfter: { amount: "12.34", currency: "CNY" },
-        balanceBefore: { amount: "12.34", currency: "CNY" },
-        nature: faker.helpers.arrayElement(["asset", "liability"] as const),
+        advanceId: faker.string.uuid(),
+        cashPaid: { amount: "12.34", currency: "CNY" },
+        creditApplied: { amount: "12.34", currency: "CNY" },
+        forgiven: { amount: "12.34", currency: "CNY" },
+        id: faker.string.uuid(),
+        ledgerId: faker.string.uuid(),
+        participantId: faker.string.uuid(),
+        principal: { amount: "12.34", currency: "CNY" },
+        receivableAccountId: faker.string.uuid(),
+        remaining: { amount: "12.34", currency: "CNY" },
+        sourceDate: faker.date.past().toISOString().slice(0, 10),
       })),
-      actorId: faker.string.uuid(),
-      advanceId: faker.string.uuid(),
-      after: {
+      originalTransactionDate: faker.helpers.arrayElement([
+        faker.date.past().toISOString().slice(0, 10),
+        null,
+      ]),
+      ownerShare: { amount: "12.34", currency: "CNY" },
+      transactionDate: faker.date.past().toISOString().slice(0, 10),
+      transactionIds: Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => faker.string.uuid()),
+    },
+    appliedCreditOrigins: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        applications: Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          applicationTransactionId: faker.string.uuid(),
+          appliedAfter: { amount: "12.34", currency: "CNY" },
+          appliedBefore: { amount: "12.34", currency: "CNY" },
+          confirmationOrder: faker.number.int(),
+          obligationId: faker.string.uuid(),
+          originalApplied: { amount: "12.34", currency: "CNY" },
+          position: faker.number.int(),
+          released: { amount: "12.34", currency: "CNY" },
+          restatementTransactionId: faker.helpers.arrayElement([
+            faker.string.uuid(),
+            null,
+          ]),
+          settlementId: faker.string.uuid(),
+          transactionDate: faker.date.past().toISOString().slice(0, 10),
+        })),
+        availableAfter: { amount: "12.34", currency: "CNY" },
+        origin: {
+          amount: { amount: "12.34", currency: "CNY" },
+          available: { amount: "12.34", currency: "CNY" },
+          confirmationOrder: faker.number.int(),
+          confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+          hasReturnedCredit: faker.helpers.arrayElement([true, null]),
+          ledgerId: faker.string.uuid(),
+          liabilityAccountId: faker.string.uuid(),
+          participantId: faker.string.uuid(),
+          receivingAccountId: faker.string.uuid(),
+          settlementId: faker.string.uuid(),
+          transactionDate: faker.date.past().toISOString().slice(0, 10),
+          transactionId: faker.string.uuid(),
+        },
+        receiptAmount: { amount: "12.34", currency: "CNY" },
+        retainedAfter: { amount: "12.34", currency: "CNY" },
+        returns: Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          confirmationOrder: faker.number.int(),
+          originAmount: { amount: "12.34", currency: "CNY" },
+          payingAccountId: faker.string.uuid(),
+          position: faker.number.int(),
+          returnAmount: { amount: "12.34", currency: "CNY" },
+          settlementId: faker.string.uuid(),
+          transactionDate: faker.date.past().toISOString().slice(0, 10),
+          transactionId: faker.string.uuid(),
+        })),
+      })),
+      undefined,
+    ]),
+    before: faker.helpers.arrayElement([
+      {
+        amount: { amount: "12.34", currency: "CNY" },
+        cancelled: faker.helpers.arrayElement([true, null]),
+        confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+        fundingAccountId: faker.string.uuid(),
+        hasConfirmedAllocations: faker.datatype.boolean(),
+        id: faker.string.uuid(),
+        ledgerId: faker.string.uuid(),
+        note: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          null,
+        ]),
+        obligation: {
+          advanceId: faker.string.uuid(),
+          cashPaid: { amount: "12.34", currency: "CNY" },
+          creditApplied: { amount: "12.34", currency: "CNY" },
+          forgiven: { amount: "12.34", currency: "CNY" },
+          id: faker.string.uuid(),
+          ledgerId: faker.string.uuid(),
+          participantId: faker.string.uuid(),
+          principal: { amount: "12.34", currency: "CNY" },
+          receivableAccountId: faker.string.uuid(),
+          remaining: { amount: "12.34", currency: "CNY" },
+          sourceDate: faker.date.past().toISOString().slice(0, 10),
+        },
+        originalTransactionDate: faker.helpers.arrayElement([
+          faker.date.past().toISOString().slice(0, 10),
+          null,
+        ]),
+        ownerShare: { amount: "12.34", currency: "CNY" },
+        transactionDate: faker.date.past().toISOString().slice(0, 10),
+        transactionId: faker.string.uuid(),
+      },
+      {
         amount: { amount: "12.34", currency: "CNY" },
         cancelled: faker.helpers.arrayElement([true, null]),
         confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
@@ -5294,150 +5444,85 @@ export const getListFinanceAdvanceCorrectionsResponseMock =
           (_, i) => i + 1,
         ).map(() => faker.string.uuid()),
       },
-      appliedCreditOrigins: faker.helpers.arrayElement([
-        Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => ({
-          applications: Array.from(
+    ]),
+    cashReleases: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        cashAfter: { amount: "12.34", currency: "CNY" },
+        cashBefore: { amount: "12.34", currency: "CNY" },
+        confirmationOrder: faker.number.int(),
+        confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+        creditAccountId: faker.string.uuid(),
+        creditAfter: { amount: "12.34", currency: "CNY" },
+        creditBefore: { amount: "12.34", currency: "CNY" },
+        financialEffect: {
+          kind: faker.helpers.arrayElement([
+            "expense",
+            "internalTransfer",
+          ] as const),
+          movements: Array.from(
             { length: faker.number.int({ min: 1, max: 10 }) },
             (_, i) => i + 1,
           ).map(() => ({
-            applicationTransactionId: faker.string.uuid(),
-            appliedAfter: { amount: "12.34", currency: "CNY" },
-            appliedBefore: { amount: "12.34", currency: "CNY" },
-            confirmationOrder: faker.number.int(),
-            obligationId: faker.string.uuid(),
-            originalApplied: { amount: "12.34", currency: "CNY" },
-            position: faker.number.int(),
-            released: { amount: "12.34", currency: "CNY" },
-            restatementTransactionId: faker.helpers.arrayElement([
-              faker.string.uuid(),
-              null,
-            ]),
-            settlementId: faker.string.uuid(),
-            transactionDate: faker.date.past().toISOString().slice(0, 10),
-          })),
-          availableAfter: { amount: "12.34", currency: "CNY" },
-          origin: {
+            accountId: faker.string.uuid(),
             amount: { amount: "12.34", currency: "CNY" },
-            available: { amount: "12.34", currency: "CNY" },
-            confirmationOrder: faker.number.int(),
-            confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-            hasReturnedCredit: faker.helpers.arrayElement([true, null]),
-            ledgerId: faker.string.uuid(),
-            liabilityAccountId: faker.string.uuid(),
-            participantId: faker.string.uuid(),
-            receivingAccountId: faker.string.uuid(),
-            settlementId: faker.string.uuid(),
-            transactionDate: faker.date.past().toISOString().slice(0, 10),
-            transactionId: faker.string.uuid(),
-          },
-          receiptAmount: { amount: "12.34", currency: "CNY" },
-          retainedAfter: { amount: "12.34", currency: "CNY" },
-          returns: Array.from(
-            { length: faker.number.int({ min: 1, max: 10 }) },
-            (_, i) => i + 1,
-          ).map(() => ({
-            confirmationOrder: faker.number.int(),
-            originAmount: { amount: "12.34", currency: "CNY" },
-            payingAccountId: faker.string.uuid(),
-            position: faker.number.int(),
-            returnAmount: { amount: "12.34", currency: "CNY" },
-            settlementId: faker.string.uuid(),
-            transactionDate: faker.date.past().toISOString().slice(0, 10),
-            transactionId: faker.string.uuid(),
+            role: faker.helpers.arrayElement([
+              "source",
+              "destination",
+              "primary",
+            ] as const),
           })),
-        })),
-        undefined,
-      ]),
-      before: faker.helpers.arrayElement([
-        {
-          amount: { amount: "12.34", currency: "CNY" },
-          cancelled: faker.helpers.arrayElement([true, null]),
-          confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-          fundingAccountId: faker.string.uuid(),
-          hasConfirmedAllocations: faker.datatype.boolean(),
-          id: faker.string.uuid(),
-          ledgerId: faker.string.uuid(),
           note: faker.helpers.arrayElement([
             faker.string.alpha({ length: { min: 10, max: 20 } }),
             null,
           ]),
-          obligation: {
-            advanceId: faker.string.uuid(),
-            cashPaid: { amount: "12.34", currency: "CNY" },
-            creditApplied: { amount: "12.34", currency: "CNY" },
-            forgiven: { amount: "12.34", currency: "CNY" },
-            id: faker.string.uuid(),
-            ledgerId: faker.string.uuid(),
-            participantId: faker.string.uuid(),
-            principal: { amount: "12.34", currency: "CNY" },
-            receivableAccountId: faker.string.uuid(),
-            remaining: { amount: "12.34", currency: "CNY" },
-            sourceDate: faker.date.past().toISOString().slice(0, 10),
-          },
-          originalTransactionDate: faker.helpers.arrayElement([
-            faker.date.past().toISOString().slice(0, 10),
-            null,
-          ]),
-          ownerShare: { amount: "12.34", currency: "CNY" },
+          ownerExpense: { amount: "12.34", currency: "CNY" },
           transactionDate: faker.date.past().toISOString().slice(0, 10),
           transactionId: faker.string.uuid(),
         },
-        {
-          amount: { amount: "12.34", currency: "CNY" },
-          cancelled: faker.helpers.arrayElement([true, null]),
-          confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-          fundingAccountId: faker.string.uuid(),
-          hasConfirmedAllocations: faker.datatype.boolean(),
-          id: faker.string.uuid(),
-          ledgerId: faker.string.uuid(),
-          note: faker.helpers.arrayElement([
-            faker.string.alpha({ length: { min: 10, max: 20 } }),
-            null,
-          ]),
-          obligations: Array.from(
-            { length: faker.number.int({ min: 1, max: 10 }) },
-            (_, i) => i + 1,
-          ).map(() => ({
-            advanceId: faker.string.uuid(),
-            cashPaid: { amount: "12.34", currency: "CNY" },
-            creditApplied: { amount: "12.34", currency: "CNY" },
-            forgiven: { amount: "12.34", currency: "CNY" },
-            id: faker.string.uuid(),
-            ledgerId: faker.string.uuid(),
-            participantId: faker.string.uuid(),
-            principal: { amount: "12.34", currency: "CNY" },
-            receivableAccountId: faker.string.uuid(),
-            remaining: { amount: "12.34", currency: "CNY" },
-            sourceDate: faker.date.past().toISOString().slice(0, 10),
-          })),
-          originalTransactionDate: faker.helpers.arrayElement([
-            faker.date.past().toISOString().slice(0, 10),
-            null,
-          ]),
-          ownerShare: { amount: "12.34", currency: "CNY" },
-          transactionDate: faker.date.past().toISOString().slice(0, 10),
-          transactionIds: Array.from(
-            { length: faker.number.int({ min: 1, max: 10 }) },
-            (_, i) => i + 1,
-          ).map(() => faker.string.uuid()),
-        },
-      ]),
-      cashReleases: faker.helpers.arrayElement([
-        Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => ({
-          cashAfter: { amount: "12.34", currency: "CNY" },
-          cashBefore: { amount: "12.34", currency: "CNY" },
-          confirmationOrder: faker.number.int(),
-          confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-          creditAccountId: faker.string.uuid(),
-          creditAfter: { amount: "12.34", currency: "CNY" },
-          creditBefore: { amount: "12.34", currency: "CNY" },
-          financialEffect: {
+        obligationId: faker.string.uuid(),
+        payerParticipantId: faker.helpers.arrayElement([
+          faker.string.uuid(),
+          null,
+        ]),
+        position: faker.number.int(),
+        preservedSurplusIncome: faker.helpers.arrayElement([
+          {
+            amount: { amount: "12.34", currency: "CNY" },
+            categoryIds: Array.from(
+              { length: faker.number.int({ min: 1, max: 10 }) },
+              (_, i) => i + 1,
+            ).map(() => faker.string.uuid()),
+            transactionDate: faker.date.past().toISOString().slice(0, 10),
+            transactionId: faker.string.uuid(),
+          },
+          null,
+        ]),
+        receiptAmount: { amount: "12.34", currency: "CNY" },
+        receivingAccountId: faker.helpers.arrayElement([
+          faker.string.uuid(),
+          null,
+        ]),
+        released: { amount: "12.34", currency: "CNY" },
+        settlementId: faker.string.uuid(),
+        transactionDate: faker.date.past().toISOString().slice(0, 10),
+      })),
+      undefined,
+    ]),
+    confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+    creditApplications: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        applicationTransactionId: faker.string.uuid(),
+        appliedAfter: { amount: "12.34", currency: "CNY" },
+        appliedBefore: { amount: "12.34", currency: "CNY" },
+        confirmationOrder: faker.number.int(),
+        financialEffect: faker.helpers.arrayElement([
+          {
             kind: faker.helpers.arrayElement([
               "expense",
               "internalTransfer",
@@ -5462,38 +5547,135 @@ export const getListFinanceAdvanceCorrectionsResponseMock =
             transactionDate: faker.date.past().toISOString().slice(0, 10),
             transactionId: faker.string.uuid(),
           },
-          obligationId: faker.string.uuid(),
-          payerParticipantId: faker.helpers.arrayElement([
-            faker.string.uuid(),
-            null,
-          ]),
-          position: faker.number.int(),
-          preservedSurplusIncome: faker.helpers.arrayElement([
-            {
-              amount: { amount: "12.34", currency: "CNY" },
-              categoryIds: Array.from(
-                { length: faker.number.int({ min: 1, max: 10 }) },
-                (_, i) => i + 1,
-              ).map(() => faker.string.uuid()),
-              transactionDate: faker.date.past().toISOString().slice(0, 10),
-              transactionId: faker.string.uuid(),
-            },
-            null,
-          ]),
-          receiptAmount: { amount: "12.34", currency: "CNY" },
-          receivingAccountId: faker.helpers.arrayElement([
-            faker.string.uuid(),
-            null,
-          ]),
-          released: { amount: "12.34", currency: "CNY" },
+          null,
+        ]),
+        obligationId: faker.string.uuid(),
+        origin: {
+          amount: { amount: "12.34", currency: "CNY" },
+          available: { amount: "12.34", currency: "CNY" },
+          confirmationOrder: faker.number.int(),
+          confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+          hasReturnedCredit: faker.helpers.arrayElement([true, null]),
+          ledgerId: faker.string.uuid(),
+          liabilityAccountId: faker.string.uuid(),
+          participantId: faker.string.uuid(),
+          receivingAccountId: faker.string.uuid(),
           settlementId: faker.string.uuid(),
           transactionDate: faker.date.past().toISOString().slice(0, 10),
-        })),
-        undefined,
+          transactionId: faker.string.uuid(),
+        },
+        originalApplied: { amount: "12.34", currency: "CNY" },
+        position: faker.number.int(),
+        restored: { amount: "12.34", currency: "CNY" },
+        settlementId: faker.string.uuid(),
+        transactionDate: faker.date.past().toISOString().slice(0, 10),
+      })),
+      undefined,
+    ]),
+    debtorAttribution: faker.helpers.arrayElement([
+      {
+        correctedParticipantId: faker.string.uuid(),
+        originalParticipantId: faker.string.uuid(),
+      },
+      null,
+    ]),
+    financialEffectsAfter: Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      kind: faker.helpers.arrayElement([
+        "expense",
+        "internalTransfer",
+      ] as const),
+      movements: Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        accountId: faker.string.uuid(),
+        amount: { amount: "12.34", currency: "CNY" },
+        role: faker.helpers.arrayElement([
+          "source",
+          "destination",
+          "primary",
+        ] as const),
+      })),
+      note: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
       ]),
-      confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-      creditApplications: faker.helpers.arrayElement([
-        Array.from(
+      ownerExpense: { amount: "12.34", currency: "CNY" },
+      transactionDate: faker.date.past().toISOString().slice(0, 10),
+      transactionId: faker.string.uuid(),
+    })),
+    financialEffectsBefore: Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      kind: faker.helpers.arrayElement([
+        "expense",
+        "internalTransfer",
+      ] as const),
+      movements: Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        accountId: faker.string.uuid(),
+        amount: { amount: "12.34", currency: "CNY" },
+        role: faker.helpers.arrayElement([
+          "source",
+          "destination",
+          "primary",
+        ] as const),
+      })),
+      note: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
+      ownerExpense: { amount: "12.34", currency: "CNY" },
+      transactionDate: faker.date.past().toISOString().slice(0, 10),
+      transactionId: faker.string.uuid(),
+    })),
+    forgivenessRestatements: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        confirmationOrder: faker.number.int(),
+        expenseTransactionId: faker.string.uuid(),
+        forgivenAfter: { amount: "12.34", currency: "CNY" },
+        forgivenBefore: { amount: "12.34", currency: "CNY" },
+        obligationId: faker.string.uuid(),
+        originalForgiven: { amount: "12.34", currency: "CNY" },
+        position: faker.number.int(),
+        settlementId: faker.string.uuid(),
+        transactionDate: faker.date.past().toISOString().slice(0, 10),
+      })),
+      undefined,
+    ]),
+    fundingChanged: faker.datatype.boolean(),
+    id: faker.string.uuid(),
+    ledgerId: faker.string.uuid(),
+    participantPositions: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        availableCreditAfter: { amount: "12.34", currency: "CNY" },
+        availableCreditBefore: { amount: "12.34", currency: "CNY" },
+        outstandingReceivablesAfter: { amount: "12.34", currency: "CNY" },
+        outstandingReceivablesBefore: { amount: "12.34", currency: "CNY" },
+        participantId: faker.string.uuid(),
+      })),
+      undefined,
+    ]),
+    previewToken: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    returnedCreditOrigins: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        applications: Array.from(
           { length: faker.number.int({ min: 1, max: 10 }) },
           (_, i) => i + 1,
         ).map(() => ({
@@ -5501,233 +5683,203 @@ export const getListFinanceAdvanceCorrectionsResponseMock =
           appliedAfter: { amount: "12.34", currency: "CNY" },
           appliedBefore: { amount: "12.34", currency: "CNY" },
           confirmationOrder: faker.number.int(),
-          financialEffect: faker.helpers.arrayElement([
-            {
-              kind: faker.helpers.arrayElement([
-                "expense",
-                "internalTransfer",
-              ] as const),
-              movements: Array.from(
-                { length: faker.number.int({ min: 1, max: 10 }) },
-                (_, i) => i + 1,
-              ).map(() => ({
-                accountId: faker.string.uuid(),
-                amount: { amount: "12.34", currency: "CNY" },
-                role: faker.helpers.arrayElement([
-                  "source",
-                  "destination",
-                  "primary",
-                ] as const),
-              })),
-              note: faker.helpers.arrayElement([
-                faker.string.alpha({ length: { min: 10, max: 20 } }),
-                null,
-              ]),
-              ownerExpense: { amount: "12.34", currency: "CNY" },
-              transactionDate: faker.date.past().toISOString().slice(0, 10),
-              transactionId: faker.string.uuid(),
-            },
-            null,
-          ]),
           obligationId: faker.string.uuid(),
-          origin: {
-            amount: { amount: "12.34", currency: "CNY" },
-            available: { amount: "12.34", currency: "CNY" },
-            confirmationOrder: faker.number.int(),
-            confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-            hasReturnedCredit: faker.helpers.arrayElement([true, null]),
-            ledgerId: faker.string.uuid(),
-            liabilityAccountId: faker.string.uuid(),
-            participantId: faker.string.uuid(),
-            receivingAccountId: faker.string.uuid(),
-            settlementId: faker.string.uuid(),
-            transactionDate: faker.date.past().toISOString().slice(0, 10),
-            transactionId: faker.string.uuid(),
-          },
           originalApplied: { amount: "12.34", currency: "CNY" },
           position: faker.number.int(),
-          restored: { amount: "12.34", currency: "CNY" },
+          released: { amount: "12.34", currency: "CNY" },
+          restatementTransactionId: faker.helpers.arrayElement([
+            faker.string.uuid(),
+            null,
+          ]),
           settlementId: faker.string.uuid(),
           transactionDate: faker.date.past().toISOString().slice(0, 10),
         })),
-        undefined,
-      ]),
-      debtorAttribution: faker.helpers.arrayElement([
-        {
-          correctedParticipantId: faker.string.uuid(),
-          originalParticipantId: faker.string.uuid(),
+        availableAfter: { amount: "12.34", currency: "CNY" },
+        origin: {
+          amount: { amount: "12.34", currency: "CNY" },
+          available: { amount: "12.34", currency: "CNY" },
+          confirmationOrder: faker.number.int(),
+          confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+          hasReturnedCredit: faker.helpers.arrayElement([true, null]),
+          ledgerId: faker.string.uuid(),
+          liabilityAccountId: faker.string.uuid(),
+          participantId: faker.string.uuid(),
+          receivingAccountId: faker.string.uuid(),
+          settlementId: faker.string.uuid(),
+          transactionDate: faker.date.past().toISOString().slice(0, 10),
+          transactionId: faker.string.uuid(),
         },
-        null,
-      ]),
-      financialEffectsAfter: Array.from(
-        { length: faker.number.int({ min: 1, max: 10 }) },
-        (_, i) => i + 1,
-      ).map(() => ({
-        kind: faker.helpers.arrayElement([
-          "expense",
-          "internalTransfer",
-        ] as const),
-        movements: Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => ({
-          accountId: faker.string.uuid(),
-          amount: { amount: "12.34", currency: "CNY" },
-          role: faker.helpers.arrayElement([
-            "source",
-            "destination",
-            "primary",
-          ] as const),
-        })),
-        note: faker.helpers.arrayElement([
-          faker.string.alpha({ length: { min: 10, max: 20 } }),
-          null,
-        ]),
-        ownerExpense: { amount: "12.34", currency: "CNY" },
-        transactionDate: faker.date.past().toISOString().slice(0, 10),
-        transactionId: faker.string.uuid(),
-      })),
-      financialEffectsBefore: Array.from(
-        { length: faker.number.int({ min: 1, max: 10 }) },
-        (_, i) => i + 1,
-      ).map(() => ({
-        kind: faker.helpers.arrayElement([
-          "expense",
-          "internalTransfer",
-        ] as const),
-        movements: Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => ({
-          accountId: faker.string.uuid(),
-          amount: { amount: "12.34", currency: "CNY" },
-          role: faker.helpers.arrayElement([
-            "source",
-            "destination",
-            "primary",
-          ] as const),
-        })),
-        note: faker.helpers.arrayElement([
-          faker.string.alpha({ length: { min: 10, max: 20 } }),
-          null,
-        ]),
-        ownerExpense: { amount: "12.34", currency: "CNY" },
-        transactionDate: faker.date.past().toISOString().slice(0, 10),
-        transactionId: faker.string.uuid(),
-      })),
-      forgivenessRestatements: faker.helpers.arrayElement([
-        Array.from(
+        receiptAmount: { amount: "12.34", currency: "CNY" },
+        retainedAfter: { amount: "12.34", currency: "CNY" },
+        returns: Array.from(
           { length: faker.number.int({ min: 1, max: 10 }) },
           (_, i) => i + 1,
         ).map(() => ({
           confirmationOrder: faker.number.int(),
-          expenseTransactionId: faker.string.uuid(),
-          forgivenAfter: { amount: "12.34", currency: "CNY" },
-          forgivenBefore: { amount: "12.34", currency: "CNY" },
-          obligationId: faker.string.uuid(),
-          originalForgiven: { amount: "12.34", currency: "CNY" },
+          originAmount: { amount: "12.34", currency: "CNY" },
+          payingAccountId: faker.string.uuid(),
           position: faker.number.int(),
+          returnAmount: { amount: "12.34", currency: "CNY" },
           settlementId: faker.string.uuid(),
           transactionDate: faker.date.past().toISOString().slice(0, 10),
+          transactionId: faker.string.uuid(),
         })),
-        undefined,
-      ]),
-      fundingChanged: faker.datatype.boolean(),
-      id: faker.string.uuid(),
-      ledgerId: faker.string.uuid(),
-      participantPositions: faker.helpers.arrayElement([
-        Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => ({
-          availableCreditAfter: { amount: "12.34", currency: "CNY" },
-          availableCreditBefore: { amount: "12.34", currency: "CNY" },
-          outstandingReceivablesAfter: { amount: "12.34", currency: "CNY" },
-          outstandingReceivablesBefore: { amount: "12.34", currency: "CNY" },
-          participantId: faker.string.uuid(),
-        })),
-        undefined,
-      ]),
-      previewToken: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      returnedCreditOrigins: faker.helpers.arrayElement([
-        Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => ({
-          applications: Array.from(
-            { length: faker.number.int({ min: 1, max: 10 }) },
-            (_, i) => i + 1,
-          ).map(() => ({
-            applicationTransactionId: faker.string.uuid(),
-            appliedAfter: { amount: "12.34", currency: "CNY" },
-            appliedBefore: { amount: "12.34", currency: "CNY" },
-            confirmationOrder: faker.number.int(),
-            obligationId: faker.string.uuid(),
-            originalApplied: { amount: "12.34", currency: "CNY" },
-            position: faker.number.int(),
-            released: { amount: "12.34", currency: "CNY" },
-            restatementTransactionId: faker.helpers.arrayElement([
-              faker.string.uuid(),
-              null,
-            ]),
-            settlementId: faker.string.uuid(),
-            transactionDate: faker.date.past().toISOString().slice(0, 10),
-          })),
-          availableAfter: { amount: "12.34", currency: "CNY" },
-          origin: {
-            amount: { amount: "12.34", currency: "CNY" },
-            available: { amount: "12.34", currency: "CNY" },
-            confirmationOrder: faker.number.int(),
-            confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-            hasReturnedCredit: faker.helpers.arrayElement([true, null]),
-            ledgerId: faker.string.uuid(),
-            liabilityAccountId: faker.string.uuid(),
-            participantId: faker.string.uuid(),
-            receivingAccountId: faker.string.uuid(),
-            settlementId: faker.string.uuid(),
-            transactionDate: faker.date.past().toISOString().slice(0, 10),
-            transactionId: faker.string.uuid(),
-          },
-          receiptAmount: { amount: "12.34", currency: "CNY" },
-          retainedAfter: { amount: "12.34", currency: "CNY" },
-          returns: Array.from(
-            { length: faker.number.int({ min: 1, max: 10 }) },
-            (_, i) => i + 1,
-          ).map(() => ({
-            confirmationOrder: faker.number.int(),
-            originAmount: { amount: "12.34", currency: "CNY" },
-            payingAccountId: faker.string.uuid(),
-            position: faker.number.int(),
-            returnAmount: { amount: "12.34", currency: "CNY" },
-            settlementId: faker.string.uuid(),
-            transactionDate: faker.date.past().toISOString().slice(0, 10),
-            transactionId: faker.string.uuid(),
-          })),
-        })),
-        undefined,
-      ]),
-      revision: faker.number.int(),
-    }));
+      })),
+      undefined,
+    ]),
+    revision: faker.number.int(),
+  }));
 
-export const getListFinanceAdvanceCorrectionsResponseMock200 =
-  (): AdvanceCorrectionResponse[] =>
-    Array.from(
+export const getListFinanceAdvanceCorrectionsResponseMock200 = (
+  overrideResponse?: AdvanceCorrectionResponse[],
+): AdvanceCorrectionResponse[] =>
+  overrideResponse ??
+  Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    accountEffects: Array.from(
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      accountEffects: Array.from(
+      accountId: faker.string.uuid(),
+      balanceAfter: { amount: "12.34", currency: "CNY" },
+      balanceBefore: { amount: "12.34", currency: "CNY" },
+      nature: faker.helpers.arrayElement(["asset", "liability"] as const),
+    })),
+    actorId: faker.string.uuid(),
+    advanceId: faker.string.uuid(),
+    after: {
+      amount: { amount: "12.34", currency: "CNY" },
+      cancelled: faker.helpers.arrayElement([true, null]),
+      confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+      fundingAccountId: faker.string.uuid(),
+      hasConfirmedAllocations: faker.datatype.boolean(),
+      id: faker.string.uuid(),
+      ledgerId: faker.string.uuid(),
+      note: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
+      obligations: Array.from(
         { length: faker.number.int({ min: 1, max: 10 }) },
         (_, i) => i + 1,
       ).map(() => ({
-        accountId: faker.string.uuid(),
-        balanceAfter: { amount: "12.34", currency: "CNY" },
-        balanceBefore: { amount: "12.34", currency: "CNY" },
-        nature: faker.helpers.arrayElement(["asset", "liability"] as const),
+        advanceId: faker.string.uuid(),
+        cashPaid: { amount: "12.34", currency: "CNY" },
+        creditApplied: { amount: "12.34", currency: "CNY" },
+        forgiven: { amount: "12.34", currency: "CNY" },
+        id: faker.string.uuid(),
+        ledgerId: faker.string.uuid(),
+        participantId: faker.string.uuid(),
+        principal: { amount: "12.34", currency: "CNY" },
+        receivableAccountId: faker.string.uuid(),
+        remaining: { amount: "12.34", currency: "CNY" },
+        sourceDate: faker.date.past().toISOString().slice(0, 10),
       })),
-      actorId: faker.string.uuid(),
-      advanceId: faker.string.uuid(),
-      after: {
+      originalTransactionDate: faker.helpers.arrayElement([
+        faker.date.past().toISOString().slice(0, 10),
+        null,
+      ]),
+      ownerShare: { amount: "12.34", currency: "CNY" },
+      transactionDate: faker.date.past().toISOString().slice(0, 10),
+      transactionIds: Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => faker.string.uuid()),
+    },
+    appliedCreditOrigins: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        applications: Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          applicationTransactionId: faker.string.uuid(),
+          appliedAfter: { amount: "12.34", currency: "CNY" },
+          appliedBefore: { amount: "12.34", currency: "CNY" },
+          confirmationOrder: faker.number.int(),
+          obligationId: faker.string.uuid(),
+          originalApplied: { amount: "12.34", currency: "CNY" },
+          position: faker.number.int(),
+          released: { amount: "12.34", currency: "CNY" },
+          restatementTransactionId: faker.helpers.arrayElement([
+            faker.string.uuid(),
+            null,
+          ]),
+          settlementId: faker.string.uuid(),
+          transactionDate: faker.date.past().toISOString().slice(0, 10),
+        })),
+        availableAfter: { amount: "12.34", currency: "CNY" },
+        origin: {
+          amount: { amount: "12.34", currency: "CNY" },
+          available: { amount: "12.34", currency: "CNY" },
+          confirmationOrder: faker.number.int(),
+          confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+          hasReturnedCredit: faker.helpers.arrayElement([true, null]),
+          ledgerId: faker.string.uuid(),
+          liabilityAccountId: faker.string.uuid(),
+          participantId: faker.string.uuid(),
+          receivingAccountId: faker.string.uuid(),
+          settlementId: faker.string.uuid(),
+          transactionDate: faker.date.past().toISOString().slice(0, 10),
+          transactionId: faker.string.uuid(),
+        },
+        receiptAmount: { amount: "12.34", currency: "CNY" },
+        retainedAfter: { amount: "12.34", currency: "CNY" },
+        returns: Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          confirmationOrder: faker.number.int(),
+          originAmount: { amount: "12.34", currency: "CNY" },
+          payingAccountId: faker.string.uuid(),
+          position: faker.number.int(),
+          returnAmount: { amount: "12.34", currency: "CNY" },
+          settlementId: faker.string.uuid(),
+          transactionDate: faker.date.past().toISOString().slice(0, 10),
+          transactionId: faker.string.uuid(),
+        })),
+      })),
+      undefined,
+    ]),
+    before: faker.helpers.arrayElement([
+      {
+        amount: { amount: "12.34", currency: "CNY" },
+        cancelled: faker.helpers.arrayElement([true, null]),
+        confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+        fundingAccountId: faker.string.uuid(),
+        hasConfirmedAllocations: faker.datatype.boolean(),
+        id: faker.string.uuid(),
+        ledgerId: faker.string.uuid(),
+        note: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          null,
+        ]),
+        obligation: {
+          advanceId: faker.string.uuid(),
+          cashPaid: { amount: "12.34", currency: "CNY" },
+          creditApplied: { amount: "12.34", currency: "CNY" },
+          forgiven: { amount: "12.34", currency: "CNY" },
+          id: faker.string.uuid(),
+          ledgerId: faker.string.uuid(),
+          participantId: faker.string.uuid(),
+          principal: { amount: "12.34", currency: "CNY" },
+          receivableAccountId: faker.string.uuid(),
+          remaining: { amount: "12.34", currency: "CNY" },
+          sourceDate: faker.date.past().toISOString().slice(0, 10),
+        },
+        originalTransactionDate: faker.helpers.arrayElement([
+          faker.date.past().toISOString().slice(0, 10),
+          null,
+        ]),
+        ownerShare: { amount: "12.34", currency: "CNY" },
+        transactionDate: faker.date.past().toISOString().slice(0, 10),
+        transactionId: faker.string.uuid(),
+      },
+      {
         amount: { amount: "12.34", currency: "CNY" },
         cancelled: faker.helpers.arrayElement([true, null]),
         confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
@@ -5766,150 +5918,85 @@ export const getListFinanceAdvanceCorrectionsResponseMock200 =
           (_, i) => i + 1,
         ).map(() => faker.string.uuid()),
       },
-      appliedCreditOrigins: faker.helpers.arrayElement([
-        Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => ({
-          applications: Array.from(
+    ]),
+    cashReleases: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        cashAfter: { amount: "12.34", currency: "CNY" },
+        cashBefore: { amount: "12.34", currency: "CNY" },
+        confirmationOrder: faker.number.int(),
+        confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+        creditAccountId: faker.string.uuid(),
+        creditAfter: { amount: "12.34", currency: "CNY" },
+        creditBefore: { amount: "12.34", currency: "CNY" },
+        financialEffect: {
+          kind: faker.helpers.arrayElement([
+            "expense",
+            "internalTransfer",
+          ] as const),
+          movements: Array.from(
             { length: faker.number.int({ min: 1, max: 10 }) },
             (_, i) => i + 1,
           ).map(() => ({
-            applicationTransactionId: faker.string.uuid(),
-            appliedAfter: { amount: "12.34", currency: "CNY" },
-            appliedBefore: { amount: "12.34", currency: "CNY" },
-            confirmationOrder: faker.number.int(),
-            obligationId: faker.string.uuid(),
-            originalApplied: { amount: "12.34", currency: "CNY" },
-            position: faker.number.int(),
-            released: { amount: "12.34", currency: "CNY" },
-            restatementTransactionId: faker.helpers.arrayElement([
-              faker.string.uuid(),
-              null,
-            ]),
-            settlementId: faker.string.uuid(),
-            transactionDate: faker.date.past().toISOString().slice(0, 10),
-          })),
-          availableAfter: { amount: "12.34", currency: "CNY" },
-          origin: {
+            accountId: faker.string.uuid(),
             amount: { amount: "12.34", currency: "CNY" },
-            available: { amount: "12.34", currency: "CNY" },
-            confirmationOrder: faker.number.int(),
-            confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-            hasReturnedCredit: faker.helpers.arrayElement([true, null]),
-            ledgerId: faker.string.uuid(),
-            liabilityAccountId: faker.string.uuid(),
-            participantId: faker.string.uuid(),
-            receivingAccountId: faker.string.uuid(),
-            settlementId: faker.string.uuid(),
-            transactionDate: faker.date.past().toISOString().slice(0, 10),
-            transactionId: faker.string.uuid(),
-          },
-          receiptAmount: { amount: "12.34", currency: "CNY" },
-          retainedAfter: { amount: "12.34", currency: "CNY" },
-          returns: Array.from(
-            { length: faker.number.int({ min: 1, max: 10 }) },
-            (_, i) => i + 1,
-          ).map(() => ({
-            confirmationOrder: faker.number.int(),
-            originAmount: { amount: "12.34", currency: "CNY" },
-            payingAccountId: faker.string.uuid(),
-            position: faker.number.int(),
-            returnAmount: { amount: "12.34", currency: "CNY" },
-            settlementId: faker.string.uuid(),
-            transactionDate: faker.date.past().toISOString().slice(0, 10),
-            transactionId: faker.string.uuid(),
+            role: faker.helpers.arrayElement([
+              "source",
+              "destination",
+              "primary",
+            ] as const),
           })),
-        })),
-        undefined,
-      ]),
-      before: faker.helpers.arrayElement([
-        {
-          amount: { amount: "12.34", currency: "CNY" },
-          cancelled: faker.helpers.arrayElement([true, null]),
-          confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-          fundingAccountId: faker.string.uuid(),
-          hasConfirmedAllocations: faker.datatype.boolean(),
-          id: faker.string.uuid(),
-          ledgerId: faker.string.uuid(),
           note: faker.helpers.arrayElement([
             faker.string.alpha({ length: { min: 10, max: 20 } }),
             null,
           ]),
-          obligation: {
-            advanceId: faker.string.uuid(),
-            cashPaid: { amount: "12.34", currency: "CNY" },
-            creditApplied: { amount: "12.34", currency: "CNY" },
-            forgiven: { amount: "12.34", currency: "CNY" },
-            id: faker.string.uuid(),
-            ledgerId: faker.string.uuid(),
-            participantId: faker.string.uuid(),
-            principal: { amount: "12.34", currency: "CNY" },
-            receivableAccountId: faker.string.uuid(),
-            remaining: { amount: "12.34", currency: "CNY" },
-            sourceDate: faker.date.past().toISOString().slice(0, 10),
-          },
-          originalTransactionDate: faker.helpers.arrayElement([
-            faker.date.past().toISOString().slice(0, 10),
-            null,
-          ]),
-          ownerShare: { amount: "12.34", currency: "CNY" },
+          ownerExpense: { amount: "12.34", currency: "CNY" },
           transactionDate: faker.date.past().toISOString().slice(0, 10),
           transactionId: faker.string.uuid(),
         },
-        {
-          amount: { amount: "12.34", currency: "CNY" },
-          cancelled: faker.helpers.arrayElement([true, null]),
-          confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-          fundingAccountId: faker.string.uuid(),
-          hasConfirmedAllocations: faker.datatype.boolean(),
-          id: faker.string.uuid(),
-          ledgerId: faker.string.uuid(),
-          note: faker.helpers.arrayElement([
-            faker.string.alpha({ length: { min: 10, max: 20 } }),
-            null,
-          ]),
-          obligations: Array.from(
-            { length: faker.number.int({ min: 1, max: 10 }) },
-            (_, i) => i + 1,
-          ).map(() => ({
-            advanceId: faker.string.uuid(),
-            cashPaid: { amount: "12.34", currency: "CNY" },
-            creditApplied: { amount: "12.34", currency: "CNY" },
-            forgiven: { amount: "12.34", currency: "CNY" },
-            id: faker.string.uuid(),
-            ledgerId: faker.string.uuid(),
-            participantId: faker.string.uuid(),
-            principal: { amount: "12.34", currency: "CNY" },
-            receivableAccountId: faker.string.uuid(),
-            remaining: { amount: "12.34", currency: "CNY" },
-            sourceDate: faker.date.past().toISOString().slice(0, 10),
-          })),
-          originalTransactionDate: faker.helpers.arrayElement([
-            faker.date.past().toISOString().slice(0, 10),
-            null,
-          ]),
-          ownerShare: { amount: "12.34", currency: "CNY" },
-          transactionDate: faker.date.past().toISOString().slice(0, 10),
-          transactionIds: Array.from(
-            { length: faker.number.int({ min: 1, max: 10 }) },
-            (_, i) => i + 1,
-          ).map(() => faker.string.uuid()),
-        },
-      ]),
-      cashReleases: faker.helpers.arrayElement([
-        Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => ({
-          cashAfter: { amount: "12.34", currency: "CNY" },
-          cashBefore: { amount: "12.34", currency: "CNY" },
-          confirmationOrder: faker.number.int(),
-          confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-          creditAccountId: faker.string.uuid(),
-          creditAfter: { amount: "12.34", currency: "CNY" },
-          creditBefore: { amount: "12.34", currency: "CNY" },
-          financialEffect: {
+        obligationId: faker.string.uuid(),
+        payerParticipantId: faker.helpers.arrayElement([
+          faker.string.uuid(),
+          null,
+        ]),
+        position: faker.number.int(),
+        preservedSurplusIncome: faker.helpers.arrayElement([
+          {
+            amount: { amount: "12.34", currency: "CNY" },
+            categoryIds: Array.from(
+              { length: faker.number.int({ min: 1, max: 10 }) },
+              (_, i) => i + 1,
+            ).map(() => faker.string.uuid()),
+            transactionDate: faker.date.past().toISOString().slice(0, 10),
+            transactionId: faker.string.uuid(),
+          },
+          null,
+        ]),
+        receiptAmount: { amount: "12.34", currency: "CNY" },
+        receivingAccountId: faker.helpers.arrayElement([
+          faker.string.uuid(),
+          null,
+        ]),
+        released: { amount: "12.34", currency: "CNY" },
+        settlementId: faker.string.uuid(),
+        transactionDate: faker.date.past().toISOString().slice(0, 10),
+      })),
+      undefined,
+    ]),
+    confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+    creditApplications: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        applicationTransactionId: faker.string.uuid(),
+        appliedAfter: { amount: "12.34", currency: "CNY" },
+        appliedBefore: { amount: "12.34", currency: "CNY" },
+        confirmationOrder: faker.number.int(),
+        financialEffect: faker.helpers.arrayElement([
+          {
             kind: faker.helpers.arrayElement([
               "expense",
               "internalTransfer",
@@ -5934,38 +6021,135 @@ export const getListFinanceAdvanceCorrectionsResponseMock200 =
             transactionDate: faker.date.past().toISOString().slice(0, 10),
             transactionId: faker.string.uuid(),
           },
-          obligationId: faker.string.uuid(),
-          payerParticipantId: faker.helpers.arrayElement([
-            faker.string.uuid(),
-            null,
-          ]),
-          position: faker.number.int(),
-          preservedSurplusIncome: faker.helpers.arrayElement([
-            {
-              amount: { amount: "12.34", currency: "CNY" },
-              categoryIds: Array.from(
-                { length: faker.number.int({ min: 1, max: 10 }) },
-                (_, i) => i + 1,
-              ).map(() => faker.string.uuid()),
-              transactionDate: faker.date.past().toISOString().slice(0, 10),
-              transactionId: faker.string.uuid(),
-            },
-            null,
-          ]),
-          receiptAmount: { amount: "12.34", currency: "CNY" },
-          receivingAccountId: faker.helpers.arrayElement([
-            faker.string.uuid(),
-            null,
-          ]),
-          released: { amount: "12.34", currency: "CNY" },
+          null,
+        ]),
+        obligationId: faker.string.uuid(),
+        origin: {
+          amount: { amount: "12.34", currency: "CNY" },
+          available: { amount: "12.34", currency: "CNY" },
+          confirmationOrder: faker.number.int(),
+          confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+          hasReturnedCredit: faker.helpers.arrayElement([true, null]),
+          ledgerId: faker.string.uuid(),
+          liabilityAccountId: faker.string.uuid(),
+          participantId: faker.string.uuid(),
+          receivingAccountId: faker.string.uuid(),
           settlementId: faker.string.uuid(),
           transactionDate: faker.date.past().toISOString().slice(0, 10),
-        })),
-        undefined,
+          transactionId: faker.string.uuid(),
+        },
+        originalApplied: { amount: "12.34", currency: "CNY" },
+        position: faker.number.int(),
+        restored: { amount: "12.34", currency: "CNY" },
+        settlementId: faker.string.uuid(),
+        transactionDate: faker.date.past().toISOString().slice(0, 10),
+      })),
+      undefined,
+    ]),
+    debtorAttribution: faker.helpers.arrayElement([
+      {
+        correctedParticipantId: faker.string.uuid(),
+        originalParticipantId: faker.string.uuid(),
+      },
+      null,
+    ]),
+    financialEffectsAfter: Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      kind: faker.helpers.arrayElement([
+        "expense",
+        "internalTransfer",
+      ] as const),
+      movements: Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        accountId: faker.string.uuid(),
+        amount: { amount: "12.34", currency: "CNY" },
+        role: faker.helpers.arrayElement([
+          "source",
+          "destination",
+          "primary",
+        ] as const),
+      })),
+      note: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
       ]),
-      confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-      creditApplications: faker.helpers.arrayElement([
-        Array.from(
+      ownerExpense: { amount: "12.34", currency: "CNY" },
+      transactionDate: faker.date.past().toISOString().slice(0, 10),
+      transactionId: faker.string.uuid(),
+    })),
+    financialEffectsBefore: Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      kind: faker.helpers.arrayElement([
+        "expense",
+        "internalTransfer",
+      ] as const),
+      movements: Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        accountId: faker.string.uuid(),
+        amount: { amount: "12.34", currency: "CNY" },
+        role: faker.helpers.arrayElement([
+          "source",
+          "destination",
+          "primary",
+        ] as const),
+      })),
+      note: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
+      ownerExpense: { amount: "12.34", currency: "CNY" },
+      transactionDate: faker.date.past().toISOString().slice(0, 10),
+      transactionId: faker.string.uuid(),
+    })),
+    forgivenessRestatements: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        confirmationOrder: faker.number.int(),
+        expenseTransactionId: faker.string.uuid(),
+        forgivenAfter: { amount: "12.34", currency: "CNY" },
+        forgivenBefore: { amount: "12.34", currency: "CNY" },
+        obligationId: faker.string.uuid(),
+        originalForgiven: { amount: "12.34", currency: "CNY" },
+        position: faker.number.int(),
+        settlementId: faker.string.uuid(),
+        transactionDate: faker.date.past().toISOString().slice(0, 10),
+      })),
+      undefined,
+    ]),
+    fundingChanged: faker.datatype.boolean(),
+    id: faker.string.uuid(),
+    ledgerId: faker.string.uuid(),
+    participantPositions: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        availableCreditAfter: { amount: "12.34", currency: "CNY" },
+        availableCreditBefore: { amount: "12.34", currency: "CNY" },
+        outstandingReceivablesAfter: { amount: "12.34", currency: "CNY" },
+        outstandingReceivablesBefore: { amount: "12.34", currency: "CNY" },
+        participantId: faker.string.uuid(),
+      })),
+      undefined,
+    ]),
+    previewToken: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    returnedCreditOrigins: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        applications: Array.from(
           { length: faker.number.int({ min: 1, max: 10 }) },
           (_, i) => i + 1,
         ).map(() => ({
@@ -5973,214 +6157,52 @@ export const getListFinanceAdvanceCorrectionsResponseMock200 =
           appliedAfter: { amount: "12.34", currency: "CNY" },
           appliedBefore: { amount: "12.34", currency: "CNY" },
           confirmationOrder: faker.number.int(),
-          financialEffect: faker.helpers.arrayElement([
-            {
-              kind: faker.helpers.arrayElement([
-                "expense",
-                "internalTransfer",
-              ] as const),
-              movements: Array.from(
-                { length: faker.number.int({ min: 1, max: 10 }) },
-                (_, i) => i + 1,
-              ).map(() => ({
-                accountId: faker.string.uuid(),
-                amount: { amount: "12.34", currency: "CNY" },
-                role: faker.helpers.arrayElement([
-                  "source",
-                  "destination",
-                  "primary",
-                ] as const),
-              })),
-              note: faker.helpers.arrayElement([
-                faker.string.alpha({ length: { min: 10, max: 20 } }),
-                null,
-              ]),
-              ownerExpense: { amount: "12.34", currency: "CNY" },
-              transactionDate: faker.date.past().toISOString().slice(0, 10),
-              transactionId: faker.string.uuid(),
-            },
-            null,
-          ]),
           obligationId: faker.string.uuid(),
-          origin: {
-            amount: { amount: "12.34", currency: "CNY" },
-            available: { amount: "12.34", currency: "CNY" },
-            confirmationOrder: faker.number.int(),
-            confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-            hasReturnedCredit: faker.helpers.arrayElement([true, null]),
-            ledgerId: faker.string.uuid(),
-            liabilityAccountId: faker.string.uuid(),
-            participantId: faker.string.uuid(),
-            receivingAccountId: faker.string.uuid(),
-            settlementId: faker.string.uuid(),
-            transactionDate: faker.date.past().toISOString().slice(0, 10),
-            transactionId: faker.string.uuid(),
-          },
           originalApplied: { amount: "12.34", currency: "CNY" },
           position: faker.number.int(),
-          restored: { amount: "12.34", currency: "CNY" },
+          released: { amount: "12.34", currency: "CNY" },
+          restatementTransactionId: faker.helpers.arrayElement([
+            faker.string.uuid(),
+            null,
+          ]),
           settlementId: faker.string.uuid(),
           transactionDate: faker.date.past().toISOString().slice(0, 10),
         })),
-        undefined,
-      ]),
-      debtorAttribution: faker.helpers.arrayElement([
-        {
-          correctedParticipantId: faker.string.uuid(),
-          originalParticipantId: faker.string.uuid(),
+        availableAfter: { amount: "12.34", currency: "CNY" },
+        origin: {
+          amount: { amount: "12.34", currency: "CNY" },
+          available: { amount: "12.34", currency: "CNY" },
+          confirmationOrder: faker.number.int(),
+          confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+          hasReturnedCredit: faker.helpers.arrayElement([true, null]),
+          ledgerId: faker.string.uuid(),
+          liabilityAccountId: faker.string.uuid(),
+          participantId: faker.string.uuid(),
+          receivingAccountId: faker.string.uuid(),
+          settlementId: faker.string.uuid(),
+          transactionDate: faker.date.past().toISOString().slice(0, 10),
+          transactionId: faker.string.uuid(),
         },
-        null,
-      ]),
-      financialEffectsAfter: Array.from(
-        { length: faker.number.int({ min: 1, max: 10 }) },
-        (_, i) => i + 1,
-      ).map(() => ({
-        kind: faker.helpers.arrayElement([
-          "expense",
-          "internalTransfer",
-        ] as const),
-        movements: Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => ({
-          accountId: faker.string.uuid(),
-          amount: { amount: "12.34", currency: "CNY" },
-          role: faker.helpers.arrayElement([
-            "source",
-            "destination",
-            "primary",
-          ] as const),
-        })),
-        note: faker.helpers.arrayElement([
-          faker.string.alpha({ length: { min: 10, max: 20 } }),
-          null,
-        ]),
-        ownerExpense: { amount: "12.34", currency: "CNY" },
-        transactionDate: faker.date.past().toISOString().slice(0, 10),
-        transactionId: faker.string.uuid(),
-      })),
-      financialEffectsBefore: Array.from(
-        { length: faker.number.int({ min: 1, max: 10 }) },
-        (_, i) => i + 1,
-      ).map(() => ({
-        kind: faker.helpers.arrayElement([
-          "expense",
-          "internalTransfer",
-        ] as const),
-        movements: Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => ({
-          accountId: faker.string.uuid(),
-          amount: { amount: "12.34", currency: "CNY" },
-          role: faker.helpers.arrayElement([
-            "source",
-            "destination",
-            "primary",
-          ] as const),
-        })),
-        note: faker.helpers.arrayElement([
-          faker.string.alpha({ length: { min: 10, max: 20 } }),
-          null,
-        ]),
-        ownerExpense: { amount: "12.34", currency: "CNY" },
-        transactionDate: faker.date.past().toISOString().slice(0, 10),
-        transactionId: faker.string.uuid(),
-      })),
-      forgivenessRestatements: faker.helpers.arrayElement([
-        Array.from(
+        receiptAmount: { amount: "12.34", currency: "CNY" },
+        retainedAfter: { amount: "12.34", currency: "CNY" },
+        returns: Array.from(
           { length: faker.number.int({ min: 1, max: 10 }) },
           (_, i) => i + 1,
         ).map(() => ({
           confirmationOrder: faker.number.int(),
-          expenseTransactionId: faker.string.uuid(),
-          forgivenAfter: { amount: "12.34", currency: "CNY" },
-          forgivenBefore: { amount: "12.34", currency: "CNY" },
-          obligationId: faker.string.uuid(),
-          originalForgiven: { amount: "12.34", currency: "CNY" },
+          originAmount: { amount: "12.34", currency: "CNY" },
+          payingAccountId: faker.string.uuid(),
           position: faker.number.int(),
+          returnAmount: { amount: "12.34", currency: "CNY" },
           settlementId: faker.string.uuid(),
           transactionDate: faker.date.past().toISOString().slice(0, 10),
+          transactionId: faker.string.uuid(),
         })),
-        undefined,
-      ]),
-      fundingChanged: faker.datatype.boolean(),
-      id: faker.string.uuid(),
-      ledgerId: faker.string.uuid(),
-      participantPositions: faker.helpers.arrayElement([
-        Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => ({
-          availableCreditAfter: { amount: "12.34", currency: "CNY" },
-          availableCreditBefore: { amount: "12.34", currency: "CNY" },
-          outstandingReceivablesAfter: { amount: "12.34", currency: "CNY" },
-          outstandingReceivablesBefore: { amount: "12.34", currency: "CNY" },
-          participantId: faker.string.uuid(),
-        })),
-        undefined,
-      ]),
-      previewToken: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      returnedCreditOrigins: faker.helpers.arrayElement([
-        Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => ({
-          applications: Array.from(
-            { length: faker.number.int({ min: 1, max: 10 }) },
-            (_, i) => i + 1,
-          ).map(() => ({
-            applicationTransactionId: faker.string.uuid(),
-            appliedAfter: { amount: "12.34", currency: "CNY" },
-            appliedBefore: { amount: "12.34", currency: "CNY" },
-            confirmationOrder: faker.number.int(),
-            obligationId: faker.string.uuid(),
-            originalApplied: { amount: "12.34", currency: "CNY" },
-            position: faker.number.int(),
-            released: { amount: "12.34", currency: "CNY" },
-            restatementTransactionId: faker.helpers.arrayElement([
-              faker.string.uuid(),
-              null,
-            ]),
-            settlementId: faker.string.uuid(),
-            transactionDate: faker.date.past().toISOString().slice(0, 10),
-          })),
-          availableAfter: { amount: "12.34", currency: "CNY" },
-          origin: {
-            amount: { amount: "12.34", currency: "CNY" },
-            available: { amount: "12.34", currency: "CNY" },
-            confirmationOrder: faker.number.int(),
-            confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-            hasReturnedCredit: faker.helpers.arrayElement([true, null]),
-            ledgerId: faker.string.uuid(),
-            liabilityAccountId: faker.string.uuid(),
-            participantId: faker.string.uuid(),
-            receivingAccountId: faker.string.uuid(),
-            settlementId: faker.string.uuid(),
-            transactionDate: faker.date.past().toISOString().slice(0, 10),
-            transactionId: faker.string.uuid(),
-          },
-          receiptAmount: { amount: "12.34", currency: "CNY" },
-          retainedAfter: { amount: "12.34", currency: "CNY" },
-          returns: Array.from(
-            { length: faker.number.int({ min: 1, max: 10 }) },
-            (_, i) => i + 1,
-          ).map(() => ({
-            confirmationOrder: faker.number.int(),
-            originAmount: { amount: "12.34", currency: "CNY" },
-            payingAccountId: faker.string.uuid(),
-            position: faker.number.int(),
-            returnAmount: { amount: "12.34", currency: "CNY" },
-            settlementId: faker.string.uuid(),
-            transactionDate: faker.date.past().toISOString().slice(0, 10),
-            transactionId: faker.string.uuid(),
-          })),
-        })),
-        undefined,
-      ]),
-      revision: faker.number.int(),
-    }));
+      })),
+      undefined,
+    ]),
+    revision: faker.number.int(),
+  }));
 
 export const getListFinanceAdvanceCorrectionsResponseMock403 = (
   overrideResponse: Partial<Extract<ProblemDetails, object>> = {},
@@ -6856,7 +6878,10 @@ export const getReplaceBalanceAdjustmentResponseMock503 = (
   ...overrideResponse,
 });
 
-export const getListFinanceCategoriesResponseMock = (): CategoryResponse[] =>
+export const getListFinanceCategoriesResponseMock = (
+  overrideResponse?: CategoryResponse[],
+): CategoryResponse[] =>
+  overrideResponse ??
   Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
@@ -6866,7 +6891,10 @@ export const getListFinanceCategoriesResponseMock = (): CategoryResponse[] =>
     status: faker.helpers.arrayElement(["active", "archived"] as const),
   }));
 
-export const getListFinanceCategoriesResponseMock200 = (): CategoryResponse[] =>
+export const getListFinanceCategoriesResponseMock200 = (
+  overrideResponse?: CategoryResponse[],
+): CategoryResponse[] =>
+  overrideResponse ??
   Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
@@ -7889,29 +7917,33 @@ export const getGetFinanceOverviewResponseMock503 = (
   ...overrideResponse,
 });
 
-export const getListFinanceParticipantsResponseMock =
-  (): ParticipantResponse[] =>
-    Array.from(
-      { length: faker.number.int({ min: 1, max: 10 }) },
-      (_, i) => i + 1,
-    ).map(() => ({
-      id: faker.string.uuid(),
-      ledgerId: faker.string.uuid(),
-      name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      status: faker.helpers.arrayElement(["active", "archived"] as const),
-    }));
+export const getListFinanceParticipantsResponseMock = (
+  overrideResponse?: ParticipantResponse[],
+): ParticipantResponse[] =>
+  overrideResponse ??
+  Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    id: faker.string.uuid(),
+    ledgerId: faker.string.uuid(),
+    name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    status: faker.helpers.arrayElement(["active", "archived"] as const),
+  }));
 
-export const getListFinanceParticipantsResponseMock200 =
-  (): ParticipantResponse[] =>
-    Array.from(
-      { length: faker.number.int({ min: 1, max: 10 }) },
-      (_, i) => i + 1,
-    ).map(() => ({
-      id: faker.string.uuid(),
-      ledgerId: faker.string.uuid(),
-      name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      status: faker.helpers.arrayElement(["active", "archived"] as const),
-    }));
+export const getListFinanceParticipantsResponseMock200 = (
+  overrideResponse?: ParticipantResponse[],
+): ParticipantResponse[] =>
+  overrideResponse ??
+  Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    id: faker.string.uuid(),
+    ledgerId: faker.string.uuid(),
+    name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    status: faker.helpers.arrayElement(["active", "archived"] as const),
+  }));
 
 export const getListFinanceParticipantsResponseMock403 = (
   overrideResponse: Partial<Extract<ProblemDetails, object>> = {},
@@ -8518,45 +8550,49 @@ export const getArchiveFinanceParticipantResponseMock503 = (
   ...overrideResponse,
 });
 
-export const getListFinanceParticipantCreditsResponseMock =
-  (): CreditOriginResponse[] =>
-    Array.from(
-      { length: faker.number.int({ min: 1, max: 10 }) },
-      (_, i) => i + 1,
-    ).map(() => ({
-      amount: { amount: "12.34", currency: "CNY" },
-      available: { amount: "12.34", currency: "CNY" },
-      confirmationOrder: faker.number.int(),
-      confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-      hasReturnedCredit: faker.helpers.arrayElement([true, null]),
-      ledgerId: faker.string.uuid(),
-      liabilityAccountId: faker.string.uuid(),
-      participantId: faker.string.uuid(),
-      receivingAccountId: faker.string.uuid(),
-      settlementId: faker.string.uuid(),
-      transactionDate: faker.date.past().toISOString().slice(0, 10),
-      transactionId: faker.string.uuid(),
-    }));
+export const getListFinanceParticipantCreditsResponseMock = (
+  overrideResponse?: CreditOriginResponse[],
+): CreditOriginResponse[] =>
+  overrideResponse ??
+  Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    amount: { amount: "12.34", currency: "CNY" },
+    available: { amount: "12.34", currency: "CNY" },
+    confirmationOrder: faker.number.int(),
+    confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+    hasReturnedCredit: faker.helpers.arrayElement([true, null]),
+    ledgerId: faker.string.uuid(),
+    liabilityAccountId: faker.string.uuid(),
+    participantId: faker.string.uuid(),
+    receivingAccountId: faker.string.uuid(),
+    settlementId: faker.string.uuid(),
+    transactionDate: faker.date.past().toISOString().slice(0, 10),
+    transactionId: faker.string.uuid(),
+  }));
 
-export const getListFinanceParticipantCreditsResponseMock200 =
-  (): CreditOriginResponse[] =>
-    Array.from(
-      { length: faker.number.int({ min: 1, max: 10 }) },
-      (_, i) => i + 1,
-    ).map(() => ({
-      amount: { amount: "12.34", currency: "CNY" },
-      available: { amount: "12.34", currency: "CNY" },
-      confirmationOrder: faker.number.int(),
-      confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-      hasReturnedCredit: faker.helpers.arrayElement([true, null]),
-      ledgerId: faker.string.uuid(),
-      liabilityAccountId: faker.string.uuid(),
-      participantId: faker.string.uuid(),
-      receivingAccountId: faker.string.uuid(),
-      settlementId: faker.string.uuid(),
-      transactionDate: faker.date.past().toISOString().slice(0, 10),
-      transactionId: faker.string.uuid(),
-    }));
+export const getListFinanceParticipantCreditsResponseMock200 = (
+  overrideResponse?: CreditOriginResponse[],
+): CreditOriginResponse[] =>
+  overrideResponse ??
+  Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    amount: { amount: "12.34", currency: "CNY" },
+    available: { amount: "12.34", currency: "CNY" },
+    confirmationOrder: faker.number.int(),
+    confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+    hasReturnedCredit: faker.helpers.arrayElement([true, null]),
+    ledgerId: faker.string.uuid(),
+    liabilityAccountId: faker.string.uuid(),
+    participantId: faker.string.uuid(),
+    receivingAccountId: faker.string.uuid(),
+    settlementId: faker.string.uuid(),
+    transactionDate: faker.date.past().toISOString().slice(0, 10),
+    transactionId: faker.string.uuid(),
+  }));
 
 export const getListFinanceParticipantCreditsResponseMock403 = (
   overrideResponse: Partial<Extract<ProblemDetails, object>> = {},
@@ -8663,43 +8699,47 @@ export const getListFinanceParticipantCreditsResponseMock503 = (
   ...overrideResponse,
 });
 
-export const getListFinanceParticipantObligationsResponseMock =
-  (): ObligationResponse[] =>
-    Array.from(
-      { length: faker.number.int({ min: 1, max: 10 }) },
-      (_, i) => i + 1,
-    ).map(() => ({
-      advanceId: faker.string.uuid(),
-      cashPaid: { amount: "12.34", currency: "CNY" },
-      creditApplied: { amount: "12.34", currency: "CNY" },
-      forgiven: { amount: "12.34", currency: "CNY" },
-      id: faker.string.uuid(),
-      ledgerId: faker.string.uuid(),
-      participantId: faker.string.uuid(),
-      principal: { amount: "12.34", currency: "CNY" },
-      receivableAccountId: faker.string.uuid(),
-      remaining: { amount: "12.34", currency: "CNY" },
-      sourceDate: faker.date.past().toISOString().slice(0, 10),
-    }));
+export const getListFinanceParticipantObligationsResponseMock = (
+  overrideResponse?: ObligationResponse[],
+): ObligationResponse[] =>
+  overrideResponse ??
+  Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    advanceId: faker.string.uuid(),
+    cashPaid: { amount: "12.34", currency: "CNY" },
+    creditApplied: { amount: "12.34", currency: "CNY" },
+    forgiven: { amount: "12.34", currency: "CNY" },
+    id: faker.string.uuid(),
+    ledgerId: faker.string.uuid(),
+    participantId: faker.string.uuid(),
+    principal: { amount: "12.34", currency: "CNY" },
+    receivableAccountId: faker.string.uuid(),
+    remaining: { amount: "12.34", currency: "CNY" },
+    sourceDate: faker.date.past().toISOString().slice(0, 10),
+  }));
 
-export const getListFinanceParticipantObligationsResponseMock200 =
-  (): ObligationResponse[] =>
-    Array.from(
-      { length: faker.number.int({ min: 1, max: 10 }) },
-      (_, i) => i + 1,
-    ).map(() => ({
-      advanceId: faker.string.uuid(),
-      cashPaid: { amount: "12.34", currency: "CNY" },
-      creditApplied: { amount: "12.34", currency: "CNY" },
-      forgiven: { amount: "12.34", currency: "CNY" },
-      id: faker.string.uuid(),
-      ledgerId: faker.string.uuid(),
-      participantId: faker.string.uuid(),
-      principal: { amount: "12.34", currency: "CNY" },
-      receivableAccountId: faker.string.uuid(),
-      remaining: { amount: "12.34", currency: "CNY" },
-      sourceDate: faker.date.past().toISOString().slice(0, 10),
-    }));
+export const getListFinanceParticipantObligationsResponseMock200 = (
+  overrideResponse?: ObligationResponse[],
+): ObligationResponse[] =>
+  overrideResponse ??
+  Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    advanceId: faker.string.uuid(),
+    cashPaid: { amount: "12.34", currency: "CNY" },
+    creditApplied: { amount: "12.34", currency: "CNY" },
+    forgiven: { amount: "12.34", currency: "CNY" },
+    id: faker.string.uuid(),
+    ledgerId: faker.string.uuid(),
+    participantId: faker.string.uuid(),
+    principal: { amount: "12.34", currency: "CNY" },
+    receivableAccountId: faker.string.uuid(),
+    remaining: { amount: "12.34", currency: "CNY" },
+    sourceDate: faker.date.past().toISOString().slice(0, 10),
+  }));
 
 export const getListFinanceParticipantObligationsResponseMock403 = (
   overrideResponse: Partial<Extract<ProblemDetails, object>> = {},
@@ -8806,29 +8846,33 @@ export const getListFinanceParticipantObligationsResponseMock503 = (
   ...overrideResponse,
 });
 
-export const getGetFinanceParticipantPositionsResponseMock =
-  (): ParticipantPositionResponse[] =>
-    Array.from(
-      { length: faker.number.int({ min: 1, max: 10 }) },
-      (_, i) => i + 1,
-    ).map(() => ({
-      availableCredits: { amount: "12.34", currency: "CNY" },
-      currency: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      netExposure: { amount: "12.34", currency: "CNY" },
-      outstandingReceivables: { amount: "12.34", currency: "CNY" },
-    }));
+export const getGetFinanceParticipantPositionsResponseMock = (
+  overrideResponse?: ParticipantPositionResponse[],
+): ParticipantPositionResponse[] =>
+  overrideResponse ??
+  Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    availableCredits: { amount: "12.34", currency: "CNY" },
+    currency: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    netExposure: { amount: "12.34", currency: "CNY" },
+    outstandingReceivables: { amount: "12.34", currency: "CNY" },
+  }));
 
-export const getGetFinanceParticipantPositionsResponseMock200 =
-  (): ParticipantPositionResponse[] =>
-    Array.from(
-      { length: faker.number.int({ min: 1, max: 10 }) },
-      (_, i) => i + 1,
-    ).map(() => ({
-      availableCredits: { amount: "12.34", currency: "CNY" },
-      currency: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      netExposure: { amount: "12.34", currency: "CNY" },
-      outstandingReceivables: { amount: "12.34", currency: "CNY" },
-    }));
+export const getGetFinanceParticipantPositionsResponseMock200 = (
+  overrideResponse?: ParticipantPositionResponse[],
+): ParticipantPositionResponse[] =>
+  overrideResponse ??
+  Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    availableCredits: { amount: "12.34", currency: "CNY" },
+    currency: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    netExposure: { amount: "12.34", currency: "CNY" },
+    outstandingReceivables: { amount: "12.34", currency: "CNY" },
+  }));
 
 export const getGetFinanceParticipantPositionsResponseMock403 = (
   overrideResponse: Partial<Extract<ProblemDetails, object>> = {},
@@ -8935,53 +8979,57 @@ export const getGetFinanceParticipantPositionsResponseMock503 = (
   ...overrideResponse,
 });
 
-export const getListFinanceParticipantSettlementsResponseMock =
-  (): SettlementHistorySummary[] =>
-    Array.from(
-      { length: faker.number.int({ min: 1, max: 10 }) },
-      (_, i) => i + 1,
-    ).map(() => ({
-      amount: (() => Object.freeze({ amount: "12.34", currency: "CNY" }))(),
-      cancelled: faker.datatype.boolean(),
-      confirmationOrder: faker.number.int(),
-      forgivenessAmount: faker.helpers.arrayElement([
-        (() => Object.freeze({ amount: "12.34", currency: "CNY" }))(),
-        null,
-      ]),
-      id: faker.string.uuid(),
-      kind: (() => Object.freeze({ kind: "cashReceipt" }).kind)(),
-      ledgerId: faker.string.uuid(),
-      originalCreditApplied: faker.helpers.arrayElement([
-        (() => Object.freeze({ amount: "12.34", currency: "CNY" }))(),
-        null,
-      ]),
-      participantId: faker.string.uuid(),
-      transactionDate: faker.date.past().toISOString().slice(0, 10),
-    }));
+export const getListFinanceParticipantSettlementsResponseMock = (
+  overrideResponse?: SettlementHistorySummary[],
+): SettlementHistorySummary[] =>
+  overrideResponse ??
+  Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    amount: (() => Object.freeze({ amount: "12.34", currency: "CNY" }))(),
+    cancelled: faker.datatype.boolean(),
+    confirmationOrder: faker.number.int(),
+    forgivenessAmount: faker.helpers.arrayElement([
+      (() => Object.freeze({ amount: "12.34", currency: "CNY" }))(),
+      null,
+    ]),
+    id: faker.string.uuid(),
+    kind: (() => Object.freeze({ kind: "cashReceipt" }).kind)(),
+    ledgerId: faker.string.uuid(),
+    originalCreditApplied: faker.helpers.arrayElement([
+      (() => Object.freeze({ amount: "12.34", currency: "CNY" }))(),
+      null,
+    ]),
+    participantId: faker.string.uuid(),
+    transactionDate: faker.date.past().toISOString().slice(0, 10),
+  }));
 
-export const getListFinanceParticipantSettlementsResponseMock200 =
-  (): SettlementHistorySummary[] =>
-    Array.from(
-      { length: faker.number.int({ min: 1, max: 10 }) },
-      (_, i) => i + 1,
-    ).map(() => ({
-      amount: (() => Object.freeze({ amount: "12.34", currency: "CNY" }))(),
-      cancelled: faker.datatype.boolean(),
-      confirmationOrder: faker.number.int(),
-      forgivenessAmount: faker.helpers.arrayElement([
-        (() => Object.freeze({ amount: "12.34", currency: "CNY" }))(),
-        null,
-      ]),
-      id: faker.string.uuid(),
-      kind: (() => Object.freeze({ kind: "cashReceipt" }).kind)(),
-      ledgerId: faker.string.uuid(),
-      originalCreditApplied: faker.helpers.arrayElement([
-        (() => Object.freeze({ amount: "12.34", currency: "CNY" }))(),
-        null,
-      ]),
-      participantId: faker.string.uuid(),
-      transactionDate: faker.date.past().toISOString().slice(0, 10),
-    }));
+export const getListFinanceParticipantSettlementsResponseMock200 = (
+  overrideResponse?: SettlementHistorySummary[],
+): SettlementHistorySummary[] =>
+  overrideResponse ??
+  Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    amount: (() => Object.freeze({ amount: "12.34", currency: "CNY" }))(),
+    cancelled: faker.datatype.boolean(),
+    confirmationOrder: faker.number.int(),
+    forgivenessAmount: faker.helpers.arrayElement([
+      (() => Object.freeze({ amount: "12.34", currency: "CNY" }))(),
+      null,
+    ]),
+    id: faker.string.uuid(),
+    kind: (() => Object.freeze({ kind: "cashReceipt" }).kind)(),
+    ledgerId: faker.string.uuid(),
+    originalCreditApplied: faker.helpers.arrayElement([
+      (() => Object.freeze({ amount: "12.34", currency: "CNY" }))(),
+      null,
+    ]),
+    participantId: faker.string.uuid(),
+    transactionDate: faker.date.past().toISOString().slice(0, 10),
+  }));
 
 export const getListFinanceParticipantSettlementsResponseMock403 = (
   overrideResponse: Partial<Extract<ProblemDetails, object>> = {},
@@ -14370,236 +14418,157 @@ export const getGetFinanceSettlementResponseMock503 = (
   ...overrideResponse,
 });
 
-export const getListFinanceSettlementCorrectionsResponseMock =
-  (): SettlementCorrectionResponse[] =>
-    Array.from(
+export const getListFinanceSettlementCorrectionsResponseMock = (
+  overrideResponse?: SettlementCorrectionResponse[],
+): SettlementCorrectionResponse[] =>
+  overrideResponse ??
+  Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    accountEffects: Array.from(
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      accountEffects: Array.from(
+      accountId: faker.string.uuid(),
+      balanceAfter: { amount: "12.34", currency: "CNY" },
+      balanceBefore: { amount: "12.34", currency: "CNY" },
+      nature: faker.helpers.arrayElement(["asset", "liability"] as const),
+    })),
+    actorId: faker.string.uuid(),
+    after: {
+      acceptedSurplus: { amount: "12.34", currency: "CNY" },
+      allocations: Array.from(
         { length: faker.number.int({ min: 1, max: 10 }) },
         (_, i) => i + 1,
       ).map(() => ({
-        accountId: faker.string.uuid(),
-        balanceAfter: { amount: "12.34", currency: "CNY" },
-        balanceBefore: { amount: "12.34", currency: "CNY" },
-        nature: faker.helpers.arrayElement(["asset", "liability"] as const),
+        cashPaid: { amount: "12.34", currency: "CNY" },
+        expenseTransactionId: faker.helpers.arrayElement([
+          faker.string.uuid(),
+          null,
+        ]),
+        forgiven: faker.helpers.arrayElement([
+          { amount: "12.34", currency: "CNY" },
+          null,
+        ]),
+        obligationId: faker.string.uuid(),
+        originalCashPaid: { amount: "12.34", currency: "CNY" },
+        originalForgiven: faker.helpers.arrayElement([
+          { amount: "12.34", currency: "CNY" },
+          null,
+        ]),
+        position: faker.number.int(),
       })),
-      actorId: faker.string.uuid(),
-      after: {
-        acceptedSurplus: { amount: "12.34", currency: "CNY" },
-        allocations: Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => ({
-          cashPaid: { amount: "12.34", currency: "CNY" },
-          expenseTransactionId: faker.helpers.arrayElement([
-            faker.string.uuid(),
-            null,
-          ]),
-          forgiven: faker.helpers.arrayElement([
-            { amount: "12.34", currency: "CNY" },
-            null,
-          ]),
-          obligationId: faker.string.uuid(),
-          originalCashPaid: { amount: "12.34", currency: "CNY" },
-          originalForgiven: faker.helpers.arrayElement([
-            { amount: "12.34", currency: "CNY" },
-            null,
-          ]),
-          position: faker.number.int(),
-        })),
-        amount: { amount: "12.34", currency: "CNY" },
-        categoryId: faker.helpers.arrayElement([faker.string.uuid(), null]),
-        forgivenessAmount: faker.helpers.arrayElement([
+      amount: { amount: "12.34", currency: "CNY" },
+      categoryId: faker.helpers.arrayElement([faker.string.uuid(), null]),
+      forgivenessAmount: faker.helpers.arrayElement([
+        { amount: "12.34", currency: "CNY" },
+        null,
+      ]),
+      retainedCredit: { amount: "12.34", currency: "CNY" },
+    },
+    before: {
+      acceptedSurplus: { amount: "12.34", currency: "CNY" },
+      allocations: Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        cashPaid: { amount: "12.34", currency: "CNY" },
+        expenseTransactionId: faker.helpers.arrayElement([
+          faker.string.uuid(),
+          null,
+        ]),
+        forgiven: faker.helpers.arrayElement([
           { amount: "12.34", currency: "CNY" },
           null,
         ]),
-        retainedCredit: { amount: "12.34", currency: "CNY" },
-      },
-      before: {
-        acceptedSurplus: { amount: "12.34", currency: "CNY" },
-        allocations: Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => ({
-          cashPaid: { amount: "12.34", currency: "CNY" },
-          expenseTransactionId: faker.helpers.arrayElement([
-            faker.string.uuid(),
-            null,
-          ]),
-          forgiven: faker.helpers.arrayElement([
-            { amount: "12.34", currency: "CNY" },
-            null,
-          ]),
-          obligationId: faker.string.uuid(),
-          originalCashPaid: { amount: "12.34", currency: "CNY" },
-          originalForgiven: faker.helpers.arrayElement([
-            { amount: "12.34", currency: "CNY" },
-            null,
-          ]),
-          position: faker.number.int(),
-        })),
-        amount: { amount: "12.34", currency: "CNY" },
-        categoryId: faker.helpers.arrayElement([faker.string.uuid(), null]),
-        forgivenessAmount: faker.helpers.arrayElement([
+        obligationId: faker.string.uuid(),
+        originalCashPaid: { amount: "12.34", currency: "CNY" },
+        originalForgiven: faker.helpers.arrayElement([
           { amount: "12.34", currency: "CNY" },
           null,
         ]),
-        retainedCredit: { amount: "12.34", currency: "CNY" },
-      },
-      cancellation: faker.helpers.arrayElement([
-        {
-          allocationReleaseOrder: Array.from(
-            { length: faker.number.int({ min: 1, max: 10 }) },
-            (_, i) => i + 1,
-          ).map(() => faker.number.int()),
-          applications: Array.from(
+        position: faker.number.int(),
+      })),
+      amount: { amount: "12.34", currency: "CNY" },
+      categoryId: faker.helpers.arrayElement([faker.string.uuid(), null]),
+      forgivenessAmount: faker.helpers.arrayElement([
+        { amount: "12.34", currency: "CNY" },
+        null,
+      ]),
+      retainedCredit: { amount: "12.34", currency: "CNY" },
+    },
+    cancellation: faker.helpers.arrayElement([
+      {
+        allocationReleaseOrder: Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => faker.number.int()),
+        applications: Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          applicationTransactionId: faker.string.uuid(),
+          appliedAfter: { amount: "12.34", currency: "CNY" },
+          appliedBefore: { amount: "12.34", currency: "CNY" },
+          confirmationOrder: faker.number.int(),
+          obligationId: faker.string.uuid(),
+          originSettlementId: faker.string.uuid(),
+          originalApplied: { amount: "12.34", currency: "CNY" },
+          position: faker.number.int(),
+          released: { amount: "12.34", currency: "CNY" },
+          restatementTransactionId: faker.helpers.arrayElement([
+            faker.string.uuid(),
+            null,
+          ]),
+          settlementId: faker.string.uuid(),
+          transactionDate: faker.date.past().toISOString().slice(0, 10),
+        })),
+        blockedReasons: Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+        cashDidNotOccur: faker.datatype.boolean(),
+        original: {
+          acceptedSurplus: { amount: "12.34", currency: "CNY" },
+          allocations: Array.from(
             { length: faker.number.int({ min: 1, max: 10 }) },
             (_, i) => i + 1,
           ).map(() => ({
-            applicationTransactionId: faker.string.uuid(),
-            appliedAfter: { amount: "12.34", currency: "CNY" },
-            appliedBefore: { amount: "12.34", currency: "CNY" },
-            confirmationOrder: faker.number.int(),
-            obligationId: faker.string.uuid(),
-            originSettlementId: faker.string.uuid(),
-            originalApplied: { amount: "12.34", currency: "CNY" },
-            position: faker.number.int(),
-            released: { amount: "12.34", currency: "CNY" },
-            restatementTransactionId: faker.helpers.arrayElement([
+            cashPaid: { amount: "12.34", currency: "CNY" },
+            expenseTransactionId: faker.helpers.arrayElement([
               faker.string.uuid(),
               null,
             ]),
-            settlementId: faker.string.uuid(),
-            transactionDate: faker.date.past().toISOString().slice(0, 10),
-          })),
-          blockedReasons: Array.from(
-            { length: faker.number.int({ min: 1, max: 10 }) },
-            (_, i) => i + 1,
-          ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
-          cashDidNotOccur: faker.datatype.boolean(),
-          original: {
-            acceptedSurplus: { amount: "12.34", currency: "CNY" },
-            allocations: Array.from(
-              { length: faker.number.int({ min: 1, max: 10 }) },
-              (_, i) => i + 1,
-            ).map(() => ({
-              cashPaid: { amount: "12.34", currency: "CNY" },
-              expenseTransactionId: faker.helpers.arrayElement([
-                faker.string.uuid(),
-                null,
-              ]),
-              forgiven: faker.helpers.arrayElement([
-                { amount: "12.34", currency: "CNY" },
-                null,
-              ]),
-              obligationId: faker.string.uuid(),
-              originalCashPaid: { amount: "12.34", currency: "CNY" },
-              originalForgiven: faker.helpers.arrayElement([
-                { amount: "12.34", currency: "CNY" },
-                null,
-              ]),
-              position: faker.number.int(),
-            })),
-            amount: { amount: "12.34", currency: "CNY" },
-            categoryId: faker.helpers.arrayElement([faker.string.uuid(), null]),
-            forgivenessAmount: faker.helpers.arrayElement([
+            forgiven: faker.helpers.arrayElement([
               { amount: "12.34", currency: "CNY" },
               null,
             ]),
-            retainedCredit: { amount: "12.34", currency: "CNY" },
-          },
-          originalReceivingAccountId: faker.helpers.arrayElement([
-            faker.string.uuid(),
-            null,
-          ]),
-          origins: Array.from(
-            { length: faker.number.int({ min: 1, max: 10 }) },
-            (_, i) => i + 1,
-          ).map(() => ({
-            availableAfter: { amount: "12.34", currency: "CNY" },
-            origin: {
-              amount: { amount: "12.34", currency: "CNY" },
-              available: { amount: "12.34", currency: "CNY" },
-              confirmationOrder: faker.number.int(),
-              confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-              hasReturnedCredit: faker.helpers.arrayElement([true, null]),
-              ledgerId: faker.string.uuid(),
-              liabilityAccountId: faker.string.uuid(),
-              participantId: faker.string.uuid(),
-              receivingAccountId: faker.string.uuid(),
-              settlementId: faker.string.uuid(),
-              transactionDate: faker.date.past().toISOString().slice(0, 10),
-              transactionId: faker.string.uuid(),
-            },
-            originalAmount: { amount: "12.34", currency: "CNY" },
-            retainedAfter: { amount: "12.34", currency: "CNY" },
-          })),
-          payingAccountId: faker.helpers.arrayElement([
-            faker.string.uuid(),
-            null,
-          ]),
-          returns: Array.from(
-            { length: faker.number.int({ min: 1, max: 10 }) },
-            (_, i) => i + 1,
-          ).map(() => ({
-            confirmationOrder: faker.number.int(),
-            originAmount: { amount: "12.34", currency: "CNY" },
-            originSettlementId: faker.string.uuid(),
-            payingAccountId: faker.string.uuid(),
-            position: faker.number.int(),
-            returnAmount: { amount: "12.34", currency: "CNY" },
-            returnedAfter: { amount: "12.34", currency: "CNY" },
-            returnedBefore: { amount: "12.34", currency: "CNY" },
-            settlementId: faker.string.uuid(),
-            transactionDate: faker.date.past().toISOString().slice(0, 10),
-            transactionId: faker.string.uuid(),
-          })),
-          targetKind: faker.helpers.arrayElement([
-            "standard",
-            "creditApplication",
-            "creditReturn",
-          ] as const),
-        },
-        null,
-      ]),
-      confirmationOrder: faker.number.int(),
-      confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-      correctedParticipantId: faker.helpers.arrayElement([
-        faker.string.uuid(),
-        null,
-      ]),
-      correctedTransactionDate: faker.helpers.arrayElement([
-        faker.date.past().toISOString().slice(0, 10),
-        null,
-      ]),
-      creditCorrection: faker.helpers.arrayElement([
-        {
-          applications: Array.from(
-            { length: faker.number.int({ min: 1, max: 10 }) },
-            (_, i) => i + 1,
-          ).map(() => ({
-            applicationTransactionId: faker.string.uuid(),
-            appliedAfter: { amount: "12.34", currency: "CNY" },
-            appliedBefore: { amount: "12.34", currency: "CNY" },
-            confirmationOrder: faker.number.int(),
             obligationId: faker.string.uuid(),
-            originalApplied: { amount: "12.34", currency: "CNY" },
-            position: faker.number.int(),
-            released: { amount: "12.34", currency: "CNY" },
-            restatementTransactionId: faker.helpers.arrayElement([
-              faker.string.uuid(),
+            originalCashPaid: { amount: "12.34", currency: "CNY" },
+            originalForgiven: faker.helpers.arrayElement([
+              { amount: "12.34", currency: "CNY" },
               null,
             ]),
-            settlementId: faker.string.uuid(),
-            transactionDate: faker.date.past().toISOString().slice(0, 10),
+            position: faker.number.int(),
           })),
-          availableAfter: { amount: "12.34", currency: "CNY" },
-          directCashReleasedForReturns: faker.helpers.arrayElement([
+          amount: { amount: "12.34", currency: "CNY" },
+          categoryId: faker.helpers.arrayElement([faker.string.uuid(), null]),
+          forgivenessAmount: faker.helpers.arrayElement([
             { amount: "12.34", currency: "CNY" },
             null,
           ]),
+          retainedCredit: { amount: "12.34", currency: "CNY" },
+        },
+        originalReceivingAccountId: faker.helpers.arrayElement([
+          faker.string.uuid(),
+          null,
+        ]),
+        origins: Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          availableAfter: { amount: "12.34", currency: "CNY" },
           origin: {
             amount: { amount: "12.34", currency: "CNY" },
             available: { amount: "12.34", currency: "CNY" },
@@ -14614,423 +14583,422 @@ export const getListFinanceSettlementCorrectionsResponseMock =
             transactionDate: faker.date.past().toISOString().slice(0, 10),
             transactionId: faker.string.uuid(),
           },
-          participantPosition: {
-            availableCreditAfter: { amount: "12.34", currency: "CNY" },
-            availableCreditBefore: { amount: "12.34", currency: "CNY" },
-            outstandingReceivablesAfter: { amount: "12.34", currency: "CNY" },
-            outstandingReceivablesBefore: { amount: "12.34", currency: "CNY" },
-            participantId: faker.string.uuid(),
-          },
-          returns: faker.helpers.arrayElement([
-            Array.from(
-              { length: faker.number.int({ min: 1, max: 10 }) },
-              (_, i) => i + 1,
-            ).map(() => ({
-              confirmationOrder: faker.number.int(),
-              originAmount: { amount: "12.34", currency: "CNY" },
-              payingAccountId: faker.string.uuid(),
-              position: faker.number.int(),
-              returnAmount: { amount: "12.34", currency: "CNY" },
-              settlementId: faker.string.uuid(),
-              transactionDate: faker.date.past().toISOString().slice(0, 10),
-              transactionId: faker.string.uuid(),
-            })),
-            undefined,
+          originalAmount: { amount: "12.34", currency: "CNY" },
+          retainedAfter: { amount: "12.34", currency: "CNY" },
+        })),
+        payingAccountId: faker.helpers.arrayElement([
+          faker.string.uuid(),
+          null,
+        ]),
+        returns: Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          confirmationOrder: faker.number.int(),
+          originAmount: { amount: "12.34", currency: "CNY" },
+          originSettlementId: faker.string.uuid(),
+          payingAccountId: faker.string.uuid(),
+          position: faker.number.int(),
+          returnAmount: { amount: "12.34", currency: "CNY" },
+          returnedAfter: { amount: "12.34", currency: "CNY" },
+          returnedBefore: { amount: "12.34", currency: "CNY" },
+          settlementId: faker.string.uuid(),
+          transactionDate: faker.date.past().toISOString().slice(0, 10),
+          transactionId: faker.string.uuid(),
+        })),
+        targetKind: faker.helpers.arrayElement([
+          "standard",
+          "creditApplication",
+          "creditReturn",
+        ] as const),
+      },
+      null,
+    ]),
+    confirmationOrder: faker.number.int(),
+    confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+    correctedParticipantId: faker.helpers.arrayElement([
+      faker.string.uuid(),
+      null,
+    ]),
+    correctedTransactionDate: faker.helpers.arrayElement([
+      faker.date.past().toISOString().slice(0, 10),
+      null,
+    ]),
+    creditCorrection: faker.helpers.arrayElement([
+      {
+        applications: Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          applicationTransactionId: faker.string.uuid(),
+          appliedAfter: { amount: "12.34", currency: "CNY" },
+          appliedBefore: { amount: "12.34", currency: "CNY" },
+          confirmationOrder: faker.number.int(),
+          obligationId: faker.string.uuid(),
+          originalApplied: { amount: "12.34", currency: "CNY" },
+          position: faker.number.int(),
+          released: { amount: "12.34", currency: "CNY" },
+          restatementTransactionId: faker.helpers.arrayElement([
+            faker.string.uuid(),
+            null,
           ]),
+          settlementId: faker.string.uuid(),
+          transactionDate: faker.date.past().toISOString().slice(0, 10),
+        })),
+        availableAfter: { amount: "12.34", currency: "CNY" },
+        directCashReleasedForReturns: faker.helpers.arrayElement([
+          { amount: "12.34", currency: "CNY" },
+          null,
+        ]),
+        origin: {
+          amount: { amount: "12.34", currency: "CNY" },
+          available: { amount: "12.34", currency: "CNY" },
+          confirmationOrder: faker.number.int(),
+          confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+          hasReturnedCredit: faker.helpers.arrayElement([true, null]),
+          ledgerId: faker.string.uuid(),
+          liabilityAccountId: faker.string.uuid(),
+          participantId: faker.string.uuid(),
+          receivingAccountId: faker.string.uuid(),
+          settlementId: faker.string.uuid(),
+          transactionDate: faker.date.past().toISOString().slice(0, 10),
+          transactionId: faker.string.uuid(),
         },
-        null,
-      ]),
-      excessDisposition: faker.helpers.arrayElement([
-        "none",
-        "retainCredit",
-        "acceptIncome",
-      ] as const),
-      financialEffectsAfter: Array.from(
-        { length: faker.number.int({ min: 1, max: 10 }) },
-        (_, i) => i + 1,
-      ).map(() => ({
-        categoryId: faker.helpers.arrayElement([faker.string.uuid(), null]),
-        expense: faker.helpers.arrayElement([
-          { amount: "12.34", currency: "CNY" },
-          null,
-        ]),
-        income: { amount: "12.34", currency: "CNY" },
-        kind: faker.helpers.arrayElement([
-          "internalTransfer",
-          "income",
-          "expense",
-        ] as const),
-        movements: Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => ({
-          accountId: faker.string.uuid(),
-          amount: { amount: "12.34", currency: "CNY" },
-          role: faker.helpers.arrayElement([
-            "source",
-            "destination",
-            "primary",
-          ] as const),
-        })),
-        note: faker.helpers.arrayElement([
-          faker.string.alpha({ length: { min: 10, max: 20 } }),
-          null,
-        ]),
-        transactionDate: faker.date.past().toISOString().slice(0, 10),
-        transactionId: faker.string.uuid(),
-      })),
-      financialEffectsBefore: Array.from(
-        { length: faker.number.int({ min: 1, max: 10 }) },
-        (_, i) => i + 1,
-      ).map(() => ({
-        categoryId: faker.helpers.arrayElement([faker.string.uuid(), null]),
-        expense: faker.helpers.arrayElement([
-          { amount: "12.34", currency: "CNY" },
-          null,
-        ]),
-        income: { amount: "12.34", currency: "CNY" },
-        kind: faker.helpers.arrayElement([
-          "internalTransfer",
-          "income",
-          "expense",
-        ] as const),
-        movements: Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => ({
-          accountId: faker.string.uuid(),
-          amount: { amount: "12.34", currency: "CNY" },
-          role: faker.helpers.arrayElement([
-            "source",
-            "destination",
-            "primary",
-          ] as const),
-        })),
-        note: faker.helpers.arrayElement([
-          faker.string.alpha({ length: { min: 10, max: 20 } }),
-          null,
-        ]),
-        transactionDate: faker.date.past().toISOString().slice(0, 10),
-        transactionId: faker.string.uuid(),
-      })),
-      id: faker.string.uuid(),
-      ledgerId: faker.string.uuid(),
-      obligationsAfter: Array.from(
-        { length: faker.number.int({ min: 1, max: 10 }) },
-        (_, i) => i + 1,
-      ).map(() => ({
-        advanceId: faker.string.uuid(),
-        cashPaid: { amount: "12.34", currency: "CNY" },
-        creditApplied: { amount: "12.34", currency: "CNY" },
-        forgiven: { amount: "12.34", currency: "CNY" },
-        id: faker.string.uuid(),
-        ledgerId: faker.string.uuid(),
-        participantId: faker.string.uuid(),
-        principal: { amount: "12.34", currency: "CNY" },
-        receivableAccountId: faker.string.uuid(),
-        remaining: { amount: "12.34", currency: "CNY" },
-        sourceDate: faker.date.past().toISOString().slice(0, 10),
-      })),
-      obligationsBefore: Array.from(
-        { length: faker.number.int({ min: 1, max: 10 }) },
-        (_, i) => i + 1,
-      ).map(() => ({
-        advanceId: faker.string.uuid(),
-        cashPaid: { amount: "12.34", currency: "CNY" },
-        creditApplied: { amount: "12.34", currency: "CNY" },
-        forgiven: { amount: "12.34", currency: "CNY" },
-        id: faker.string.uuid(),
-        ledgerId: faker.string.uuid(),
-        participantId: faker.string.uuid(),
-        principal: { amount: "12.34", currency: "CNY" },
-        receivableAccountId: faker.string.uuid(),
-        remaining: { amount: "12.34", currency: "CNY" },
-        sourceDate: faker.date.past().toISOString().slice(0, 10),
-      })),
-      originalConfirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-      originalScopeParticipantId: faker.helpers.arrayElement([
-        faker.string.uuid(),
-        null,
-      ]),
-      originalTransactionDate: faker.helpers.arrayElement([
-        faker.date.past().toISOString().slice(0, 10),
-        null,
-      ]),
-      participantId: faker.string.uuid(),
-      participantPositions: faker.helpers.arrayElement([
-        Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => ({
+        participantPosition: {
           availableCreditAfter: { amount: "12.34", currency: "CNY" },
           availableCreditBefore: { amount: "12.34", currency: "CNY" },
           outstandingReceivablesAfter: { amount: "12.34", currency: "CNY" },
           outstandingReceivablesBefore: { amount: "12.34", currency: "CNY" },
           participantId: faker.string.uuid(),
-        })),
-        undefined,
-      ]),
-      previewToken: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      receivingAccountChange: faker.helpers.arrayElement([
-        {
-          after: {
-            id: faker.string.uuid(),
-            name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-          },
-          before: {
-            id: faker.string.uuid(),
-            name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-          },
         },
+        returns: faker.helpers.arrayElement([
+          Array.from(
+            { length: faker.number.int({ min: 1, max: 10 }) },
+            (_, i) => i + 1,
+          ).map(() => ({
+            confirmationOrder: faker.number.int(),
+            originAmount: { amount: "12.34", currency: "CNY" },
+            payingAccountId: faker.string.uuid(),
+            position: faker.number.int(),
+            returnAmount: { amount: "12.34", currency: "CNY" },
+            settlementId: faker.string.uuid(),
+            transactionDate: faker.date.past().toISOString().slice(0, 10),
+            transactionId: faker.string.uuid(),
+          })),
+          undefined,
+        ]),
+      },
+      null,
+    ]),
+    excessDisposition: faker.helpers.arrayElement([
+      "none",
+      "retainCredit",
+      "acceptIncome",
+    ] as const),
+    financialEffectsAfter: Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      categoryId: faker.helpers.arrayElement([faker.string.uuid(), null]),
+      expense: faker.helpers.arrayElement([
+        { amount: "12.34", currency: "CNY" },
         null,
       ]),
-      receivingAccountId: faker.helpers.arrayElement([
-        faker.string.uuid(),
+      income: { amount: "12.34", currency: "CNY" },
+      kind: faker.helpers.arrayElement([
+        "internalTransfer",
+        "income",
+        "expense",
+      ] as const),
+      movements: Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        accountId: faker.string.uuid(),
+        amount: { amount: "12.34", currency: "CNY" },
+        role: faker.helpers.arrayElement([
+          "source",
+          "destination",
+          "primary",
+        ] as const),
+      })),
+      note: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
         null,
       ]),
-      revision: faker.number.int(),
-      selectedObligationIds: faker.helpers.arrayElement([
-        Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => faker.string.uuid()),
-        null,
-      ]),
-      settlementId: faker.string.uuid(),
       transactionDate: faker.date.past().toISOString().slice(0, 10),
-    }));
+      transactionId: faker.string.uuid(),
+    })),
+    financialEffectsBefore: Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      categoryId: faker.helpers.arrayElement([faker.string.uuid(), null]),
+      expense: faker.helpers.arrayElement([
+        { amount: "12.34", currency: "CNY" },
+        null,
+      ]),
+      income: { amount: "12.34", currency: "CNY" },
+      kind: faker.helpers.arrayElement([
+        "internalTransfer",
+        "income",
+        "expense",
+      ] as const),
+      movements: Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        accountId: faker.string.uuid(),
+        amount: { amount: "12.34", currency: "CNY" },
+        role: faker.helpers.arrayElement([
+          "source",
+          "destination",
+          "primary",
+        ] as const),
+      })),
+      note: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
+      transactionDate: faker.date.past().toISOString().slice(0, 10),
+      transactionId: faker.string.uuid(),
+    })),
+    id: faker.string.uuid(),
+    ledgerId: faker.string.uuid(),
+    obligationsAfter: Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      advanceId: faker.string.uuid(),
+      cashPaid: { amount: "12.34", currency: "CNY" },
+      creditApplied: { amount: "12.34", currency: "CNY" },
+      forgiven: { amount: "12.34", currency: "CNY" },
+      id: faker.string.uuid(),
+      ledgerId: faker.string.uuid(),
+      participantId: faker.string.uuid(),
+      principal: { amount: "12.34", currency: "CNY" },
+      receivableAccountId: faker.string.uuid(),
+      remaining: { amount: "12.34", currency: "CNY" },
+      sourceDate: faker.date.past().toISOString().slice(0, 10),
+    })),
+    obligationsBefore: Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      advanceId: faker.string.uuid(),
+      cashPaid: { amount: "12.34", currency: "CNY" },
+      creditApplied: { amount: "12.34", currency: "CNY" },
+      forgiven: { amount: "12.34", currency: "CNY" },
+      id: faker.string.uuid(),
+      ledgerId: faker.string.uuid(),
+      participantId: faker.string.uuid(),
+      principal: { amount: "12.34", currency: "CNY" },
+      receivableAccountId: faker.string.uuid(),
+      remaining: { amount: "12.34", currency: "CNY" },
+      sourceDate: faker.date.past().toISOString().slice(0, 10),
+    })),
+    originalConfirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+    originalScopeParticipantId: faker.helpers.arrayElement([
+      faker.string.uuid(),
+      null,
+    ]),
+    originalTransactionDate: faker.helpers.arrayElement([
+      faker.date.past().toISOString().slice(0, 10),
+      null,
+    ]),
+    participantId: faker.string.uuid(),
+    participantPositions: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        availableCreditAfter: { amount: "12.34", currency: "CNY" },
+        availableCreditBefore: { amount: "12.34", currency: "CNY" },
+        outstandingReceivablesAfter: { amount: "12.34", currency: "CNY" },
+        outstandingReceivablesBefore: { amount: "12.34", currency: "CNY" },
+        participantId: faker.string.uuid(),
+      })),
+      undefined,
+    ]),
+    previewToken: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    receivingAccountChange: faker.helpers.arrayElement([
+      {
+        after: {
+          id: faker.string.uuid(),
+          name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        },
+        before: {
+          id: faker.string.uuid(),
+          name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        },
+      },
+      null,
+    ]),
+    receivingAccountId: faker.helpers.arrayElement([faker.string.uuid(), null]),
+    revision: faker.number.int(),
+    selectedObligationIds: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => faker.string.uuid()),
+      null,
+    ]),
+    settlementId: faker.string.uuid(),
+    transactionDate: faker.date.past().toISOString().slice(0, 10),
+  }));
 
-export const getListFinanceSettlementCorrectionsResponseMock200 =
-  (): SettlementCorrectionResponse[] =>
-    Array.from(
+export const getListFinanceSettlementCorrectionsResponseMock200 = (
+  overrideResponse?: SettlementCorrectionResponse[],
+): SettlementCorrectionResponse[] =>
+  overrideResponse ??
+  Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    accountEffects: Array.from(
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      accountEffects: Array.from(
+      accountId: faker.string.uuid(),
+      balanceAfter: { amount: "12.34", currency: "CNY" },
+      balanceBefore: { amount: "12.34", currency: "CNY" },
+      nature: faker.helpers.arrayElement(["asset", "liability"] as const),
+    })),
+    actorId: faker.string.uuid(),
+    after: {
+      acceptedSurplus: { amount: "12.34", currency: "CNY" },
+      allocations: Array.from(
         { length: faker.number.int({ min: 1, max: 10 }) },
         (_, i) => i + 1,
       ).map(() => ({
-        accountId: faker.string.uuid(),
-        balanceAfter: { amount: "12.34", currency: "CNY" },
-        balanceBefore: { amount: "12.34", currency: "CNY" },
-        nature: faker.helpers.arrayElement(["asset", "liability"] as const),
+        cashPaid: { amount: "12.34", currency: "CNY" },
+        expenseTransactionId: faker.helpers.arrayElement([
+          faker.string.uuid(),
+          null,
+        ]),
+        forgiven: faker.helpers.arrayElement([
+          { amount: "12.34", currency: "CNY" },
+          null,
+        ]),
+        obligationId: faker.string.uuid(),
+        originalCashPaid: { amount: "12.34", currency: "CNY" },
+        originalForgiven: faker.helpers.arrayElement([
+          { amount: "12.34", currency: "CNY" },
+          null,
+        ]),
+        position: faker.number.int(),
       })),
-      actorId: faker.string.uuid(),
-      after: {
-        acceptedSurplus: { amount: "12.34", currency: "CNY" },
-        allocations: Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => ({
-          cashPaid: { amount: "12.34", currency: "CNY" },
-          expenseTransactionId: faker.helpers.arrayElement([
-            faker.string.uuid(),
-            null,
-          ]),
-          forgiven: faker.helpers.arrayElement([
-            { amount: "12.34", currency: "CNY" },
-            null,
-          ]),
-          obligationId: faker.string.uuid(),
-          originalCashPaid: { amount: "12.34", currency: "CNY" },
-          originalForgiven: faker.helpers.arrayElement([
-            { amount: "12.34", currency: "CNY" },
-            null,
-          ]),
-          position: faker.number.int(),
-        })),
-        amount: { amount: "12.34", currency: "CNY" },
-        categoryId: faker.helpers.arrayElement([faker.string.uuid(), null]),
-        forgivenessAmount: faker.helpers.arrayElement([
+      amount: { amount: "12.34", currency: "CNY" },
+      categoryId: faker.helpers.arrayElement([faker.string.uuid(), null]),
+      forgivenessAmount: faker.helpers.arrayElement([
+        { amount: "12.34", currency: "CNY" },
+        null,
+      ]),
+      retainedCredit: { amount: "12.34", currency: "CNY" },
+    },
+    before: {
+      acceptedSurplus: { amount: "12.34", currency: "CNY" },
+      allocations: Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        cashPaid: { amount: "12.34", currency: "CNY" },
+        expenseTransactionId: faker.helpers.arrayElement([
+          faker.string.uuid(),
+          null,
+        ]),
+        forgiven: faker.helpers.arrayElement([
           { amount: "12.34", currency: "CNY" },
           null,
         ]),
-        retainedCredit: { amount: "12.34", currency: "CNY" },
-      },
-      before: {
-        acceptedSurplus: { amount: "12.34", currency: "CNY" },
-        allocations: Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => ({
-          cashPaid: { amount: "12.34", currency: "CNY" },
-          expenseTransactionId: faker.helpers.arrayElement([
-            faker.string.uuid(),
-            null,
-          ]),
-          forgiven: faker.helpers.arrayElement([
-            { amount: "12.34", currency: "CNY" },
-            null,
-          ]),
-          obligationId: faker.string.uuid(),
-          originalCashPaid: { amount: "12.34", currency: "CNY" },
-          originalForgiven: faker.helpers.arrayElement([
-            { amount: "12.34", currency: "CNY" },
-            null,
-          ]),
-          position: faker.number.int(),
-        })),
-        amount: { amount: "12.34", currency: "CNY" },
-        categoryId: faker.helpers.arrayElement([faker.string.uuid(), null]),
-        forgivenessAmount: faker.helpers.arrayElement([
+        obligationId: faker.string.uuid(),
+        originalCashPaid: { amount: "12.34", currency: "CNY" },
+        originalForgiven: faker.helpers.arrayElement([
           { amount: "12.34", currency: "CNY" },
           null,
         ]),
-        retainedCredit: { amount: "12.34", currency: "CNY" },
-      },
-      cancellation: faker.helpers.arrayElement([
-        {
-          allocationReleaseOrder: Array.from(
-            { length: faker.number.int({ min: 1, max: 10 }) },
-            (_, i) => i + 1,
-          ).map(() => faker.number.int()),
-          applications: Array.from(
+        position: faker.number.int(),
+      })),
+      amount: { amount: "12.34", currency: "CNY" },
+      categoryId: faker.helpers.arrayElement([faker.string.uuid(), null]),
+      forgivenessAmount: faker.helpers.arrayElement([
+        { amount: "12.34", currency: "CNY" },
+        null,
+      ]),
+      retainedCredit: { amount: "12.34", currency: "CNY" },
+    },
+    cancellation: faker.helpers.arrayElement([
+      {
+        allocationReleaseOrder: Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => faker.number.int()),
+        applications: Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          applicationTransactionId: faker.string.uuid(),
+          appliedAfter: { amount: "12.34", currency: "CNY" },
+          appliedBefore: { amount: "12.34", currency: "CNY" },
+          confirmationOrder: faker.number.int(),
+          obligationId: faker.string.uuid(),
+          originSettlementId: faker.string.uuid(),
+          originalApplied: { amount: "12.34", currency: "CNY" },
+          position: faker.number.int(),
+          released: { amount: "12.34", currency: "CNY" },
+          restatementTransactionId: faker.helpers.arrayElement([
+            faker.string.uuid(),
+            null,
+          ]),
+          settlementId: faker.string.uuid(),
+          transactionDate: faker.date.past().toISOString().slice(0, 10),
+        })),
+        blockedReasons: Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+        cashDidNotOccur: faker.datatype.boolean(),
+        original: {
+          acceptedSurplus: { amount: "12.34", currency: "CNY" },
+          allocations: Array.from(
             { length: faker.number.int({ min: 1, max: 10 }) },
             (_, i) => i + 1,
           ).map(() => ({
-            applicationTransactionId: faker.string.uuid(),
-            appliedAfter: { amount: "12.34", currency: "CNY" },
-            appliedBefore: { amount: "12.34", currency: "CNY" },
-            confirmationOrder: faker.number.int(),
-            obligationId: faker.string.uuid(),
-            originSettlementId: faker.string.uuid(),
-            originalApplied: { amount: "12.34", currency: "CNY" },
-            position: faker.number.int(),
-            released: { amount: "12.34", currency: "CNY" },
-            restatementTransactionId: faker.helpers.arrayElement([
+            cashPaid: { amount: "12.34", currency: "CNY" },
+            expenseTransactionId: faker.helpers.arrayElement([
               faker.string.uuid(),
               null,
             ]),
-            settlementId: faker.string.uuid(),
-            transactionDate: faker.date.past().toISOString().slice(0, 10),
-          })),
-          blockedReasons: Array.from(
-            { length: faker.number.int({ min: 1, max: 10 }) },
-            (_, i) => i + 1,
-          ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
-          cashDidNotOccur: faker.datatype.boolean(),
-          original: {
-            acceptedSurplus: { amount: "12.34", currency: "CNY" },
-            allocations: Array.from(
-              { length: faker.number.int({ min: 1, max: 10 }) },
-              (_, i) => i + 1,
-            ).map(() => ({
-              cashPaid: { amount: "12.34", currency: "CNY" },
-              expenseTransactionId: faker.helpers.arrayElement([
-                faker.string.uuid(),
-                null,
-              ]),
-              forgiven: faker.helpers.arrayElement([
-                { amount: "12.34", currency: "CNY" },
-                null,
-              ]),
-              obligationId: faker.string.uuid(),
-              originalCashPaid: { amount: "12.34", currency: "CNY" },
-              originalForgiven: faker.helpers.arrayElement([
-                { amount: "12.34", currency: "CNY" },
-                null,
-              ]),
-              position: faker.number.int(),
-            })),
-            amount: { amount: "12.34", currency: "CNY" },
-            categoryId: faker.helpers.arrayElement([faker.string.uuid(), null]),
-            forgivenessAmount: faker.helpers.arrayElement([
+            forgiven: faker.helpers.arrayElement([
               { amount: "12.34", currency: "CNY" },
               null,
             ]),
-            retainedCredit: { amount: "12.34", currency: "CNY" },
-          },
-          originalReceivingAccountId: faker.helpers.arrayElement([
-            faker.string.uuid(),
-            null,
-          ]),
-          origins: Array.from(
-            { length: faker.number.int({ min: 1, max: 10 }) },
-            (_, i) => i + 1,
-          ).map(() => ({
-            availableAfter: { amount: "12.34", currency: "CNY" },
-            origin: {
-              amount: { amount: "12.34", currency: "CNY" },
-              available: { amount: "12.34", currency: "CNY" },
-              confirmationOrder: faker.number.int(),
-              confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-              hasReturnedCredit: faker.helpers.arrayElement([true, null]),
-              ledgerId: faker.string.uuid(),
-              liabilityAccountId: faker.string.uuid(),
-              participantId: faker.string.uuid(),
-              receivingAccountId: faker.string.uuid(),
-              settlementId: faker.string.uuid(),
-              transactionDate: faker.date.past().toISOString().slice(0, 10),
-              transactionId: faker.string.uuid(),
-            },
-            originalAmount: { amount: "12.34", currency: "CNY" },
-            retainedAfter: { amount: "12.34", currency: "CNY" },
-          })),
-          payingAccountId: faker.helpers.arrayElement([
-            faker.string.uuid(),
-            null,
-          ]),
-          returns: Array.from(
-            { length: faker.number.int({ min: 1, max: 10 }) },
-            (_, i) => i + 1,
-          ).map(() => ({
-            confirmationOrder: faker.number.int(),
-            originAmount: { amount: "12.34", currency: "CNY" },
-            originSettlementId: faker.string.uuid(),
-            payingAccountId: faker.string.uuid(),
-            position: faker.number.int(),
-            returnAmount: { amount: "12.34", currency: "CNY" },
-            returnedAfter: { amount: "12.34", currency: "CNY" },
-            returnedBefore: { amount: "12.34", currency: "CNY" },
-            settlementId: faker.string.uuid(),
-            transactionDate: faker.date.past().toISOString().slice(0, 10),
-            transactionId: faker.string.uuid(),
-          })),
-          targetKind: faker.helpers.arrayElement([
-            "standard",
-            "creditApplication",
-            "creditReturn",
-          ] as const),
-        },
-        null,
-      ]),
-      confirmationOrder: faker.number.int(),
-      confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-      correctedParticipantId: faker.helpers.arrayElement([
-        faker.string.uuid(),
-        null,
-      ]),
-      correctedTransactionDate: faker.helpers.arrayElement([
-        faker.date.past().toISOString().slice(0, 10),
-        null,
-      ]),
-      creditCorrection: faker.helpers.arrayElement([
-        {
-          applications: Array.from(
-            { length: faker.number.int({ min: 1, max: 10 }) },
-            (_, i) => i + 1,
-          ).map(() => ({
-            applicationTransactionId: faker.string.uuid(),
-            appliedAfter: { amount: "12.34", currency: "CNY" },
-            appliedBefore: { amount: "12.34", currency: "CNY" },
-            confirmationOrder: faker.number.int(),
             obligationId: faker.string.uuid(),
-            originalApplied: { amount: "12.34", currency: "CNY" },
-            position: faker.number.int(),
-            released: { amount: "12.34", currency: "CNY" },
-            restatementTransactionId: faker.helpers.arrayElement([
-              faker.string.uuid(),
+            originalCashPaid: { amount: "12.34", currency: "CNY" },
+            originalForgiven: faker.helpers.arrayElement([
+              { amount: "12.34", currency: "CNY" },
               null,
             ]),
-            settlementId: faker.string.uuid(),
-            transactionDate: faker.date.past().toISOString().slice(0, 10),
+            position: faker.number.int(),
           })),
-          availableAfter: { amount: "12.34", currency: "CNY" },
-          directCashReleasedForReturns: faker.helpers.arrayElement([
+          amount: { amount: "12.34", currency: "CNY" },
+          categoryId: faker.helpers.arrayElement([faker.string.uuid(), null]),
+          forgivenessAmount: faker.helpers.arrayElement([
             { amount: "12.34", currency: "CNY" },
             null,
           ]),
+          retainedCredit: { amount: "12.34", currency: "CNY" },
+        },
+        originalReceivingAccountId: faker.helpers.arrayElement([
+          faker.string.uuid(),
+          null,
+        ]),
+        origins: Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          availableAfter: { amount: "12.34", currency: "CNY" },
           origin: {
             amount: { amount: "12.34", currency: "CNY" },
             available: { amount: "12.34", currency: "CNY" },
@@ -15045,192 +15013,270 @@ export const getListFinanceSettlementCorrectionsResponseMock200 =
             transactionDate: faker.date.past().toISOString().slice(0, 10),
             transactionId: faker.string.uuid(),
           },
-          participantPosition: {
-            availableCreditAfter: { amount: "12.34", currency: "CNY" },
-            availableCreditBefore: { amount: "12.34", currency: "CNY" },
-            outstandingReceivablesAfter: { amount: "12.34", currency: "CNY" },
-            outstandingReceivablesBefore: { amount: "12.34", currency: "CNY" },
-            participantId: faker.string.uuid(),
-          },
-          returns: faker.helpers.arrayElement([
-            Array.from(
-              { length: faker.number.int({ min: 1, max: 10 }) },
-              (_, i) => i + 1,
-            ).map(() => ({
-              confirmationOrder: faker.number.int(),
-              originAmount: { amount: "12.34", currency: "CNY" },
-              payingAccountId: faker.string.uuid(),
-              position: faker.number.int(),
-              returnAmount: { amount: "12.34", currency: "CNY" },
-              settlementId: faker.string.uuid(),
-              transactionDate: faker.date.past().toISOString().slice(0, 10),
-              transactionId: faker.string.uuid(),
-            })),
-            undefined,
+          originalAmount: { amount: "12.34", currency: "CNY" },
+          retainedAfter: { amount: "12.34", currency: "CNY" },
+        })),
+        payingAccountId: faker.helpers.arrayElement([
+          faker.string.uuid(),
+          null,
+        ]),
+        returns: Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          confirmationOrder: faker.number.int(),
+          originAmount: { amount: "12.34", currency: "CNY" },
+          originSettlementId: faker.string.uuid(),
+          payingAccountId: faker.string.uuid(),
+          position: faker.number.int(),
+          returnAmount: { amount: "12.34", currency: "CNY" },
+          returnedAfter: { amount: "12.34", currency: "CNY" },
+          returnedBefore: { amount: "12.34", currency: "CNY" },
+          settlementId: faker.string.uuid(),
+          transactionDate: faker.date.past().toISOString().slice(0, 10),
+          transactionId: faker.string.uuid(),
+        })),
+        targetKind: faker.helpers.arrayElement([
+          "standard",
+          "creditApplication",
+          "creditReturn",
+        ] as const),
+      },
+      null,
+    ]),
+    confirmationOrder: faker.number.int(),
+    confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+    correctedParticipantId: faker.helpers.arrayElement([
+      faker.string.uuid(),
+      null,
+    ]),
+    correctedTransactionDate: faker.helpers.arrayElement([
+      faker.date.past().toISOString().slice(0, 10),
+      null,
+    ]),
+    creditCorrection: faker.helpers.arrayElement([
+      {
+        applications: Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          applicationTransactionId: faker.string.uuid(),
+          appliedAfter: { amount: "12.34", currency: "CNY" },
+          appliedBefore: { amount: "12.34", currency: "CNY" },
+          confirmationOrder: faker.number.int(),
+          obligationId: faker.string.uuid(),
+          originalApplied: { amount: "12.34", currency: "CNY" },
+          position: faker.number.int(),
+          released: { amount: "12.34", currency: "CNY" },
+          restatementTransactionId: faker.helpers.arrayElement([
+            faker.string.uuid(),
+            null,
           ]),
+          settlementId: faker.string.uuid(),
+          transactionDate: faker.date.past().toISOString().slice(0, 10),
+        })),
+        availableAfter: { amount: "12.34", currency: "CNY" },
+        directCashReleasedForReturns: faker.helpers.arrayElement([
+          { amount: "12.34", currency: "CNY" },
+          null,
+        ]),
+        origin: {
+          amount: { amount: "12.34", currency: "CNY" },
+          available: { amount: "12.34", currency: "CNY" },
+          confirmationOrder: faker.number.int(),
+          confirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+          hasReturnedCredit: faker.helpers.arrayElement([true, null]),
+          ledgerId: faker.string.uuid(),
+          liabilityAccountId: faker.string.uuid(),
+          participantId: faker.string.uuid(),
+          receivingAccountId: faker.string.uuid(),
+          settlementId: faker.string.uuid(),
+          transactionDate: faker.date.past().toISOString().slice(0, 10),
+          transactionId: faker.string.uuid(),
         },
-        null,
-      ]),
-      excessDisposition: faker.helpers.arrayElement([
-        "none",
-        "retainCredit",
-        "acceptIncome",
-      ] as const),
-      financialEffectsAfter: Array.from(
-        { length: faker.number.int({ min: 1, max: 10 }) },
-        (_, i) => i + 1,
-      ).map(() => ({
-        categoryId: faker.helpers.arrayElement([faker.string.uuid(), null]),
-        expense: faker.helpers.arrayElement([
-          { amount: "12.34", currency: "CNY" },
-          null,
-        ]),
-        income: { amount: "12.34", currency: "CNY" },
-        kind: faker.helpers.arrayElement([
-          "internalTransfer",
-          "income",
-          "expense",
-        ] as const),
-        movements: Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => ({
-          accountId: faker.string.uuid(),
-          amount: { amount: "12.34", currency: "CNY" },
-          role: faker.helpers.arrayElement([
-            "source",
-            "destination",
-            "primary",
-          ] as const),
-        })),
-        note: faker.helpers.arrayElement([
-          faker.string.alpha({ length: { min: 10, max: 20 } }),
-          null,
-        ]),
-        transactionDate: faker.date.past().toISOString().slice(0, 10),
-        transactionId: faker.string.uuid(),
-      })),
-      financialEffectsBefore: Array.from(
-        { length: faker.number.int({ min: 1, max: 10 }) },
-        (_, i) => i + 1,
-      ).map(() => ({
-        categoryId: faker.helpers.arrayElement([faker.string.uuid(), null]),
-        expense: faker.helpers.arrayElement([
-          { amount: "12.34", currency: "CNY" },
-          null,
-        ]),
-        income: { amount: "12.34", currency: "CNY" },
-        kind: faker.helpers.arrayElement([
-          "internalTransfer",
-          "income",
-          "expense",
-        ] as const),
-        movements: Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => ({
-          accountId: faker.string.uuid(),
-          amount: { amount: "12.34", currency: "CNY" },
-          role: faker.helpers.arrayElement([
-            "source",
-            "destination",
-            "primary",
-          ] as const),
-        })),
-        note: faker.helpers.arrayElement([
-          faker.string.alpha({ length: { min: 10, max: 20 } }),
-          null,
-        ]),
-        transactionDate: faker.date.past().toISOString().slice(0, 10),
-        transactionId: faker.string.uuid(),
-      })),
-      id: faker.string.uuid(),
-      ledgerId: faker.string.uuid(),
-      obligationsAfter: Array.from(
-        { length: faker.number.int({ min: 1, max: 10 }) },
-        (_, i) => i + 1,
-      ).map(() => ({
-        advanceId: faker.string.uuid(),
-        cashPaid: { amount: "12.34", currency: "CNY" },
-        creditApplied: { amount: "12.34", currency: "CNY" },
-        forgiven: { amount: "12.34", currency: "CNY" },
-        id: faker.string.uuid(),
-        ledgerId: faker.string.uuid(),
-        participantId: faker.string.uuid(),
-        principal: { amount: "12.34", currency: "CNY" },
-        receivableAccountId: faker.string.uuid(),
-        remaining: { amount: "12.34", currency: "CNY" },
-        sourceDate: faker.date.past().toISOString().slice(0, 10),
-      })),
-      obligationsBefore: Array.from(
-        { length: faker.number.int({ min: 1, max: 10 }) },
-        (_, i) => i + 1,
-      ).map(() => ({
-        advanceId: faker.string.uuid(),
-        cashPaid: { amount: "12.34", currency: "CNY" },
-        creditApplied: { amount: "12.34", currency: "CNY" },
-        forgiven: { amount: "12.34", currency: "CNY" },
-        id: faker.string.uuid(),
-        ledgerId: faker.string.uuid(),
-        participantId: faker.string.uuid(),
-        principal: { amount: "12.34", currency: "CNY" },
-        receivableAccountId: faker.string.uuid(),
-        remaining: { amount: "12.34", currency: "CNY" },
-        sourceDate: faker.date.past().toISOString().slice(0, 10),
-      })),
-      originalConfirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
-      originalScopeParticipantId: faker.helpers.arrayElement([
-        faker.string.uuid(),
-        null,
-      ]),
-      originalTransactionDate: faker.helpers.arrayElement([
-        faker.date.past().toISOString().slice(0, 10),
-        null,
-      ]),
-      participantId: faker.string.uuid(),
-      participantPositions: faker.helpers.arrayElement([
-        Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => ({
+        participantPosition: {
           availableCreditAfter: { amount: "12.34", currency: "CNY" },
           availableCreditBefore: { amount: "12.34", currency: "CNY" },
           outstandingReceivablesAfter: { amount: "12.34", currency: "CNY" },
           outstandingReceivablesBefore: { amount: "12.34", currency: "CNY" },
           participantId: faker.string.uuid(),
-        })),
-        undefined,
-      ]),
-      previewToken: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      receivingAccountChange: faker.helpers.arrayElement([
-        {
-          after: {
-            id: faker.string.uuid(),
-            name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-          },
-          before: {
-            id: faker.string.uuid(),
-            name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-          },
         },
+        returns: faker.helpers.arrayElement([
+          Array.from(
+            { length: faker.number.int({ min: 1, max: 10 }) },
+            (_, i) => i + 1,
+          ).map(() => ({
+            confirmationOrder: faker.number.int(),
+            originAmount: { amount: "12.34", currency: "CNY" },
+            payingAccountId: faker.string.uuid(),
+            position: faker.number.int(),
+            returnAmount: { amount: "12.34", currency: "CNY" },
+            settlementId: faker.string.uuid(),
+            transactionDate: faker.date.past().toISOString().slice(0, 10),
+            transactionId: faker.string.uuid(),
+          })),
+          undefined,
+        ]),
+      },
+      null,
+    ]),
+    excessDisposition: faker.helpers.arrayElement([
+      "none",
+      "retainCredit",
+      "acceptIncome",
+    ] as const),
+    financialEffectsAfter: Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      categoryId: faker.helpers.arrayElement([faker.string.uuid(), null]),
+      expense: faker.helpers.arrayElement([
+        { amount: "12.34", currency: "CNY" },
         null,
       ]),
-      receivingAccountId: faker.helpers.arrayElement([
-        faker.string.uuid(),
+      income: { amount: "12.34", currency: "CNY" },
+      kind: faker.helpers.arrayElement([
+        "internalTransfer",
+        "income",
+        "expense",
+      ] as const),
+      movements: Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        accountId: faker.string.uuid(),
+        amount: { amount: "12.34", currency: "CNY" },
+        role: faker.helpers.arrayElement([
+          "source",
+          "destination",
+          "primary",
+        ] as const),
+      })),
+      note: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
         null,
       ]),
-      revision: faker.number.int(),
-      selectedObligationIds: faker.helpers.arrayElement([
-        Array.from(
-          { length: faker.number.int({ min: 1, max: 10 }) },
-          (_, i) => i + 1,
-        ).map(() => faker.string.uuid()),
-        null,
-      ]),
-      settlementId: faker.string.uuid(),
       transactionDate: faker.date.past().toISOString().slice(0, 10),
-    }));
+      transactionId: faker.string.uuid(),
+    })),
+    financialEffectsBefore: Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      categoryId: faker.helpers.arrayElement([faker.string.uuid(), null]),
+      expense: faker.helpers.arrayElement([
+        { amount: "12.34", currency: "CNY" },
+        null,
+      ]),
+      income: { amount: "12.34", currency: "CNY" },
+      kind: faker.helpers.arrayElement([
+        "internalTransfer",
+        "income",
+        "expense",
+      ] as const),
+      movements: Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        accountId: faker.string.uuid(),
+        amount: { amount: "12.34", currency: "CNY" },
+        role: faker.helpers.arrayElement([
+          "source",
+          "destination",
+          "primary",
+        ] as const),
+      })),
+      note: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        null,
+      ]),
+      transactionDate: faker.date.past().toISOString().slice(0, 10),
+      transactionId: faker.string.uuid(),
+    })),
+    id: faker.string.uuid(),
+    ledgerId: faker.string.uuid(),
+    obligationsAfter: Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      advanceId: faker.string.uuid(),
+      cashPaid: { amount: "12.34", currency: "CNY" },
+      creditApplied: { amount: "12.34", currency: "CNY" },
+      forgiven: { amount: "12.34", currency: "CNY" },
+      id: faker.string.uuid(),
+      ledgerId: faker.string.uuid(),
+      participantId: faker.string.uuid(),
+      principal: { amount: "12.34", currency: "CNY" },
+      receivableAccountId: faker.string.uuid(),
+      remaining: { amount: "12.34", currency: "CNY" },
+      sourceDate: faker.date.past().toISOString().slice(0, 10),
+    })),
+    obligationsBefore: Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      advanceId: faker.string.uuid(),
+      cashPaid: { amount: "12.34", currency: "CNY" },
+      creditApplied: { amount: "12.34", currency: "CNY" },
+      forgiven: { amount: "12.34", currency: "CNY" },
+      id: faker.string.uuid(),
+      ledgerId: faker.string.uuid(),
+      participantId: faker.string.uuid(),
+      principal: { amount: "12.34", currency: "CNY" },
+      receivableAccountId: faker.string.uuid(),
+      remaining: { amount: "12.34", currency: "CNY" },
+      sourceDate: faker.date.past().toISOString().slice(0, 10),
+    })),
+    originalConfirmedAt: faker.date.past().toISOString().slice(0, 19) + "Z",
+    originalScopeParticipantId: faker.helpers.arrayElement([
+      faker.string.uuid(),
+      null,
+    ]),
+    originalTransactionDate: faker.helpers.arrayElement([
+      faker.date.past().toISOString().slice(0, 10),
+      null,
+    ]),
+    participantId: faker.string.uuid(),
+    participantPositions: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        availableCreditAfter: { amount: "12.34", currency: "CNY" },
+        availableCreditBefore: { amount: "12.34", currency: "CNY" },
+        outstandingReceivablesAfter: { amount: "12.34", currency: "CNY" },
+        outstandingReceivablesBefore: { amount: "12.34", currency: "CNY" },
+        participantId: faker.string.uuid(),
+      })),
+      undefined,
+    ]),
+    previewToken: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    receivingAccountChange: faker.helpers.arrayElement([
+      {
+        after: {
+          id: faker.string.uuid(),
+          name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        },
+        before: {
+          id: faker.string.uuid(),
+          name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        },
+      },
+      null,
+    ]),
+    receivingAccountId: faker.helpers.arrayElement([faker.string.uuid(), null]),
+    revision: faker.number.int(),
+    selectedObligationIds: faker.helpers.arrayElement([
+      Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => faker.string.uuid()),
+      null,
+    ]),
+    settlementId: faker.string.uuid(),
+    transactionDate: faker.date.past().toISOString().slice(0, 10),
+  }));
 
 export const getListFinanceSettlementCorrectionsResponseMock403 = (
   overrideResponse: Partial<Extract<ProblemDetails, object>> = {},
@@ -17887,7 +17933,10 @@ export const getGetCurrentUserResponseMock503 = (
   ...overrideResponse,
 });
 
-export const getListUsersResponseMock = (): UserResponse[] =>
+export const getListUsersResponseMock = (
+  overrideResponse?: UserResponse[],
+): UserResponse[] =>
+  overrideResponse ??
   Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
@@ -17910,7 +17959,10 @@ export const getListUsersResponseMock = (): UserResponse[] =>
     ]),
   }));
 
-export const getListUsersResponseMock200 = (): UserResponse[] =>
+export const getListUsersResponseMock200 = (
+  overrideResponse?: UserResponse[],
+): UserResponse[] =>
+  overrideResponse ??
   Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,

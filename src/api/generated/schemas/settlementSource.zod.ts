@@ -10,11 +10,22 @@ import * as zod from "zod";
 export const settlementSourceOneKindDefault = `creditReturn`;
 export const settlementSourceTwoAllocationsItemKindDefault = `creditApplication`;
 export const settlementSourceTwoKindDefault = `creditApplication`;
+export const settlementSourceTwoSelectedObligationIdsMin = 1;
+
 export const settlementSourceThreeAllocationsItemOneKindDefault = `cash`;
 export const settlementSourceThreeAllocationsItemTwoKindDefault = `forgiveness`;
 export const settlementSourceThreeKindDefault = `combined`;
+export const settlementSourceThreeSelectedObligationIdsMin = 1;
+
 export const settlementSourceFourAllocationsItemKindDefault = `forgiveness`;
 export const settlementSourceFourKindDefault = `forgiveness`;
+export const settlementSourceFourSelectedObligationIdsMin = 1;
+
+export const settlementSourceFiveSelectedObligationIdsMin = 1;
+
+export const settlementSourceSixSelectedObligationIdsMin = 1;
+
+export const settlementSourceSevenSelectedObligationIdsMin = 1;
 
 export const SettlementSource = zod.union([
   zod.strictObject({
@@ -191,7 +202,9 @@ export const SettlementSource = zod.union([
       }),
     ),
     participantId: zod.uuid(),
-    selectedObligationIds: zod.array(zod.uuid()).min(1),
+    selectedObligationIds: zod
+      .array(zod.uuid())
+      .min(settlementSourceTwoSelectedObligationIdsMin),
     transactionDate: zod.iso.date(),
     transactionIds: zod.array(zod.uuid()),
   }),
@@ -419,7 +432,9 @@ export const SettlementSource = zod.union([
     participantId: zod.uuid(),
     reason: zod.string(),
     receivingAccountId: zod.uuid(),
-    selectedObligationIds: zod.array(zod.uuid()).min(1),
+    selectedObligationIds: zod
+      .array(zod.uuid())
+      .min(settlementSourceThreeSelectedObligationIdsMin),
     transactionDate: zod.iso.date(),
     transactionIds: zod.array(zod.uuid()),
   }),
@@ -515,7 +530,9 @@ export const SettlementSource = zod.union([
     originalTransactionDate: zod.union([zod.iso.date(), zod.null()]).optional(),
     participantId: zod.uuid(),
     reason: zod.string(),
-    selectedObligationIds: zod.array(zod.uuid()).min(1),
+    selectedObligationIds: zod
+      .array(zod.uuid())
+      .min(settlementSourceFourSelectedObligationIdsMin),
     transactionDate: zod.iso.date(),
     transactionIds: zod.array(zod.uuid()),
   }),
@@ -627,7 +644,9 @@ export const SettlementSource = zod.union([
     originalTransactionDate: zod.union([zod.iso.date(), zod.null()]).optional(),
     participantId: zod.uuid(),
     receivingAccountId: zod.uuid(),
-    selectedObligationIds: zod.array(zod.uuid()).min(1),
+    selectedObligationIds: zod
+      .array(zod.uuid())
+      .min(settlementSourceFiveSelectedObligationIdsMin),
     transactionDate: zod.iso.date(),
     transactionIds: zod.array(zod.uuid()),
   }),
@@ -725,7 +744,9 @@ export const SettlementSource = zod.union([
     originalTransactionDate: zod.union([zod.iso.date(), zod.null()]).optional(),
     participantId: zod.uuid(),
     receivingAccountId: zod.uuid(),
-    selectedObligationIds: zod.array(zod.uuid()).min(1),
+    selectedObligationIds: zod
+      .array(zod.uuid())
+      .min(settlementSourceSixSelectedObligationIdsMin),
     transactionDate: zod.iso.date(),
     transactionIds: zod.array(zod.uuid()),
   }),
@@ -799,7 +820,9 @@ export const SettlementSource = zod.union([
     originalTransactionDate: zod.union([zod.iso.date(), zod.null()]).optional(),
     participantId: zod.uuid(),
     receivingAccountId: zod.uuid(),
-    selectedObligationIds: zod.array(zod.uuid()).min(1),
+    selectedObligationIds: zod
+      .array(zod.uuid())
+      .min(settlementSourceSevenSelectedObligationIdsMin),
     transactionDate: zod.iso.date(),
     transactionIds: zod.array(zod.uuid()),
   }),

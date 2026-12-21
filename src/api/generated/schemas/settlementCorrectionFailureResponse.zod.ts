@@ -10,6 +10,12 @@ import * as zod from "zod";
 export const settlementCorrectionFailureResponseOneStatusMin = 100;
 export const settlementCorrectionFailureResponseOneStatusMax = 599;
 
+export const settlementCorrectionFailureResponseOneTitleMin = 1;
+
+export const settlementCorrectionFailureResponseTwoTitleMin = 1;
+
+export const settlementCorrectionFailureResponseThreeTitleMin = 1;
+
 export const SettlementCorrectionFailureResponse = zod
   .union([
     zod
@@ -30,7 +36,7 @@ export const SettlementCorrectionFailureResponse = zod
           .int()
           .min(settlementCorrectionFailureResponseOneStatusMin)
           .max(settlementCorrectionFailureResponseOneStatusMax),
-        title: zod.string().min(1),
+        title: zod.string().min(settlementCorrectionFailureResponseOneTitleMin),
         type: zod.string(),
       })
       .describe(
@@ -53,7 +59,7 @@ export const SettlementCorrectionFailureResponse = zod
       errors: zod.array(zod.record(zod.string(), zod.unknown())),
       instance: zod.union([zod.string(), zod.null()]).optional(),
       status: zod.literal(422).meta({ title: "Status" }),
-      title: zod.string().min(1),
+      title: zod.string().min(settlementCorrectionFailureResponseTwoTitleMin),
       type: zod.string(),
     }),
     zod.strictObject({
@@ -121,7 +127,7 @@ export const SettlementCorrectionFailureResponse = zod
         submissionId: zod.uuid(),
         targetLedgerId: zod.uuid(),
       }),
-      title: zod.string().min(1),
+      title: zod.string().min(settlementCorrectionFailureResponseThreeTitleMin),
       type: zod.string(),
     }),
   ])

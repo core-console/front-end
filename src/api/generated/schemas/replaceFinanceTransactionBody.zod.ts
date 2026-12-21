@@ -7,8 +7,10 @@
  */
 import * as zod from "zod";
 
+export const replaceFinanceTransactionBodyOneCategoryAllocationsMin = 1;
 export const replaceFinanceTransactionBodyOneCategoryAllocationsMax = 1;
 
+export const replaceFinanceTransactionBodyTwoCategoryAllocationsMin = 1;
 export const replaceFinanceTransactionBodyTwoCategoryAllocationsMax = 1;
 
 export const ReplaceFinanceTransactionBody = zod.union([
@@ -35,7 +37,7 @@ export const ReplaceFinanceTransactionBody = zod.union([
             })
             .describe("One complete v1 allocation, optionally Uncategorized."),
         )
-        .min(1)
+        .min(replaceFinanceTransactionBodyOneCategoryAllocationsMin)
         .max(replaceFinanceTransactionBodyOneCategoryAllocationsMax),
       economicAmount: zod
         .strictObject({
@@ -75,7 +77,7 @@ export const ReplaceFinanceTransactionBody = zod.union([
             })
             .describe("One complete v1 allocation, optionally Uncategorized."),
         )
-        .min(1)
+        .min(replaceFinanceTransactionBodyTwoCategoryAllocationsMin)
         .max(replaceFinanceTransactionBodyTwoCategoryAllocationsMax),
       economicAmount: zod
         .strictObject({

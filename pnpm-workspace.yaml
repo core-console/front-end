@@ -3,15 +3,12 @@ allowBuilds:
   msw: false
 
 minimumReleaseAgeExclude:
-  # Reviewed Node 24 typings; keep the fresh-release exception version-specific.
-  - "@types/node@24.19.1"
-
-overrides:
-  # Orval's Scalar parser pins vulnerable undici 7.29.0; preserve the patched v7 API.
-  # Remove when this parent accepts undici >=7.30.2 without the override.
-  "@scalar/json-magic@0.15.3>undici": 7.30.2
+  # Reviewed same-day stable releases; keep fresh-release exceptions version-specific.
+  - "msw@3.0.13"
+  - "vite@8.4.5"
 
 patchedDependencies:
-  # Orval 8.39.0 spreads case-sensitive header keys, duplicating Content-Type.
-  # Retire after an upstream generator emits equivalent case-insensitive merging.
-  "@orval/fetch@8.39.0": patches/@orval__fetch@8.39.0.patch
+  # Orval 8.54.0 deduplicates header names across sources, but not repeated
+  # case-insensitive names within one HeadersInit object, tuple list, or record.
+  # Retire after upstream merges the last value per case-insensitive header name.
+  "@orval/fetch@8.54.0": patches/@orval__fetch@8.54.0.patch

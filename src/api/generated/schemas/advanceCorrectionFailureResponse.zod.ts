@@ -10,6 +10,12 @@ import * as zod from "zod";
 export const advanceCorrectionFailureResponseOneStatusMin = 100;
 export const advanceCorrectionFailureResponseOneStatusMax = 599;
 
+export const advanceCorrectionFailureResponseOneTitleMin = 1;
+
+export const advanceCorrectionFailureResponseTwoTitleMin = 1;
+
+export const advanceCorrectionFailureResponseThreeTitleMin = 1;
+
 export const AdvanceCorrectionFailureResponse = zod
   .union([
     zod
@@ -30,7 +36,7 @@ export const AdvanceCorrectionFailureResponse = zod
           .int()
           .min(advanceCorrectionFailureResponseOneStatusMin)
           .max(advanceCorrectionFailureResponseOneStatusMax),
-        title: zod.string().min(1),
+        title: zod.string().min(advanceCorrectionFailureResponseOneTitleMin),
         type: zod.string(),
       })
       .describe(
@@ -53,7 +59,7 @@ export const AdvanceCorrectionFailureResponse = zod
       errors: zod.array(zod.record(zod.string(), zod.unknown())),
       instance: zod.union([zod.string(), zod.null()]).optional(),
       status: zod.literal(422).meta({ title: "Status" }),
-      title: zod.string().min(1),
+      title: zod.string().min(advanceCorrectionFailureResponseTwoTitleMin),
       type: zod.string(),
     }),
     zod.strictObject({
@@ -117,7 +123,7 @@ export const AdvanceCorrectionFailureResponse = zod
         submissionId: zod.uuid(),
         targetLedgerId: zod.uuid(),
       }),
-      title: zod.string().min(1),
+      title: zod.string().min(advanceCorrectionFailureResponseThreeTitleMin),
       type: zod.string(),
     }),
   ])

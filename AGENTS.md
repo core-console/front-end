@@ -2,7 +2,7 @@
 
 ## Project Structure & Module Organization
 
-This repository is a Vite-powered React 19 and TypeScript application. Application code lives in `src/`: `main.tsx` bootstraps the application, `app/` owns application composition such as providers, the Query client, and the router, `routes/` contains route modules and route-level UI, `components/ui/` contains checked-in shadcn/ui primitives, and `lib/` holds shared utilities such as `cn()`. Keep tests beside the code they cover using `*.test.tsx`; shared Vitest setup belongs in `src/test/`. Put unprocessed static files in `public/`. Treat `dist/` as generated output and do not commit it.
+This repository is a Vite-powered React 19 and TypeScript Core Console frontend. Application code lives in `src/`: `main.tsx` bootstraps the application, `app/` owns application composition such as providers, the Query client, and the router, `routes/` contains route modules and route-level UI (including Home, Users, and Finance), `components/app-shell/` owns the Core Console shell, `components/finance/` owns Finance destinations and workflows, `components/users/` owns Users workflows, `components/ui/` contains checked-in shadcn/ui primitives, `config/` owns validated environment configuration, `api/generated/` is Orval-owned API output, `mocks/` owns browser/test MSW setup, and `lib/` holds shared utilities such as `cn()` and the localization catalog. Keep tests beside the code they cover using `*.test.tsx`; shared Vitest setup belongs in `src/test/`, and Playwright browser suites live in `e2e/`. Put unprocessed static files in `public/`. Treat `dist/` as generated output and do not commit it.
 
 Keep route-level composition close to its routes, feature- or domain-specific components local to their owning feature or domain, and generic reusable UI primitives in the shared UI primitive boundary. Prefer a shallow structure while files remain easy to locate. Add directory depth only when it expresses a real conceptual boundary or materially improves locality, and promote code to repository-wide shared infrastructure only when demonstrated current reuse, shared semantics, or complexity justifies that ownership. Treat this as a structural default, not a rigid directory template.
 
@@ -18,9 +18,10 @@ Dependency lifecycle scripts are denied by default. Approve only reviewed packag
 - `pnpm dev` starts the Vite development server.
 - `pnpm test` runs Vitest in watch mode; `pnpm test:run` runs once for CI.
 - `pnpm lint`, `pnpm typecheck`, and `pnpm format:check` run Oxlint, TypeScript, and Prettier checks independently.
-- `pnpm build` creates the Vite production bundle in `dist/`; it does not run TypeScript separately.
-- `pnpm check` runs API lint and drift checks, formatting, linting, type-checking, Vitest, and the production build; CI runs it for pull requests and main pushes.
-- `pnpm e2e:install` explicitly installs Chromium; `pnpm e2e` runs the Playwright smoke suite against a production build served by Vite preview.
+- `pnpm build` creates the Vite production bundle in `dist/` and removes the development-only MSW worker; it does not run TypeScript separately. `pnpm build:check` validates the emitted artifact structure and scans for known development-only markers.
+- `pnpm api:lint`, `pnpm api:sync`, `pnpm api:generate`, `pnpm api:check-generated`, and `pnpm api:update` manage the synchronized OpenAPI snapshot and generated client; see `README.md` for the contract workflow.
+- `pnpm check` runs the toolchain check, API lint and drift checks, formatting, linting, type-checking, Vitest, and the production build/artifact validation; CI runs it for pull requests and main pushes.
+- `pnpm e2e:install` explicitly installs Chromium; `pnpm e2e` runs the full Playwright Chromium suite (smoke, Finance workflows, keyboard/focus, and axe checks) against a production build served by Vite preview.
 
 For ordinary changes, run focused tests and relevant static checks against the final source content before publishing. CI runs the complete checks; a commit alone does not require repeating local validation on unchanged content. For browser test infrastructure changes, also run the relevant cleanup and regression tests.
 
@@ -36,7 +37,7 @@ Tests use Vitest, jsdom, React Testing Library, and `user-event`. Write behavior
 
 Playwright tests live in `e2e/` and run independently with `pnpm e2e` against the production preview. Use accessible locators and web-first assertions; unexpected `pageerror` or `console.error` must fail the test, and never use fixed sleeps for stability.
 
-Playwright page smoke tests should include applicable automated axe WCAG A/AA checks. Do not hide real violations by disabling rules or excluding elements. Passing axe does not establish full WCAG conformance; keyboard interaction, focus order, and screen reader experience still require manual or interactive testing.
+Playwright browser tests should include applicable automated axe WCAG A/AA checks. Do not hide real violations by disabling rules or excluding elements. Passing axe does not establish full WCAG conformance; keyboard interaction, focus order, and screen reader experience still require manual or interactive testing.
 
 ## Application Foundations
 
@@ -44,7 +45,7 @@ Read this section before implementing an application story. React Router owns UR
 
 For operations owned by the Core Console backend OpenAPI contract, use the repository-owned synchronized snapshot at `openapi/openapi.json` and the generated Fetch, TanStack Query, and Zod workflow documented in `README.md`. The backend-generated OpenAPI document remains the contract source of truth, while the checked-in snapshot exists for deterministic generation and CI and must not be edited by hand. Everything under `src/api/generated/` is owned by Orval and must never be edited by hand or mixed with handwritten code. Do not introduce a parallel handwritten API client or ad-hoc fetch path for the same backend contract without a concrete, explicitly justified need. This boundary applies to the current backend OpenAPI integration; it is not a universal rule for every future network protocol.
 
-Generated Fetch clients use the validated `VITE_API_BASE_URL` at runtime; OpenAPI paths must not repeat the `/api` server prefix. Generated Zod schemas are the runtime-validation boundary; until Orval's automatic Fetch response validation is enabled and passes the repository's strict TypeScript checks, callers must parse untrusted response bodies with the generated schema before application use. Browser API mocking is development-only and must be explicitly enabled with `VITE_ENABLE_API_MOCKING=true`; Vitest reuses the generated handlers and rejects unhandled requests. The MSW install script remains denied; after upgrading MSW, refresh the tracked worker explicitly with `pnpm exec msw init public --save`. Normal development, tests, and builds must remain offline and must not regenerate API code implicitly.
+Generated Fetch clients use the validated `VITE_API_BASE_URL` at runtime; OpenAPI paths must not repeat the `/api` server prefix. Generated Zod schemas are the runtime-validation boundary; until Orval's automatic Fetch response validation is enabled and passes the repository's strict TypeScript checks, callers must parse untrusted response bodies with the generated schema before application use. Browser API mocking is development-only and must be explicitly enabled with `VITE_ENABLE_API_MOCKING=true`; Vitest reuses the generated handlers and rejects unhandled frames. MSW 3 uses `onUnhandledFrame` for browser and Node setup. The MSW install script remains denied; after upgrading MSW, refresh the tracked worker explicitly with `pnpm exec msw init public --save`. Normal development, tests, and builds must remain offline and must not regenerate API code implicitly.
 
 The production QueryClient intentionally retains TanStack Query's official defaults for `staleTime`, `retry`, `refetchOnWindowFocus`, `gcTime`, and `networkMode`; this is not an omission. Before changing Query behavior:
 
@@ -87,7 +88,9 @@ Do not commit secrets. Environment files are ignored; document required variable
 Before any Finance planning, implementation, or review, read the
 [`docs/design/finance-v1/README.md`](docs/design/finance-v1/README.md) authority
 index. It routes frontend workflows, visual direction, and the current
-backend/OpenAPI integration status.
+backend/OpenAPI integration status in `README.md`. Treat slice notes and
+acceptance records under `docs/finance-*.md` as historical evidence unless
+current guidance explicitly cites them as normative.
 
 ### Issue tracker
 

@@ -7,10 +7,12 @@
  */
 import * as zod from "zod";
 
+export const financeTransactionResponseOneCategoryAllocationsMin = 1;
 export const financeTransactionResponseOneCategoryAllocationsMax = 1;
 
 export const financeTransactionResponseOneNoteOneMax = 500;
 
+export const financeTransactionResponseTwoCategoryAllocationsMin = 1;
 export const financeTransactionResponseTwoCategoryAllocationsMax = 1;
 
 export const financeTransactionResponseTwoNoteOneMax = 500;
@@ -58,7 +60,7 @@ export const FinanceTransactionResponse = zod.union([
               "One exact classified or Uncategorized Economic Amount portion.",
             ),
         )
-        .min(1)
+        .min(financeTransactionResponseOneCategoryAllocationsMin)
         .max(financeTransactionResponseOneCategoryAllocationsMax),
       economicAmount: zod
         .strictObject({
@@ -114,7 +116,7 @@ export const FinanceTransactionResponse = zod.union([
               "One exact classified or Uncategorized Economic Amount portion.",
             ),
         )
-        .min(1)
+        .min(financeTransactionResponseTwoCategoryAllocationsMin)
         .max(financeTransactionResponseTwoCategoryAllocationsMax),
       economicAmount: zod
         .strictObject({

@@ -10,6 +10,7 @@ import * as zod from "zod";
 export const createFinanceAdvanceBodyOnePreviewTokenRegExp = new RegExp(
   "^[0-9a-f]{64}$",
 );
+export const createFinanceAdvanceBodyTwoParticipantSharesMin = 1;
 
 export const createFinanceAdvanceBodyTwoPreviewTokenRegExp = new RegExp(
   "^[0-9a-f]{64}$",
@@ -82,7 +83,7 @@ export const CreateFinanceAdvanceBody = zod.union([
           participantId: zod.uuid(),
         }),
       )
-      .min(1),
+      .min(createFinanceAdvanceBodyTwoParticipantSharesMin),
     previewToken: zod
       .string()
       .regex(createFinanceAdvanceBodyTwoPreviewTokenRegExp),

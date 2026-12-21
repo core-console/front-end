@@ -7,6 +7,8 @@
  */
 import * as zod from "zod";
 
+export const previewFinanceAdvanceBodyTwoParticipantSharesMin = 1;
+
 export const PreviewFinanceAdvanceBody = zod.union([
   zod.strictObject({
     amount: zod.strictObject({
@@ -71,7 +73,7 @@ export const PreviewFinanceAdvanceBody = zod.union([
           participantId: zod.uuid(),
         }),
       )
-      .min(1),
+      .min(previewFinanceAdvanceBodyTwoParticipantSharesMin),
     transactionDate: zod.iso.date(),
   }),
 ]);
