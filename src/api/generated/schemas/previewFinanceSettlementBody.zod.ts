@@ -7,13 +7,29 @@
  */
 import * as zod from "zod";
 
+export const previewFinanceSettlementBodyThreeCategoryAllocationsMin = 1;
 export const previewFinanceSettlementBodyThreeCategoryAllocationsMax = 1;
 
+export const previewFinanceSettlementBodyFourOneSelectedObligationIdsMin = 1;
+
+export const previewFinanceSettlementBodyFourTwoSelectedObligationIdsMin = 1;
+
+export const previewFinanceSettlementBodyFourThreeCategoryAllocationsMin = 1;
 export const previewFinanceSettlementBodyFourThreeCategoryAllocationsMax = 1;
 
+export const previewFinanceSettlementBodyFourThreeSelectedObligationIdsMin = 1;
+
+export const previewFinanceSettlementBodyFiveReasonMin = 1;
 export const previewFinanceSettlementBodyFiveReasonMax = 500;
 
+export const previewFinanceSettlementBodyFiveSelectedObligationIdsMin = 1;
+
+export const previewFinanceSettlementBodySixReasonMin = 1;
 export const previewFinanceSettlementBodySixReasonMax = 500;
+
+export const previewFinanceSettlementBodySixSelectedObligationIdsMin = 1;
+
+export const previewFinanceSettlementBodyEightSelectedObligationIdsMin = 1;
 
 export const PreviewFinanceSettlementBody = zod.union([
   zod.strictObject({
@@ -70,7 +86,7 @@ export const PreviewFinanceSettlementBody = zod.union([
           categoryId: zod.union([zod.uuid(), zod.null()]).optional(),
         }),
       )
-      .min(1)
+      .min(previewFinanceSettlementBodyThreeCategoryAllocationsMin)
       .max(previewFinanceSettlementBodyThreeCategoryAllocationsMax),
     excessDisposition: zod
       .literal("acceptIncome")
@@ -93,7 +109,9 @@ export const PreviewFinanceSettlementBody = zod.union([
       note: zod.union([zod.string(), zod.null()]).optional(),
       participantId: zod.uuid(),
       receivingAccountId: zod.uuid(),
-      selectedObligationIds: zod.array(zod.uuid()).min(1),
+      selectedObligationIds: zod
+        .array(zod.uuid())
+        .min(previewFinanceSettlementBodyFourOneSelectedObligationIdsMin),
       transactionDate: zod.iso.date(),
     }),
     zod.strictObject({
@@ -111,7 +129,9 @@ export const PreviewFinanceSettlementBody = zod.union([
       note: zod.union([zod.string(), zod.null()]).optional(),
       participantId: zod.uuid(),
       receivingAccountId: zod.uuid(),
-      selectedObligationIds: zod.array(zod.uuid()).min(1),
+      selectedObligationIds: zod
+        .array(zod.uuid())
+        .min(previewFinanceSettlementBodyFourTwoSelectedObligationIdsMin),
       transactionDate: zod.iso.date(),
     }),
     zod.strictObject({
@@ -137,7 +157,7 @@ export const PreviewFinanceSettlementBody = zod.union([
             categoryId: zod.union([zod.uuid(), zod.null()]).optional(),
           }),
         )
-        .min(1)
+        .min(previewFinanceSettlementBodyFourThreeCategoryAllocationsMin)
         .max(previewFinanceSettlementBodyFourThreeCategoryAllocationsMax),
       excessDisposition: zod
         .literal("acceptIncome")
@@ -145,7 +165,9 @@ export const PreviewFinanceSettlementBody = zod.union([
       note: zod.union([zod.string(), zod.null()]).optional(),
       participantId: zod.uuid(),
       receivingAccountId: zod.uuid(),
-      selectedObligationIds: zod.array(zod.uuid()).min(1),
+      selectedObligationIds: zod
+        .array(zod.uuid())
+        .min(previewFinanceSettlementBodyFourThreeSelectedObligationIdsMin),
       transactionDate: zod.iso.date(),
     }),
   ]),
@@ -169,9 +191,14 @@ export const PreviewFinanceSettlementBody = zod.union([
     kind: zod.literal("combined").meta({ title: "Kind" }),
     note: zod.union([zod.string(), zod.null()]).optional(),
     participantId: zod.uuid(),
-    reason: zod.string().min(1).max(previewFinanceSettlementBodyFiveReasonMax),
+    reason: zod
+      .string()
+      .min(previewFinanceSettlementBodyFiveReasonMin)
+      .max(previewFinanceSettlementBodyFiveReasonMax),
     receivingAccountId: zod.uuid(),
-    selectedObligationIds: zod.array(zod.uuid()).min(1),
+    selectedObligationIds: zod
+      .array(zod.uuid())
+      .min(previewFinanceSettlementBodyFiveSelectedObligationIdsMin),
     transactionDate: zod.iso.date(),
   }),
   zod.strictObject({
@@ -186,8 +213,13 @@ export const PreviewFinanceSettlementBody = zod.union([
     kind: zod.literal("forgiveness").meta({ title: "Kind" }),
     note: zod.union([zod.string(), zod.null()]).optional(),
     participantId: zod.uuid(),
-    reason: zod.string().min(1).max(previewFinanceSettlementBodySixReasonMax),
-    selectedObligationIds: zod.array(zod.uuid()).min(1),
+    reason: zod
+      .string()
+      .min(previewFinanceSettlementBodySixReasonMin)
+      .max(previewFinanceSettlementBodySixReasonMax),
+    selectedObligationIds: zod
+      .array(zod.uuid())
+      .min(previewFinanceSettlementBodySixSelectedObligationIdsMin),
     transactionDate: zod.iso.date(),
   }),
   zod.strictObject({
@@ -217,7 +249,9 @@ export const PreviewFinanceSettlementBody = zod.union([
     kind: zod.literal("creditApplication").meta({ title: "Kind" }),
     note: zod.union([zod.string(), zod.null()]).optional(),
     participantId: zod.uuid(),
-    selectedObligationIds: zod.array(zod.uuid()).min(1),
+    selectedObligationIds: zod
+      .array(zod.uuid())
+      .min(previewFinanceSettlementBodyEightSelectedObligationIdsMin),
     transactionDate: zod.iso.date(),
   }),
 ]);

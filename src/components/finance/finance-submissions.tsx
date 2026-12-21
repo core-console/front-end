@@ -51,11 +51,13 @@ import {
   useGetCurrentUser,
 } from "@/api/generated/core-console";
 import {
+  AdvanceCorrectionResponse,
   FinanceSubmissionResponse,
   LedgerResponse,
   AccountResponse,
   CategoryResponse,
   MeResponse,
+  SettlementCorrectionResponse,
 } from "@/api/generated/schemas";
 import { env } from "@/config/env";
 import {
@@ -566,18 +568,29 @@ export function FinanceSubmissionsProvider({ children }: PropsWithChildren) {
                 "The confirmed receiving Account Correction did not match the recorded command.",
               );
             if (!matches(record)) return {};
-            const key = cash
-              ? getGetFinanceSettlementCorrectionQueryKey(
-                  record.targetLedgerId,
-                  id,
-                )
-              : getGetFinanceAdvanceCorrectionQueryKey(
-                  record.targetLedgerId,
-                  id,
-                );
-            await queryClient.cancelQueries({ queryKey: key });
-            if (!matches(record)) return {};
-            queryClient.setQueryData(key, { ...response, data: correction });
+            if (cash) {
+              const key = getGetFinanceSettlementCorrectionQueryKey(
+                record.targetLedgerId,
+                id,
+              );
+              await queryClient.cancelQueries({ queryKey: key });
+              if (!matches(record)) return {};
+              queryClient.setQueryData(key, {
+                ...response,
+                data: correction as SettlementCorrectionResponse,
+              });
+            } else {
+              const key = getGetFinanceAdvanceCorrectionQueryKey(
+                record.targetLedgerId,
+                id,
+              );
+              await queryClient.cancelQueries({ queryKey: key });
+              if (!matches(record)) return {};
+              queryClient.setQueryData(key, {
+                ...response,
+                data: correction as AdvanceCorrectionResponse,
+              });
+            }
             showMessage(
               record,
               `${submissionLabel(record)} is confirmed. Its retained history is available; financial views refresh separately.`,

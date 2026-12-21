@@ -18,6 +18,7 @@ import {
   useListFinanceAccounts,
   useListFinanceCurrencies,
   useReplaceBalanceAdjustment,
+  type replaceBalanceAdjustmentResponseSuccess,
 } from "@/api/generated/core-console";
 import {
   AccountResponse,
@@ -944,7 +945,7 @@ function EditForm({
 
   async function reconcile(
     result: ReturnType<typeof ReplaceBalanceAdjustmentResultResponse.parse>,
-    response: { data: unknown; status: number },
+    response: replaceBalanceAdjustmentResponseSuccess,
   ) {
     const historyKey = getListFinanceTransactionsQueryKey(ledgerId);
     const detailKey = getGetFinanceTransactionQueryKey(ledgerId, transactionId);

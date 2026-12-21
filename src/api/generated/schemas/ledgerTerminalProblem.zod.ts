@@ -7,6 +7,8 @@
  */
 import * as zod from "zod";
 
+export const ledgerTerminalProblemTitleMin = 1;
+
 export const LedgerTerminalProblem = zod.strictObject({
   code: zod.literal("finance_ledger_name_conflict").meta({ title: "Code" }),
   detail: zod.union([zod.string(), zod.null()]).optional(),
@@ -32,7 +34,7 @@ export const LedgerTerminalProblem = zod.strictObject({
     submissionId: zod.uuid(),
     targetLedgerId: zod.null(),
   }),
-  title: zod.string().min(1),
+  title: zod.string().min(ledgerTerminalProblemTitleMin),
   type: zod.string(),
 });
 

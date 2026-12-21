@@ -10,6 +10,10 @@ import * as zod from "zod";
 export const categoryValidationResponseOneStatusMin = 100;
 export const categoryValidationResponseOneStatusMax = 599;
 
+export const categoryValidationResponseOneTitleMin = 1;
+
+export const categoryValidationResponseTwoTitleMin = 1;
+
 export const CategoryValidationResponse = zod
   .union([
     zod
@@ -30,7 +34,7 @@ export const CategoryValidationResponse = zod
           .int()
           .min(categoryValidationResponseOneStatusMin)
           .max(categoryValidationResponseOneStatusMax),
-        title: zod.string().min(1),
+        title: zod.string().min(categoryValidationResponseOneTitleMin),
         type: zod.string(),
       })
       .describe(
@@ -53,7 +57,7 @@ export const CategoryValidationResponse = zod
       errors: zod.array(zod.record(zod.string(), zod.unknown())),
       instance: zod.union([zod.string(), zod.null()]).optional(),
       status: zod.literal(422).meta({ title: "Status" }),
-      title: zod.string().min(1),
+      title: zod.string().min(categoryValidationResponseTwoTitleMin),
       type: zod.string(),
     }),
   ])

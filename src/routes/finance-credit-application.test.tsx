@@ -6,7 +6,7 @@ import {
 } from "@/components/finance/submission-journal";
 import { screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { http, HttpResponse } from "msw";
+import { http, HttpResponse } from "msw/http";
 import { beforeEach, expect, it } from "vitest";
 import {
   getGetCurrentUserMockHandler,

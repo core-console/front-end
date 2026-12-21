@@ -1,6 +1,8 @@
 # Finance browser journal qualification (T10)
 
-The backend [create-submission protocol](../../back-end/docs/finance-create-submission-protocol.md)
+> **Historical record.** This note preserves implementation or acceptance evidence from the time it was written. Statements about synchronized producers, uncommitted or undelivered consumer work, open issues, validation counts, or separate delivery gates describe that historical point; see the [Finance integration status](../README.md#finance-integration-status) for current repository guidance. Local `.agent/` artifacts referenced below are not tracked.
+
+The backend [create-submission protocol](https://github.com/core-console/back-end/blob/main/docs/finance-create-submission-protocol.md)
 owns Finance command and evidence semantics. T10 qualifies browser storage and
 workflow lifecycle against that contract; it does not qualify PostgreSQL effects
 or authorize production activation.

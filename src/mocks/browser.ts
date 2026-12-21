@@ -1,5 +1,6 @@
-import { isCommonAssetRequest } from "msw";
 import { setupWorker } from "msw/browser";
+import { HttpNetworkFrame } from "msw/experimental";
+import { isCommonAssetRequest } from "msw/utils/is-common-asset-request";
 
 import { env } from "@/config/env";
 import { handlers } from "@/mocks/handlers";
@@ -23,13 +24,19 @@ export const startBrowserMocking = async () => {
   seedMockData();
 
   await worker.start({
-    onUnhandledRequest(request, print) {
+    onUnhandledFrame({ frame, defaults }) {
+      if (!(frame instanceof HttpNetworkFrame)) {
+        return;
+      }
+
+      const { request } = frame.data;
+
       if (isCommonAssetRequest(request)) {
         return;
       }
 
       if (isApiRequest(request)) {
-        print.warning();
+        defaults.warn();
       }
 
       // Non-API traffic, including future OIDC requests, bypasses the worker.

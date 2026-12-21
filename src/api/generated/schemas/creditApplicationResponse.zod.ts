@@ -9,6 +9,7 @@ import * as zod from "zod";
 
 export const creditApplicationResponseAllocationsItemKindDefault = `creditApplication`;
 export const creditApplicationResponseKindDefault = `creditApplication`;
+export const creditApplicationResponseSelectedObligationIdsMin = 1;
 
 export const CreditApplicationResponse = zod.strictObject({
   allocations: zod.array(
@@ -113,7 +114,9 @@ export const CreditApplicationResponse = zod.strictObject({
     }),
   ),
   participantId: zod.uuid(),
-  selectedObligationIds: zod.array(zod.uuid()).min(1),
+  selectedObligationIds: zod
+    .array(zod.uuid())
+    .min(creditApplicationResponseSelectedObligationIdsMin),
   transactionDate: zod.iso.date(),
   transactionIds: zod.array(zod.uuid()),
 });

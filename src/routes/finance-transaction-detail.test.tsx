@@ -1,3 +1,4 @@
+import type { InfiniteData } from "@tanstack/react-query";
 import {
   act,
   fireEvent,
@@ -6,7 +7,7 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { HttpResponse, http } from "msw";
+import { HttpResponse, http } from "msw/http";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -26,7 +27,10 @@ import {
   getListFinanceLedgersMockHandler,
   getListFinanceTransactionsMockHandler,
 } from "@/api/generated/core-console.msw";
-import type { FinanceTransactionResponse } from "@/api/generated/schemas";
+import type {
+  FinanceTransactionResponse,
+  TransactionHistoryPageResponseOutput,
+} from "@/api/generated/schemas";
 import { clearTransactionHistoryReturn } from "@/components/finance/transaction-history-return";
 import { server } from "@/mocks/server";
 import { renderRoute } from "@/test/render";
@@ -799,7 +803,9 @@ describe("Finance Transaction detail", () => {
       `/finance/transactions/${transactionId}?ledger=${ledgerId}`,
     );
     const historyKey = getListFinanceTransactionsQueryKey(ledgerId);
-    queryClient.setQueryData(historyKey, {
+    queryClient.setQueryData<
+      InfiniteData<TransactionHistoryPageResponseOutput, string | undefined>
+    >(historyKey, {
       pages: [{ items: [adjustment], nextCursor: null }],
       pageParams: [undefined],
     });

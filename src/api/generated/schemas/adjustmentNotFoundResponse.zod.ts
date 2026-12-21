@@ -10,6 +10,10 @@ import * as zod from "zod";
 export const adjustmentNotFoundResponseOneStatusMin = 100;
 export const adjustmentNotFoundResponseOneStatusMax = 599;
 
+export const adjustmentNotFoundResponseOneTitleMin = 1;
+
+export const adjustmentNotFoundResponseTwoTitleMin = 1;
+
 export const AdjustmentNotFoundResponse = zod
   .union([
     zod
@@ -30,7 +34,7 @@ export const AdjustmentNotFoundResponse = zod
           .int()
           .min(adjustmentNotFoundResponseOneStatusMin)
           .max(adjustmentNotFoundResponseOneStatusMax),
-        title: zod.string().min(1),
+        title: zod.string().min(adjustmentNotFoundResponseOneTitleMin),
         type: zod.string(),
       })
       .describe(
@@ -63,7 +67,7 @@ export const AdjustmentNotFoundResponse = zod
         submissionId: zod.uuid(),
         targetLedgerId: zod.uuid(),
       }),
-      title: zod.string().min(1),
+      title: zod.string().min(adjustmentNotFoundResponseTwoTitleMin),
       type: zod.string(),
     }),
   ])

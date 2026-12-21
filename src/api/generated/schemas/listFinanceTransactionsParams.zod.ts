@@ -8,6 +8,7 @@
 import * as zod from "zod";
 
 export const listFinanceTransactionsParamsPageSizeDefault = 50;
+export const listFinanceTransactionsParamsPageSizeMin = 1;
 export const listFinanceTransactionsParamsPageSizeMax = 100;
 
 export const ListFinanceTransactionsParams = zod.strictObject({
@@ -25,7 +26,7 @@ export const ListFinanceTransactionsParams = zod.strictObject({
   cursor: zod.union([zod.string(), zod.null()]).optional(),
   pageSize: zod
     .int()
-    .min(1)
+    .min(listFinanceTransactionsParamsPageSizeMin)
     .max(listFinanceTransactionsParamsPageSizeMax)
     .default(listFinanceTransactionsParamsPageSizeDefault),
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { delay, http, HttpResponse } from "msw";
+import { http, HttpResponse } from "msw/http";
+import { delay } from "msw/utils/delay";
 
 import {
   getGetHelloWorldResponseMock as getHelloWorldResponseFactory,
@@ -72,7 +73,10 @@ describe("generated API boundary", () => {
         HttpResponse.text("upstream unavailable", { status: 502 }),
       ),
     );
-    await expect(listFinanceCurrencies()).rejects.toBeInstanceOf(SyntaxError);
+    await expect(listFinanceCurrencies()).rejects.toMatchObject({
+      status: 502,
+      cause: expect.any(SyntaxError),
+    });
   });
 
   it("passes cancellation through the generated Fetch client", async () => {

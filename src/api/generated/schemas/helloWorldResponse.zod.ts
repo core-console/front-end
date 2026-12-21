@@ -7,9 +7,11 @@
  */
 import * as zod from "zod";
 
+export const helloWorldResponseMessageMin = 1;
+
 export const HelloWorldResponse = zod
   .strictObject({
-    message: zod.string().min(1),
+    message: zod.string().min(helloWorldResponseMessageMin),
   })
   .describe("Frontend-compatible hello world response.");
 

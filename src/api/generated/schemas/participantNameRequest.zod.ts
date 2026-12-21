@@ -7,11 +7,15 @@
  */
 import * as zod from "zod";
 
+export const participantNameRequestNameMin = 1;
 export const participantNameRequestNameMax = 100;
 
 export const ParticipantNameRequest = zod
   .strictObject({
-    name: zod.string().min(1).max(participantNameRequestNameMax),
+    name: zod
+      .string()
+      .min(participantNameRequestNameMin)
+      .max(participantNameRequestNameMax),
   })
   .describe(
     "Create or rename a Participant without changing identity or lifecycle.",

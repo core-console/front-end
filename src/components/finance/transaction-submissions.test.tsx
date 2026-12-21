@@ -7,7 +7,7 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { IDBObjectStore } from "fake-indexeddb";
-import { http, HttpResponse } from "msw";
+import { http, HttpResponse } from "msw/http";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import {
   getGetCurrentUserQueryKey,

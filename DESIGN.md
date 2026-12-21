@@ -13,7 +13,7 @@ The Core Console desktop shell is implemented from the two approved Figma frames
 - Header height is `56px` in both states.
 - Home content uses `32px` top and horizontal padding.
 - Sidebar state is local to the current render and is not persisted.
-- Users is an implemented route and navigation destination. Settings remains visual-only until its route is approved and must not become a fake link.
+- Users and Finance are implemented routes and navigation destinations. Settings remains visual-only until its route is approved and must not become a fake link.
 - Mobile drawers and responsive mobile navigation are outside this shell's scope.
 
 ## Semantic visual tokens
@@ -44,7 +44,7 @@ Inter remains the application typeface. Feature work must not replace the global
 
 Finance v1 uses a layered authority model:
 
-1. The [approved Finance interaction specification](docs/finance-v1-frontend-interaction-spec.md) owns frontend workflows, interaction behavior, user-facing state transitions, and navigation semantics.
+1. The [approved Finance interaction specification](docs/finance-v1-frontend-interaction-spec.md) owns frontend workflows, interaction behavior, user-facing state transitions, and navigation semantics. Finance v2 workflows extend the same visual and interaction foundations; see the [Finance integration status](README.md#finance-integration-status).
 2. The [Finance design-authority index](docs/design/finance-v1/README.md) routes the approved specifications, visual constraints, and current backend/OpenAPI integration status. Historical Finance mockups are retired and do not define current UI authority.
 3. This document, the existing Core Console shell, checked-in shadcn components, and semantic design tokens own the global visual and implementation constraints within which Finance is built.
 

@@ -7,6 +7,8 @@
  */
 import * as zod from "zod";
 
+export const ledgerValidationProblemTitleMin = 1;
+
 export const LedgerValidationProblem = zod.strictObject({
   code: zod.literal("validation_error").meta({ title: "Code" }),
   commandValidationRejection: zod.strictObject({
@@ -22,7 +24,7 @@ export const LedgerValidationProblem = zod.strictObject({
   errors: zod.array(zod.record(zod.string(), zod.unknown())),
   instance: zod.union([zod.string(), zod.null()]).optional(),
   status: zod.literal(422).meta({ title: "Status" }),
-  title: zod.string().min(1),
+  title: zod.string().min(ledgerValidationProblemTitleMin),
   type: zod.string(),
 });
 

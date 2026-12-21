@@ -1,25 +1,26 @@
 # front-end
 
-Minimal React application baseline built with Vite, TypeScript, Tailwind CSS, and shadcn/ui. React Router manages navigation and route errors, TanStack Query manages server state, and Zod validates external data at runtime.
+Core Console frontend built with Vite, React 19, TypeScript, Tailwind CSS, and shadcn/ui. React Router manages navigation and route errors, TanStack Query manages server state, and Zod validates external data at runtime. Implemented surfaces include the Core Console shell, Home, Users, and the Finance destinations Overview, Transactions, Accounts, Categories, Participants, Advances, and Repayments.
 
 ## Requirements
 
-- Use the exact Node.js runtime declared in `.node-version`.
-- Use the pnpm release declared by `packageManager` in `package.json`.
+- Use the exact Node.js runtime declared in `.node-version` (currently Node.js 26.15.1, Active LTS).
+- Use the pnpm release declared by `packageManager` in `package.json` (currently pnpm 12.30.1).
 
 `.node-version` is the exact runtime source for local development and both CI
-jobs; `engines.node` describes the supported LTS range rather than a second
-runtime pin. CI's pnpm setup reads `packageManager` directly. Configure your
-local Node version manager to read `.node-version`, and use a pnpm installation
-that honors the project's `packageManager` field. `pnpm toolchain:check` verifies
-the effective versions and runs first in `pnpm check` so a stale global shim
-cannot silently validate with a different toolchain.
+jobs; `engines.node` describes the supported Node 26 LTS range (`>=26.15.1 <27`)
+rather than a second runtime pin. CI's pnpm setup reads `packageManager`
+directly. Configure your local Node version manager to read `.node-version`,
+and use a pnpm installation that honors the project's `packageManager` field.
+`pnpm toolchain:check` verifies the effective versions and runs first in
+`pnpm check` so a stale global shim cannot silently validate with a different
+toolchain.
 
 ## Getting Started
 
 ```sh
 pnpm install --frozen-lockfile
-Copy-Item .env.example .env.local
+cp .env.example .env.local
 pnpm dev
 ```
 
@@ -72,13 +73,29 @@ compatibility adjustments handwritten. See the [T05 Account and Category
 submission note](docs/finance-account-category-submission-t05.md) for an
 example.
 
-`pnpm e2e` builds the application and runs Chromium smoke and axe checks against
-a real Vite production preview. Authentication remains intentionally deferred
-until its integration requirements are designed.
+Install the browser once, then run the Chromium suite against a production
+build served by Vite preview:
+
+```sh
+pnpm e2e:install
+pnpm e2e
+```
+
+`pnpm e2e` runs the full Playwright Chromium suite, including smoke, Finance
+workflow, keyboard/focus, and automated axe WCAG A/AA checks. Authentication
+remains intentionally deferred until its integration requirements are designed.
+
+Browser API mocking uses MSW 3. Update the tracked worker explicitly with
+`pnpm exec msw init public --save` whenever MSW is upgraded; the MSW install
+script remains denied in `pnpm-workspace.yaml`. MSW handlers are generated from
+the repository-owned OpenAPI snapshot under `src/api/generated/`, and
+`pnpm check` verifies that generated output is reproducible without modifying
+tracked files.
 
 The TypeScript CLI/compiler path used by type-checking and build validation is
-TypeScript 7. The package named `typescript` currently resolves to a
-TS6-compatible programming API so tools that cannot yet consume the TS7 API,
+TypeScript 7 (currently 7.1.2 through `@typescript/native`). The package named
+`typescript` currently resolves to a TS6-compatible programming API
+(`@typescript/typescript6@6.0.2`) so tools that cannot yet consume the TS7 API,
 including the current documentation and API-generation toolchain, can continue
 to run. This side-by-side arrangement remains necessary until those tools can
 use the TS7 programming API directly.
@@ -88,9 +105,14 @@ for retained compatibility boundaries and their removal criteria.
 
 ## Localization
 
-The default UI language is Simplified Chinese (`zh-CN`). The first slice covers
-the shell, navigation affordances, Home, and shared loading/error feedback.
-Users and Finance feature copy will be localized in later slices.
+The default UI language is Simplified Chinese (`zh-CN`). The catalog currently
+covers the shell, navigation affordances, Home, not-found/route-error feedback,
+and the Finance Overview and Transactions workflows, including Quick Entry,
+filters, transaction detail, ordinary create/edit/delete dialogs, Internal
+Transfer, Balance Adjustment, transaction dependencies, and recovered
+submission feedback for localized creates. Users and the remaining Finance
+destinations (Accounts, Categories, Participants, Advances, Repayments) and
+their feature dialogs remain English and are deferred to later slices.
 
 Use the typed `messages` catalog in `src/lib/i18n.ts` for user-facing copy,
 including accessible names and tooltips. Add keys by surface or shared intent;
@@ -106,22 +128,34 @@ Each newly localized route should declare `lang={locale}` on its surface.
 The closed `glossary` in that module preserves these English labels: Core
 Console; Home, Users, Finance, Settings; Overview, Transactions, Accounts,
 Categories; Ledger, Account, Category, Transaction; Balance Adjustment,
-Internal Transfer. Chinese carries descriptions, help, ordinary field labels,
-statuses, filters, validation, empty states, errors, confirmations, and feedback.
-Actions use Chinese verbs with fixed glossary objects, such as 新建 Ledger or
-删除 Transaction. Do not add bilingual labels such as `Ledger / 账本`.
+Internal Transfer. Finance v2 destination labels Participants, Advances, and
+Repayments also remain English in the current catalog. Chinese carries
+descriptions, help, ordinary field labels, statuses, filters, validation, empty
+states, errors, confirmations, and feedback. Actions use Chinese verbs with
+fixed glossary objects, such as 新建 Ledger or 删除 Transaction. Do not add
+bilingual labels such as `Ledger / 账本`.
 
 Income, Expense, Asset, and Liability are 收入, 支出, 资产, and 负债. Quick Entry is
 快速记账. Finance uses Account; identity and login copy uses 用户 or 登录账号.
 Ledger and Transaction stay English; 账本 and 记账事件 may clarify explanatory
 copy. These are UI wording rules, not changes to backend-owned domain meanings.
 
-## Finance v1 integration status
+## Finance integration status
 
-The current backend-owned Finance v1 OpenAPI contract is synchronized into
-`openapi/openapi.json`. Its 24 operations are available through the generated
+The backend-owned OpenAPI contract is synchronized into the repository-owned
+snapshot at `openapi/openapi.json`. It currently contains 45 paths and 54
+operations: 47 Finance v1/v2 operations plus 7 core operations for the current
+user, Users, and hello-world connectivity. All are exposed through generated
 Fetch clients, TanStack Query hooks, Zod schemas, MSW handlers, and Faker
-fixtures under `src/api/generated/`.
+fixtures under `src/api/generated/`. The generated output and snapshot are
+reproducible through `pnpm api:check`.
+
+The Finance routes and UI are implemented: `/finance/overview`,
+`/finance/transactions`, `/finance/transactions/:transactionId`,
+`/finance/accounts`, `/finance/categories`, `/finance/participants`,
+`/finance/advances`, and `/finance/repayments`. Finance-local navigation lists
+Overview, Transactions, Accounts, Categories, Participants, Advances, and
+Repayments. Users is implemented; Settings remains a visual-only placeholder.
 
 The Finance v1 durable-create integration was introduced through backend T08 at
 `6ed5b384ebea3c7179a19b339da1585c5a538730`. All five Finance v1 create
@@ -134,26 +168,50 @@ is not the production activation gate. See the
 [T07 integration note](docs/finance-transaction-submission-t07.md), and
 [T09 integration note](docs/finance-adjustment-submission-t09.md)
 for cumulative contract, Money, lifecycle, and browser qualification facts.
-The integrated UI-02 desktop reconciliation acceptance record, including the
-T05 missing-Account background-refresh follow-up, is in the
+
+The UI-02 desktop reconciliation work made Transactions a compact semantic
+desktop table with applied filters, keyboard/focus preservation, exact
+Account/Category identity, and automated axe WCAG A/AA checks. The integrated
+acceptance record, including the T05 missing-Account background-refresh
+follow-up, is preserved in the
 [UI-02 T08 acceptance note](docs/finance-ui02-integration-acceptance-t08.md).
+That note records the matrix captured before #85; the #85 follow-up then
+changed exceptional history rows so Money wraps at grouping boundaries where
+possible while preserving exact digits, sign, decimal fraction, currency, and
+right alignment, and Category takes priority over the note excerpt when space
+is tight. Rows may grow without clipping, overlap, or horizontal scrolling; the
+full note remains available in detail. Current interaction guidance is in the
+[approved interaction specification](docs/finance-v1-frontend-interaction-spec.md),
+the [design-authority index](docs/design/finance-v1/README.md), and the
+[Finance visual authority](DESIGN.md#finance-v1-authority).
+
+The Finance v2 slices below are also implemented in these Finance routes and
+the shared submission journal. Read the historical records with this context:
+producer SHAs and delivery-gate statements inside each record describe that
+slice at its original acceptance point, not the current snapshot alone or a
+claim that later work is still unimplemented. The current snapshot includes the
+later T13 and post-T13 Finance v2 extensions recorded at the end of this file.
 
 Synchronize future backend contract changes through the existing
 `pnpm api:update` workflow described above. Do not hand-edit the snapshot or
 generated files, or create a parallel handwritten Finance client or invented
-contract. Finance product routes and UI remain separate implementation work.
+contract. Extend the existing routes and generated-boundary workflows rather
+than treating Finance UI as unimplemented placeholder work.
 
-For Finance product and design authority, start with the
-[approved interaction specification](docs/finance-v1-frontend-interaction-spec.md),
-the [design-authority index](docs/design/finance-v1/README.md), and the
-[Finance visual authority](DESIGN.md#finance-v1-authority).
+## Finance v2 implementation records
+
+Each subsection below preserves the original slice record. Producer SHAs
+identify the backend revision synchronized for that slice; they are historical
+boundaries rather than the only producer represented by the current snapshot.
+Consumer delivery, exact-SHA CI, and real PostgreSQL acceptance listed in a
+record describe the gates at that time.
 
 ## Finance v2 available credit return (T11)
 
 For the version-8 available-credit return workflow synchronized with producer
 `e57e5a66ae2fbcac02741d227da1e2181492b0ec`, see the
 [T11 consumer integration note](docs/finance-v2-credit-return-t11.md).
-Consumer delivery, exact-SHA CI and real delivered P+C acceptance remain separate gates.
+Consumer delivery, exact-SHA CI and real delivered P+C acceptance were separate gates at that record.
 
 ## Finance v2 Participants (T01)
 
@@ -205,7 +263,7 @@ real PostgreSQL effects or delivered P+C acceptance for
 
 ## Finance v2 shared purchases (T03)
 
-The current synchronized OpenAPI producer is
+The synchronized OpenAPI producer for this slice is
 `f9d77ca7702c44c9dec8474a1857dc376b560c01`. The Advances route now offers
 **Record shared purchase** for explicit owner and multiple Participant shares,
 including zero owner share, funded from one active Asset or Liability Account.
@@ -230,6 +288,16 @@ keyboard/focus, axe, pending, stale and response-loss recovery. They do not
 establish PostgreSQL effects or delivered P+C acceptance for
 [Issue #29](https://github.com/core-console/back-end/issues/29). Repayment,
 forgiveness and correction workflows remain outside the T03 consumer.
+
+## Finance v2 selected repayment (T07)
+
+The [T07 selected repayment record](docs/finance-v2-selected-settlement-t07.md)
+documents the version-4 Settlement path that lets Repayments apply repayment to
+all eligible debt or only explicitly selected Obligations, with explicit excess
+handling and retained selections. Its statements about an uncommitted candidate
+describe that slice's original handoff; the selected-subset workflow is
+implemented alongside the later Settlement actions in the current Repayments
+route.
 
 ## Finance v2 explicitly accepted surplus Income (T06)
 
@@ -266,7 +334,7 @@ credit application/return remain later slices.
 
 ## Finance v2 retained surplus and receipt-backed credit (T05)
 
-The synchronized backend producer is
+The synchronized backend producer for this slice is
 `ed11927a3baccbbef7734911af492f4f474c4ea0`. The existing repayment form offers
 an explicit retain-credit choice. Its version 2 Settlement applies cash to all
 eligible debt first and retains the remainder as a receipt-backed Liability,
@@ -302,7 +370,7 @@ closure remain separate steps.
 
 ## Finance v2 accumulated and partial cash repayments (T04)
 
-The current synchronized OpenAPI producer is
+The synchronized OpenAPI producer for this slice is
 `515441bae9f2e1301563a0e41e5db6ed2ef57962`.
 `/finance/repayments?ledger=<UUID>` records a Participant's accumulated or
 partial cash repayment into an active Asset or Liability Account. Archived
@@ -413,3 +481,21 @@ explicit cash receipt correction preview/confirmation, immutable history,
 stale-preview reconfirmation and durable original-command recovery. See the
 [T13 consumer integration note](docs/finance-v2-cash-repayment-correction-t13.md)
 for scope, exact-P contract synchronization and verification boundaries.
+
+## Finance v2 post-T13 contract extensions
+
+After T13, the synchronized snapshot gained the Finance v2 correction and
+cancellation extensions now consumed by the Advances and Repayments routes:
+participant-attribution corrections, credit display corrections (restored,
+returned, applied, released, and forgiveness restatements), Advance and
+Settlement date corrections, Settlement receiving-Account corrections, owner
+Advance and Settlement cancellation workflows, and repayment history summaries
+for `listFinanceParticipantSettlements` (with full Settlement detail read
+separately). These extensions retain the existing durable submission journal,
+generated Fetch/Query/Zod boundaries, and historical slice evidence above.
+Their contract is in `openapi/openapi.json`; behavior is covered by the
+`finance-advance-corrections`, `finance-settlement-corrections`,
+`finance-repayments`, and related route tests plus the
+`attribution-corrections-integrated`, `date-corrections-integrated`,
+`advance-cancellation-integrated`, and `settlement-cancellation-integrated`
+Playwright suites.

@@ -31,7 +31,11 @@ export async function reconcileParticipant(
     queryClient.cancelQueries({ queryKey: listKey }),
     queryClient.cancelQueries({ queryKey: detailKey }),
   ]);
-  queryClient.setQueryData(detailKey, { ...response, data: item });
+  queryClient.setQueryData(detailKey, {
+    data: item,
+    headers: response.headers,
+    status: 200,
+  });
   queryClient.setQueryData<Awaited<ReturnType<typeof listFinanceParticipants>>>(
     listKey,
     (current) => {

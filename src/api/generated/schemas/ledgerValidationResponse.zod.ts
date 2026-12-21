@@ -10,6 +10,10 @@ import * as zod from "zod";
 export const ledgerValidationResponseOneStatusMin = 100;
 export const ledgerValidationResponseOneStatusMax = 599;
 
+export const ledgerValidationResponseOneTitleMin = 1;
+
+export const ledgerValidationResponseTwoTitleMin = 1;
+
 export const LedgerValidationResponse = zod
   .union([
     zod
@@ -30,7 +34,7 @@ export const LedgerValidationResponse = zod
           .int()
           .min(ledgerValidationResponseOneStatusMin)
           .max(ledgerValidationResponseOneStatusMax),
-        title: zod.string().min(1),
+        title: zod.string().min(ledgerValidationResponseOneTitleMin),
         type: zod.string(),
       })
       .describe(
@@ -53,7 +57,7 @@ export const LedgerValidationResponse = zod
       errors: zod.array(zod.record(zod.string(), zod.unknown())),
       instance: zod.union([zod.string(), zod.null()]).optional(),
       status: zod.literal(422).meta({ title: "Status" }),
-      title: zod.string().min(1),
+      title: zod.string().min(ledgerValidationResponseTwoTitleMin),
       type: zod.string(),
     }),
   ])

@@ -7,10 +7,12 @@
  */
 import * as zod from "zod";
 
+export const transactionHistoryPageResponseItemsItemOneCategoryAllocationsMin = 1;
 export const transactionHistoryPageResponseItemsItemOneCategoryAllocationsMax = 1;
 
 export const transactionHistoryPageResponseItemsItemOneNoteOneMax = 500;
 
+export const transactionHistoryPageResponseItemsItemTwoCategoryAllocationsMin = 1;
 export const transactionHistoryPageResponseItemsItemTwoCategoryAllocationsMax = 1;
 
 export const transactionHistoryPageResponseItemsItemTwoNoteOneMax = 500;
@@ -63,7 +65,9 @@ export const TransactionHistoryPageResponse = zod
                     "One exact classified or Uncategorized Economic Amount portion.",
                   ),
               )
-              .min(1)
+              .min(
+                transactionHistoryPageResponseItemsItemOneCategoryAllocationsMin,
+              )
               .max(
                 transactionHistoryPageResponseItemsItemOneCategoryAllocationsMax,
               ),
@@ -125,7 +129,9 @@ export const TransactionHistoryPageResponse = zod
                     "One exact classified or Uncategorized Economic Amount portion.",
                   ),
               )
-              .min(1)
+              .min(
+                transactionHistoryPageResponseItemsItemTwoCategoryAllocationsMin,
+              )
               .max(
                 transactionHistoryPageResponseItemsItemTwoCategoryAllocationsMax,
               ),

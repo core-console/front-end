@@ -1,5 +1,7 @@
 # Finance v2 T13 cash repayment Correction consumer
 
+> **Historical record.** This note preserves implementation or acceptance evidence from the time it was written. Statements about synchronized producers, uncommitted or undelivered consumer work, open issues, validation counts, or separate delivery gates describe that historical point; see the [Finance integration status](../README.md#finance-integration-status) for current repository guidance. Local `.agent/` artifacts referenced below are not tracked.
+
 Approved scope is [back-end#37](https://github.com/core-console/back-end/issues/37),
 bounded by the immutable Finance v2 specification, sections 7.3, 7.5–7.6 and scoped
 AC31, AC40 and AC45. The [producer note](https://github.com/core-console/back-end/blob/26290aeb2fbc125896c3687e284e8f055330f15f/docs/finance-v2-cash-repayment-correction-t13.md)

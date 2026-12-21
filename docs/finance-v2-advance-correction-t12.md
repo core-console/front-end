@@ -1,5 +1,7 @@
 # Finance v2 T12 Advance Correction consumer
 
+> **Historical record.** This note preserves implementation or acceptance evidence from the time it was written. Statements about synchronized producers, uncommitted or undelivered consumer work, open issues, validation counts, or separate delivery gates describe that historical point; see the [Finance integration status](../README.md#finance-integration-status) for current repository guidance. Local `.agent/` artifacts referenced below are not tracked.
+
 Canonical approved scope is [back-end#36](https://github.com/core-console/back-end/issues/36),
 including its frontend responsibility. The frontend backlog intentionally has no
 mirrored T12 ticket. Product authority remains the immutable

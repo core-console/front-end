@@ -7,6 +7,7 @@
  */
 import * as zod from "zod";
 
+export const replaceIncomeTransactionRequestCategoryAllocationsMin = 1;
 export const replaceIncomeTransactionRequestCategoryAllocationsMax = 1;
 
 export const ReplaceIncomeTransactionRequest = zod
@@ -32,7 +33,7 @@ export const ReplaceIncomeTransactionRequest = zod
           })
           .describe("One complete v1 allocation, optionally Uncategorized."),
       )
-      .min(1)
+      .min(replaceIncomeTransactionRequestCategoryAllocationsMin)
       .max(replaceIncomeTransactionRequestCategoryAllocationsMax),
     economicAmount: zod
       .strictObject({

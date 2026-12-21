@@ -7,8 +7,10 @@
  */
 import * as zod from "zod";
 
+export const createFinanceTransactionBodyOneCategoryAllocationsMin = 1;
 export const createFinanceTransactionBodyOneCategoryAllocationsMax = 1;
 
+export const createFinanceTransactionBodyTwoCategoryAllocationsMin = 1;
 export const createFinanceTransactionBodyTwoCategoryAllocationsMax = 1;
 
 export const CreateFinanceTransactionBody = zod.union([
@@ -28,7 +30,7 @@ export const CreateFinanceTransactionBody = zod.union([
           categoryId: zod.union([zod.uuid(), zod.null()]).optional(),
         }),
       )
-      .min(1)
+      .min(createFinanceTransactionBodyOneCategoryAllocationsMin)
       .max(createFinanceTransactionBodyOneCategoryAllocationsMax),
     economicAmount: zod.strictObject({
       amount: zod
@@ -58,7 +60,7 @@ export const CreateFinanceTransactionBody = zod.union([
           categoryId: zod.union([zod.uuid(), zod.null()]).optional(),
         }),
       )
-      .min(1)
+      .min(createFinanceTransactionBodyTwoCategoryAllocationsMin)
       .max(createFinanceTransactionBodyTwoCategoryAllocationsMax),
     economicAmount: zod.strictObject({
       amount: zod

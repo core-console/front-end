@@ -372,10 +372,11 @@ describe("Finance transaction history projection", () => {
     });
     const envelope = {
       data: { items: [expense], nextCursor: null },
-      status: 200,
+      headers: new Headers(),
+      status: 200 as const,
     };
     const old = { ...expense, note: "Old" };
-    queryClient.setQueryData(nonInfinite, history([old]));
+    queryClient.setQueryData<History>(nonInfinite, history([old]));
     queryClient.setQueryData(envelopeKey, envelope);
     reconcileLedgerTransactionHistories(queryClient, ledgerId, expense);
     expect(items(queryClient, nonInfinite)).toEqual([old]);
@@ -386,7 +387,7 @@ describe("Finance transaction history projection", () => {
       expense,
     );
     expect(items(queryClient, nonInfinite)).toEqual([expense]);
-    queryClient.setQueryData(nonInfinite, history([adjustment]));
+    queryClient.setQueryData<History>(nonInfinite, history([adjustment]));
     const snapshot = captureBalanceAdjustmentHistoryMembership(
       queryClient,
       ledgerId,

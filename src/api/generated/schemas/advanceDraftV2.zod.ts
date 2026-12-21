@@ -7,6 +7,8 @@
  */
 import * as zod from "zod";
 
+export const advanceDraftV2ParticipantSharesMin = 1;
+
 export const AdvanceDraftV2 = zod.strictObject({
   amount: zod.strictObject({
     amount: zod
@@ -40,7 +42,7 @@ export const AdvanceDraftV2 = zod.strictObject({
         participantId: zod.uuid(),
       }),
     )
-    .min(1),
+    .min(advanceDraftV2ParticipantSharesMin),
   transactionDate: zod.iso.date(),
 });
 

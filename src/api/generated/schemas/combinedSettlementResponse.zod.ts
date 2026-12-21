@@ -10,6 +10,7 @@ import * as zod from "zod";
 export const combinedSettlementResponseAllocationsItemOneKindDefault = `cash`;
 export const combinedSettlementResponseAllocationsItemTwoKindDefault = `forgiveness`;
 export const combinedSettlementResponseKindDefault = `combined`;
+export const combinedSettlementResponseSelectedObligationIdsMin = 1;
 
 export const CombinedSettlementResponse = zod.strictObject({
   acceptedSurplus: zod
@@ -235,7 +236,9 @@ export const CombinedSettlementResponse = zod.strictObject({
   participantId: zod.uuid(),
   reason: zod.string(),
   receivingAccountId: zod.uuid(),
-  selectedObligationIds: zod.array(zod.uuid()).min(1),
+  selectedObligationIds: zod
+    .array(zod.uuid())
+    .min(combinedSettlementResponseSelectedObligationIdsMin),
   transactionDate: zod.iso.date(),
   transactionIds: zod.array(zod.uuid()),
 });

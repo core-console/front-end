@@ -10,6 +10,10 @@ import * as zod from "zod";
 export const ledgerConflictResponseOneStatusMin = 100;
 export const ledgerConflictResponseOneStatusMax = 599;
 
+export const ledgerConflictResponseOneTitleMin = 1;
+
+export const ledgerConflictResponseTwoTitleMin = 1;
+
 export const LedgerConflictResponse = zod
   .union([
     zod
@@ -30,7 +34,7 @@ export const LedgerConflictResponse = zod
           .int()
           .min(ledgerConflictResponseOneStatusMin)
           .max(ledgerConflictResponseOneStatusMax),
-        title: zod.string().min(1),
+        title: zod.string().min(ledgerConflictResponseOneTitleMin),
         type: zod.string(),
       })
       .describe(
@@ -63,7 +67,7 @@ export const LedgerConflictResponse = zod
         submissionId: zod.uuid(),
         targetLedgerId: zod.null(),
       }),
-      title: zod.string().min(1),
+      title: zod.string().min(ledgerConflictResponseTwoTitleMin),
       type: zod.string(),
     }),
   ])

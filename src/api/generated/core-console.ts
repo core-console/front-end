@@ -124,6 +124,49 @@ import type {
   UserResponse,
 } from "./schemas";
 
+const getHeaders = (
+  ...sources: (
+    | RequestInit["headers"]
+    | Record<
+        string,
+        string | number | boolean | bigint | readonly string[] | undefined
+      >
+  )[]
+) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries =
+      source instanceof Headers
+        ? source.entries()
+        : Symbol.iterator in source
+          ? Array.from(
+              source as Iterable<Iterable<string>>,
+              (entry) => Array.from(entry) as [string, string],
+            )
+          : Object.entries<
+              string | number | boolean | bigint | readonly string[] | undefined
+            >(source);
+    const layer = new Map<string, [string, string | readonly string[]]>();
+    for (const [name, value] of entries) {
+      const normalizedName = name.toLowerCase();
+      if (value !== undefined && !seen.has(normalizedName))
+        layer.set(normalizedName, [
+          name,
+          typeof value === "object" ? value : String(value),
+        ]);
+    }
+    const layerEntries = [...layer.values()];
+    for (const [name] of layerEntries) seen.add(name.toLowerCase());
+    layers.push(layerEntries);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<
+    RequestInit["headers"],
+    Record<string, unknown>
+  >;
+};
+
 const withQueryKey = <T extends object, K>(
   query: T,
   queryKey: K,
@@ -196,11 +239,16 @@ export const listFinanceCurrencies = async (
       info?: listFinanceCurrenciesResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: listFinanceCurrenciesResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: listFinanceCurrenciesResponseSuccess["data"] = body
@@ -214,7 +262,12 @@ export const listFinanceCurrencies = async (
 };
 
 export const getListFinanceCurrenciesQueryKey = () => {
-  return [`${env.VITE_API_BASE_URL}/finance/currencies`] as const;
+  const queryKey = [`${env.VITE_API_BASE_URL}/finance/currencies`] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof listFinanceCurrencies>>,
+    globalThis.Error & { info?: ProblemDetails; status?: number }
+  >;
 };
 
 export const getListFinanceCurrenciesQueryOptions = <
@@ -243,7 +296,13 @@ export const getListFinanceCurrenciesQueryOptions = <
     Awaited<ReturnType<typeof listFinanceCurrencies>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof listFinanceCurrencies>>,
+      TError
+    >;
+  };
 };
 
 export type ListFinanceCurrenciesQueryResult = NonNullable<
@@ -254,6 +313,10 @@ export type ListFinanceCurrenciesQueryError = globalThis.Error & {
   status?: number;
 };
 
+/**
+ * Returns the deterministic backend-owned Finance currency catalog.
+ * @summary List supported Finance currencies
+ */
 export function useListFinanceCurrencies<
   TData = Awaited<ReturnType<typeof listFinanceCurrencies>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -278,8 +341,16 @@ export function useListFinanceCurrencies<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listFinanceCurrencies>>,
+    TError
+  >;
 };
+/**
+ * Returns the deterministic backend-owned Finance currency catalog.
+ * @summary List supported Finance currencies
+ */
 export function useListFinanceCurrencies<
   TData = Awaited<ReturnType<typeof listFinanceCurrencies>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -304,30 +375,16 @@ export function useListFinanceCurrencies<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useListFinanceCurrencies<
-  TData = Awaited<ReturnType<typeof listFinanceCurrencies>>,
-  TError = globalThis.Error & { info?: ProblemDetails; status?: number },
->(
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof listFinanceCurrencies>>,
-        TError,
-        TData
-      >
-    >;
-    fetch?: RequestInit;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listFinanceCurrencies>>,
+    TError
+  >;
 };
 /**
+ * Returns the deterministic backend-owned Finance currency catalog.
  * @summary List supported Finance currencies
  */
-
 export function useListFinanceCurrencies<
   TData = Awaited<ReturnType<typeof listFinanceCurrencies>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -344,14 +401,50 @@ export function useListFinanceCurrencies<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listFinanceCurrencies>>,
+    TError
+  >;
+};
+/**
+ * Returns the deterministic backend-owned Finance currency catalog.
+ * @summary List supported Finance currencies
+ */
+export function useListFinanceCurrencies<
+  TData = Awaited<ReturnType<typeof listFinanceCurrencies>>,
+  TError = globalThis.Error & { info?: ProblemDetails; status?: number },
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listFinanceCurrencies>>,
+        TError,
+        TData
+      >
+    >;
+    fetch?: RequestInit;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listFinanceCurrencies>>,
+    TError
+  >;
 } {
   const queryOptions = getListFinanceCurrenciesQueryOptions(options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
     TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof listFinanceCurrencies>>,
+      TError
+    >;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -410,11 +503,16 @@ export const listFinanceLedgers = async (
       info?: listFinanceLedgersResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: listFinanceLedgersResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: listFinanceLedgersResponseSuccess["data"] = body
@@ -428,7 +526,12 @@ export const listFinanceLedgers = async (
 };
 
 export const getListFinanceLedgersQueryKey = () => {
-  return [`${env.VITE_API_BASE_URL}/finance/ledgers`] as const;
+  const queryKey = [`${env.VITE_API_BASE_URL}/finance/ledgers`] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof listFinanceLedgers>>,
+    globalThis.Error & { info?: ProblemDetails; status?: number }
+  >;
 };
 
 export const getListFinanceLedgersQueryOptions = <
@@ -457,7 +560,13 @@ export const getListFinanceLedgersQueryOptions = <
     Awaited<ReturnType<typeof listFinanceLedgers>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof listFinanceLedgers>>,
+      TError
+    >;
+  };
 };
 
 export type ListFinanceLedgersQueryResult = NonNullable<
@@ -468,6 +577,10 @@ export type ListFinanceLedgersQueryError = globalThis.Error & {
   status?: number;
 };
 
+/**
+ * Returns the Current User's Finance Ledgers in deterministic name order.
+ * @summary List Finance Ledgers
+ */
 export function useListFinanceLedgers<
   TData = Awaited<ReturnType<typeof listFinanceLedgers>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -492,8 +605,16 @@ export function useListFinanceLedgers<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listFinanceLedgers>>,
+    TError
+  >;
 };
+/**
+ * Returns the Current User's Finance Ledgers in deterministic name order.
+ * @summary List Finance Ledgers
+ */
 export function useListFinanceLedgers<
   TData = Awaited<ReturnType<typeof listFinanceLedgers>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -518,30 +639,16 @@ export function useListFinanceLedgers<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useListFinanceLedgers<
-  TData = Awaited<ReturnType<typeof listFinanceLedgers>>,
-  TError = globalThis.Error & { info?: ProblemDetails; status?: number },
->(
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof listFinanceLedgers>>,
-        TError,
-        TData
-      >
-    >;
-    fetch?: RequestInit;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listFinanceLedgers>>,
+    TError
+  >;
 };
 /**
+ * Returns the Current User's Finance Ledgers in deterministic name order.
  * @summary List Finance Ledgers
  */
-
 export function useListFinanceLedgers<
   TData = Awaited<ReturnType<typeof listFinanceLedgers>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -558,14 +665,50 @@ export function useListFinanceLedgers<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listFinanceLedgers>>,
+    TError
+  >;
+};
+/**
+ * Returns the Current User's Finance Ledgers in deterministic name order.
+ * @summary List Finance Ledgers
+ */
+export function useListFinanceLedgers<
+  TData = Awaited<ReturnType<typeof listFinanceLedgers>>,
+  TError = globalThis.Error & { info?: ProblemDetails; status?: number },
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listFinanceLedgers>>,
+        TError,
+        TData
+      >
+    >;
+    fetch?: RequestInit;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listFinanceLedgers>>,
+    TError
+  >;
 } {
   const queryOptions = getListFinanceLedgersQueryOptions(options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
     TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof listFinanceLedgers>>,
+      TError
+    >;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -639,29 +782,12 @@ export const createFinanceLedger = async (
   headers: CreateFinanceLedgerHeaders,
   options?: RequestInit,
 ): Promise<createFinanceLedgerResponseSuccess> => {
-  const getHeaders = (
-    defaults: HeadersInit,
-    overrides?: HeadersInit,
-  ): Headers => {
-    const headers = new Headers(defaults);
-    if (overrides instanceof Headers) {
-      overrides.forEach((value, name) => headers.set(name, value));
-    } else {
-      const entries = Array.isArray(overrides)
-        ? overrides
-        : Object.entries(overrides ?? {});
-      for (const entry of entries) {
-        const [name, value] = entry as [string, string];
-        headers.set(name, value);
-      }
-    }
-    return headers;
-  };
   const res = await fetch(getCreateFinanceLedgerUrl(), {
     ...options,
     method: "POST",
     headers: getHeaders(
-      { "Content-Type": "application/json", ...headers },
+      { "Content-Type": "application/json" },
+      headers,
       options?.headers,
     ),
     body: JSON.stringify(createFinanceLedgerBody),
@@ -673,11 +799,16 @@ export const createFinanceLedger = async (
       info?: createFinanceLedgerResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: createFinanceLedgerResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: createFinanceLedgerResponseSuccess["data"] = body
@@ -748,6 +879,7 @@ export type CreateFinanceLedgerMutationVariables = {
 };
 
 /**
+ * Durably admits a Ledger v1 command, then returns its immutable terminal receipt.
  * @summary Create a Finance Ledger
  */
 export const useCreateFinanceLedger = <
@@ -842,24 +974,6 @@ export const updateFinanceLedger = async (
   updateLedgerRequest: UpdateLedgerRequest,
   options?: RequestInit,
 ): Promise<updateFinanceLedgerResponseSuccess> => {
-  const getHeaders = (
-    defaults: HeadersInit,
-    overrides?: HeadersInit,
-  ): Headers => {
-    const headers = new Headers(defaults);
-    if (overrides instanceof Headers) {
-      overrides.forEach((value, name) => headers.set(name, value));
-    } else {
-      const entries = Array.isArray(overrides)
-        ? overrides
-        : Object.entries(overrides ?? {});
-      for (const entry of entries) {
-        const [name, value] = entry as [string, string];
-        headers.set(name, value);
-      }
-    }
-    return headers;
-  };
   const res = await fetch(getUpdateFinanceLedgerUrl(ledgerId), {
     ...options,
     method: "PATCH",
@@ -876,11 +990,16 @@ export const updateFinanceLedger = async (
       info?: updateFinanceLedgerResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: updateFinanceLedgerResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: updateFinanceLedgerResponseSuccess["data"] = body
@@ -948,6 +1067,7 @@ export type UpdateFinanceLedgerMutationVariables = {
 };
 
 /**
+ * Updates only the name of one personally owned Finance Ledger.
  * @summary Rename a Finance Ledger
  */
 export const useUpdateFinanceLedger = <
@@ -1043,11 +1163,16 @@ export const listFinanceAccounts = async (
       info?: listFinanceAccountsResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: listFinanceAccountsResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: listFinanceAccountsResponseSuccess["data"] = body
@@ -1061,9 +1186,14 @@ export const listFinanceAccounts = async (
 };
 
 export const getListFinanceAccountsQueryKey = (ledgerId: string) => {
-  return [
+  const queryKey = [
     `${env.VITE_API_BASE_URL}/finance/ledgers/${ledgerId}/accounts`,
   ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof listFinanceAccounts>>,
+    globalThis.Error & { info?: ProblemDetails; status?: number }
+  >;
 };
 
 export const getListFinanceAccountsQueryOptions = <
@@ -1104,7 +1234,13 @@ export const getListFinanceAccountsQueryOptions = <
     Awaited<ReturnType<typeof listFinanceAccounts>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof listFinanceAccounts>>,
+      TError
+    >;
+  };
 };
 
 export type ListFinanceAccountsQueryResult = NonNullable<
@@ -1115,6 +1251,10 @@ export type ListFinanceAccountsQueryError = globalThis.Error & {
   status?: number;
 };
 
+/**
+ * Returns active and archived Accounts with derived Current Balances.
+ * @summary List Finance Accounts
+ */
 export function useListFinanceAccounts<
   TData = Awaited<ReturnType<typeof listFinanceAccounts>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -1140,8 +1280,16 @@ export function useListFinanceAccounts<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listFinanceAccounts>>,
+    TError
+  >;
 };
+/**
+ * Returns active and archived Accounts with derived Current Balances.
+ * @summary List Finance Accounts
+ */
 export function useListFinanceAccounts<
   TData = Awaited<ReturnType<typeof listFinanceAccounts>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -1167,31 +1315,16 @@ export function useListFinanceAccounts<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useListFinanceAccounts<
-  TData = Awaited<ReturnType<typeof listFinanceAccounts>>,
-  TError = globalThis.Error & { info?: ProblemDetails; status?: number },
->(
-  ledgerId: string,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof listFinanceAccounts>>,
-        TError,
-        TData
-      >
-    >;
-    fetch?: RequestInit;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listFinanceAccounts>>,
+    TError
+  >;
 };
 /**
+ * Returns active and archived Accounts with derived Current Balances.
  * @summary List Finance Accounts
  */
-
 export function useListFinanceAccounts<
   TData = Awaited<ReturnType<typeof listFinanceAccounts>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -1209,14 +1342,51 @@ export function useListFinanceAccounts<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listFinanceAccounts>>,
+    TError
+  >;
+};
+/**
+ * Returns active and archived Accounts with derived Current Balances.
+ * @summary List Finance Accounts
+ */
+export function useListFinanceAccounts<
+  TData = Awaited<ReturnType<typeof listFinanceAccounts>>,
+  TError = globalThis.Error & { info?: ProblemDetails; status?: number },
+>(
+  ledgerId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listFinanceAccounts>>,
+        TError,
+        TData
+      >
+    >;
+    fetch?: RequestInit;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listFinanceAccounts>>,
+    TError
+  >;
 } {
   const queryOptions = getListFinanceAccountsQueryOptions(ledgerId, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
     TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof listFinanceAccounts>>,
+      TError
+    >;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -1291,29 +1461,12 @@ export const createFinanceAccount = async (
   headers: CreateFinanceAccountHeaders,
   options?: RequestInit,
 ): Promise<createFinanceAccountResponseSuccess> => {
-  const getHeaders = (
-    defaults: HeadersInit,
-    overrides?: HeadersInit,
-  ): Headers => {
-    const headers = new Headers(defaults);
-    if (overrides instanceof Headers) {
-      overrides.forEach((value, name) => headers.set(name, value));
-    } else {
-      const entries = Array.isArray(overrides)
-        ? overrides
-        : Object.entries(overrides ?? {});
-      for (const entry of entries) {
-        const [name, value] = entry as [string, string];
-        headers.set(name, value);
-      }
-    }
-    return headers;
-  };
   const res = await fetch(getCreateFinanceAccountUrl(ledgerId), {
     ...options,
     method: "POST",
     headers: getHeaders(
-      { "Content-Type": "application/json", ...headers },
+      { "Content-Type": "application/json" },
+      headers,
       options?.headers,
     ),
     body: JSON.stringify(createFinanceAccountBody),
@@ -1325,11 +1478,16 @@ export const createFinanceAccount = async (
       info?: createFinanceAccountResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: createFinanceAccountResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: createFinanceAccountResponseSuccess["data"] = body
@@ -1403,6 +1561,7 @@ export type CreateFinanceAccountMutationVariables = {
 };
 
 /**
+ * Admits an Account v1 command and returns its immutable terminal receipt.
  * @summary Create a Finance Account
  */
 export const useCreateFinanceAccount = <
@@ -1503,24 +1662,6 @@ export const updateFinanceAccount = async (
     UpdateAccountRequest | CorrectAccountSemanticsRequest,
   options?: RequestInit,
 ): Promise<updateFinanceAccountResponseSuccess> => {
-  const getHeaders = (
-    defaults: HeadersInit,
-    overrides?: HeadersInit,
-  ): Headers => {
-    const headers = new Headers(defaults);
-    if (overrides instanceof Headers) {
-      overrides.forEach((value, name) => headers.set(name, value));
-    } else {
-      const entries = Array.isArray(overrides)
-        ? overrides
-        : Object.entries(overrides ?? {});
-      for (const entry of entries) {
-        const [name, value] = entry as [string, string];
-        headers.set(name, value);
-      }
-    }
-    return headers;
-  };
   const res = await fetch(getUpdateFinanceAccountUrl(ledgerId, accountId), {
     ...options,
     method: "PATCH",
@@ -1537,11 +1678,16 @@ export const updateFinanceAccount = async (
       info?: updateFinanceAccountResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: updateFinanceAccountResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: updateFinanceAccountResponseSuccess["data"] = body
@@ -1611,6 +1757,7 @@ export type UpdateFinanceAccountMutationVariables = {
 };
 
 /**
+ * Updates ordinary mutable properties or corrects unlocked Nature and Currency of one owned Account.
  * @summary Update a Finance Account
  */
 export const useUpdateFinanceAccount = <
@@ -1716,11 +1863,16 @@ export const archiveFinanceAccount = async (
       info?: archiveFinanceAccountResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: archiveFinanceAccountResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: archiveFinanceAccountResponseSuccess["data"] = body
@@ -1788,6 +1940,7 @@ export type ArchiveFinanceAccountMutationVariables = {
 };
 
 /**
+ * Idempotently archives one owned Account without erasing its balance.
  * @summary Archive a Finance Account
  */
 export const useArchiveFinanceAccount = <
@@ -1910,11 +2063,16 @@ export const getBalanceAdjustmentContext = async (
       info?: getBalanceAdjustmentContextResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: getBalanceAdjustmentContextResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: getBalanceAdjustmentContextResponseSuccess["data"] = body
@@ -1932,10 +2090,15 @@ export const getGetBalanceAdjustmentContextQueryKey = (
   accountId: string,
   params?: GetBalanceAdjustmentContextParams,
 ) => {
-  return [
+  const queryKey = [
     `${env.VITE_API_BASE_URL}/finance/ledgers/${ledgerId}/accounts/${accountId}/balance-adjustment-context`,
     ...(params ? [params] : []),
   ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getBalanceAdjustmentContext>>,
+    globalThis.Error & { info?: ProblemDetails; status?: number }
+  >;
 };
 
 export const getGetBalanceAdjustmentContextQueryOptions = <
@@ -1983,7 +2146,13 @@ export const getGetBalanceAdjustmentContextQueryOptions = <
     Awaited<ReturnType<typeof getBalanceAdjustmentContext>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getBalanceAdjustmentContext>>,
+      TError
+    >;
+  };
 };
 
 export type GetBalanceAdjustmentContextQueryResult = NonNullable<
@@ -1994,6 +2163,10 @@ export type GetBalanceAdjustmentContextQueryError = globalThis.Error & {
   status?: number;
 };
 
+/**
+ * Return authoritative date-bounded Balance Adjustment command inputs.
+ * @summary Get Balance Adjustment context
+ */
 export function useGetBalanceAdjustmentContext<
   TData = Awaited<ReturnType<typeof getBalanceAdjustmentContext>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -2021,8 +2194,16 @@ export function useGetBalanceAdjustmentContext<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getBalanceAdjustmentContext>>,
+    TError
+  >;
 };
+/**
+ * Return authoritative date-bounded Balance Adjustment command inputs.
+ * @summary Get Balance Adjustment context
+ */
 export function useGetBalanceAdjustmentContext<
   TData = Awaited<ReturnType<typeof getBalanceAdjustmentContext>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -2050,33 +2231,16 @@ export function useGetBalanceAdjustmentContext<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useGetBalanceAdjustmentContext<
-  TData = Awaited<ReturnType<typeof getBalanceAdjustmentContext>>,
-  TError = globalThis.Error & { info?: ProblemDetails; status?: number },
->(
-  ledgerId: string,
-  accountId: string,
-  params: GetBalanceAdjustmentContextParams,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof getBalanceAdjustmentContext>>,
-        TError,
-        TData
-      >
-    >;
-    fetch?: RequestInit;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getBalanceAdjustmentContext>>,
+    TError
+  >;
 };
 /**
+ * Return authoritative date-bounded Balance Adjustment command inputs.
  * @summary Get Balance Adjustment context
  */
-
 export function useGetBalanceAdjustmentContext<
   TData = Awaited<ReturnType<typeof getBalanceAdjustmentContext>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -2096,7 +2260,40 @@ export function useGetBalanceAdjustmentContext<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getBalanceAdjustmentContext>>,
+    TError
+  >;
+};
+/**
+ * Return authoritative date-bounded Balance Adjustment command inputs.
+ * @summary Get Balance Adjustment context
+ */
+export function useGetBalanceAdjustmentContext<
+  TData = Awaited<ReturnType<typeof getBalanceAdjustmentContext>>,
+  TError = globalThis.Error & { info?: ProblemDetails; status?: number },
+>(
+  ledgerId: string,
+  accountId: string,
+  params: GetBalanceAdjustmentContextParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getBalanceAdjustmentContext>>,
+        TError,
+        TData
+      >
+    >;
+    fetch?: RequestInit;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getBalanceAdjustmentContext>>,
+    TError
+  >;
 } {
   const queryOptions = getGetBalanceAdjustmentContextQueryOptions(
     ledgerId,
@@ -2108,7 +2305,13 @@ export function useGetBalanceAdjustmentContext<
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
     TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getBalanceAdjustmentContext>>,
+      TError
+    >;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -2190,11 +2393,16 @@ export const unarchiveFinanceAccount = async (
       info?: unarchiveFinanceAccountResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: unarchiveFinanceAccountResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: unarchiveFinanceAccountResponseSuccess["data"] = body
@@ -2262,6 +2470,7 @@ export type UnarchiveFinanceAccountMutationVariables = {
 };
 
 /**
+ * Idempotently restores one owned Account to active status.
  * @summary Unarchive a Finance Account
  */
 export const useUnarchiveFinanceAccount = <
@@ -2359,29 +2568,12 @@ export const createFinanceAdvanceCorrection = async (
   headers: CreateFinanceAdvanceCorrectionHeaders,
   options?: RequestInit,
 ): Promise<createFinanceAdvanceCorrectionResponseSuccess> => {
-  const getHeaders = (
-    defaults: HeadersInit,
-    overrides?: HeadersInit,
-  ): Headers => {
-    const headers = new Headers(defaults);
-    if (overrides instanceof Headers) {
-      overrides.forEach((value, name) => headers.set(name, value));
-    } else {
-      const entries = Array.isArray(overrides)
-        ? overrides
-        : Object.entries(overrides ?? {});
-      for (const entry of entries) {
-        const [name, value] = entry as [string, string];
-        headers.set(name, value);
-      }
-    }
-    return headers;
-  };
   const res = await fetch(getCreateFinanceAdvanceCorrectionUrl(ledgerId), {
     ...options,
     method: "POST",
     headers: getHeaders(
-      { "Content-Type": "application/json", ...headers },
+      { "Content-Type": "application/json" },
+      headers,
       options?.headers,
     ),
     body: JSON.stringify(createFinanceAdvanceCorrectionBody),
@@ -2393,11 +2585,16 @@ export const createFinanceAdvanceCorrection = async (
       info?: createFinanceAdvanceCorrectionResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: createFinanceAdvanceCorrectionResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: createFinanceAdvanceCorrectionResponseSuccess["data"] = body
@@ -2474,9 +2671,7 @@ export type CreateFinanceAdvanceCorrectionMutationVariables = {
   headers: CreateFinanceAdvanceCorrectionHeaders;
 };
 
-/**
- * @summary Post Correction
- */
+/** @summary Post Correction */
 export const useCreateFinanceAdvanceCorrection = <
   TError = globalThis.Error & {
     info?: ProblemDetails | AdvanceCorrectionFailureResponse;
@@ -2568,24 +2763,6 @@ export const previewFinanceAdvanceCorrection = async (
   previewFinanceAdvanceCorrectionBody: PreviewFinanceAdvanceCorrectionBody,
   options?: RequestInit,
 ): Promise<previewFinanceAdvanceCorrectionResponseSuccess> => {
-  const getHeaders = (
-    defaults: HeadersInit,
-    overrides?: HeadersInit,
-  ): Headers => {
-    const headers = new Headers(defaults);
-    if (overrides instanceof Headers) {
-      overrides.forEach((value, name) => headers.set(name, value));
-    } else {
-      const entries = Array.isArray(overrides)
-        ? overrides
-        : Object.entries(overrides ?? {});
-      for (const entry of entries) {
-        const [name, value] = entry as [string, string];
-        headers.set(name, value);
-      }
-    }
-    return headers;
-  };
   const res = await fetch(getPreviewFinanceAdvanceCorrectionUrl(ledgerId), {
     ...options,
     method: "POST",
@@ -2602,11 +2779,16 @@ export const previewFinanceAdvanceCorrection = async (
       info?: previewFinanceAdvanceCorrectionResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: previewFinanceAdvanceCorrectionResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: previewFinanceAdvanceCorrectionResponseSuccess["data"] = body
@@ -2674,9 +2856,7 @@ export type PreviewFinanceAdvanceCorrectionMutationVariables = {
   data: PreviewFinanceAdvanceCorrectionBody;
 };
 
-/**
- * @summary Post Preview
- */
+/** @summary Post Preview */
 export const usePreviewFinanceAdvanceCorrection = <
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
   TContext = unknown,
@@ -2782,11 +2962,16 @@ export const getFinanceAdvanceCorrection = async (
       info?: getFinanceAdvanceCorrectionResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: getFinanceAdvanceCorrectionResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: getFinanceAdvanceCorrectionResponseSuccess["data"] = body
@@ -2803,9 +2988,14 @@ export const getGetFinanceAdvanceCorrectionQueryKey = (
   ledgerId: string,
   correctionId: string,
 ) => {
-  return [
+  const queryKey = [
     `${env.VITE_API_BASE_URL}/finance/ledgers/${ledgerId}/advance-corrections/${correctionId}`,
   ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getFinanceAdvanceCorrection>>,
+    globalThis.Error & { info?: ProblemDetails; status?: number }
+  >;
 };
 
 export const getGetFinanceAdvanceCorrectionQueryOptions = <
@@ -2852,7 +3042,13 @@ export const getGetFinanceAdvanceCorrectionQueryOptions = <
     Awaited<ReturnType<typeof getFinanceAdvanceCorrection>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getFinanceAdvanceCorrection>>,
+      TError
+    >;
+  };
 };
 
 export type GetFinanceAdvanceCorrectionQueryResult = NonNullable<
@@ -2863,6 +3059,7 @@ export type GetFinanceAdvanceCorrectionQueryError = globalThis.Error & {
   status?: number;
 };
 
+/** @summary Get Correction */
 export function useGetFinanceAdvanceCorrection<
   TData = Awaited<ReturnType<typeof getFinanceAdvanceCorrection>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -2889,8 +3086,13 @@ export function useGetFinanceAdvanceCorrection<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getFinanceAdvanceCorrection>>,
+    TError
+  >;
 };
+/** @summary Get Correction */
 export function useGetFinanceAdvanceCorrection<
   TData = Awaited<ReturnType<typeof getFinanceAdvanceCorrection>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -2917,8 +3119,13 @@ export function useGetFinanceAdvanceCorrection<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getFinanceAdvanceCorrection>>,
+    TError
+  >;
 };
+/** @summary Get Correction */
 export function useGetFinanceAdvanceCorrection<
   TData = Awaited<ReturnType<typeof getFinanceAdvanceCorrection>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -2937,12 +3144,13 @@ export function useGetFinanceAdvanceCorrection<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getFinanceAdvanceCorrection>>,
+    TError
+  >;
 };
-/**
- * @summary Get Correction
- */
-
+/** @summary Get Correction */
 export function useGetFinanceAdvanceCorrection<
   TData = Awaited<ReturnType<typeof getFinanceAdvanceCorrection>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -2961,7 +3169,11 @@ export function useGetFinanceAdvanceCorrection<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getFinanceAdvanceCorrection>>,
+    TError
+  >;
 } {
   const queryOptions = getGetFinanceAdvanceCorrectionQueryOptions(
     ledgerId,
@@ -2972,7 +3184,13 @@ export function useGetFinanceAdvanceCorrection<
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
     TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getFinanceAdvanceCorrection>>,
+      TError
+    >;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -3047,29 +3265,12 @@ export const createFinanceAdvance = async (
   headers: CreateFinanceAdvanceHeaders,
   options?: RequestInit,
 ): Promise<createFinanceAdvanceResponseSuccess> => {
-  const getHeaders = (
-    defaults: HeadersInit,
-    overrides?: HeadersInit,
-  ): Headers => {
-    const headers = new Headers(defaults);
-    if (overrides instanceof Headers) {
-      overrides.forEach((value, name) => headers.set(name, value));
-    } else {
-      const entries = Array.isArray(overrides)
-        ? overrides
-        : Object.entries(overrides ?? {});
-      for (const entry of entries) {
-        const [name, value] = entry as [string, string];
-        headers.set(name, value);
-      }
-    }
-    return headers;
-  };
   const res = await fetch(getCreateFinanceAdvanceUrl(ledgerId), {
     ...options,
     method: "POST",
     headers: getHeaders(
-      { "Content-Type": "application/json", ...headers },
+      { "Content-Type": "application/json" },
+      headers,
       options?.headers,
     ),
     body: JSON.stringify(createFinanceAdvanceBody),
@@ -3081,11 +3282,16 @@ export const createFinanceAdvance = async (
       info?: createFinanceAdvanceResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: createFinanceAdvanceResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: createFinanceAdvanceResponseSuccess["data"] = body
@@ -3157,6 +3363,7 @@ export type CreateFinanceAdvanceMutationVariables = {
 };
 
 /**
+ * Confirm one atomic Advance under the retained submission protocol. Finance-Command-Version: 1 accepts the frozen single-participant, Asset-funded pure Advance body. Version 2 accepts participantShares, an explicit non-negative ownerShare and Asset or Liability funding. Each body's previewToken must come from its matching preview. All linked effects share one terminal outcome.
  * @summary Post Advance
  */
 export const useCreateFinanceAdvance = <
@@ -3250,24 +3457,6 @@ export const previewFinanceAdvance = async (
   advanceDraftV1AdvanceDraftV2: AdvanceDraftV1 | AdvanceDraftV2,
   options?: RequestInit,
 ): Promise<previewFinanceAdvanceResponseSuccess> => {
-  const getHeaders = (
-    defaults: HeadersInit,
-    overrides?: HeadersInit,
-  ): Headers => {
-    const headers = new Headers(defaults);
-    if (overrides instanceof Headers) {
-      overrides.forEach((value, name) => headers.set(name, value));
-    } else {
-      const entries = Array.isArray(overrides)
-        ? overrides
-        : Object.entries(overrides ?? {});
-      for (const entry of entries) {
-        const [name, value] = entry as [string, string];
-        headers.set(name, value);
-      }
-    }
-    return headers;
-  };
   const res = await fetch(getPreviewFinanceAdvanceUrl(ledgerId), {
     ...options,
     method: "POST",
@@ -3284,11 +3473,16 @@ export const previewFinanceAdvance = async (
       info?: previewFinanceAdvanceResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: previewFinanceAdvanceResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: previewFinanceAdvanceResponseSuccess["data"] = body
@@ -3355,9 +3549,7 @@ export type PreviewFinanceAdvanceMutationVariables = {
   data: AdvanceDraftV1 | AdvanceDraftV2;
 };
 
-/**
- * @summary Post Preview
- */
+/** @summary Post Preview */
 export const usePreviewFinanceAdvance = <
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
   TContext = unknown,
@@ -3453,11 +3645,16 @@ export const getFinanceAdvance = async (
       info?: getFinanceAdvanceResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: getFinanceAdvanceResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: getFinanceAdvanceResponseSuccess["data"] = body
@@ -3474,9 +3671,14 @@ export const getGetFinanceAdvanceQueryKey = (
   ledgerId: string,
   advanceId: string,
 ) => {
-  return [
+  const queryKey = [
     `${env.VITE_API_BASE_URL}/finance/ledgers/${ledgerId}/advances/${advanceId}`,
   ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getFinanceAdvance>>,
+    globalThis.Error & { info?: ProblemDetails; status?: number }
+  >;
 };
 
 export const getGetFinanceAdvanceQueryOptions = <
@@ -3522,7 +3724,13 @@ export const getGetFinanceAdvanceQueryOptions = <
     Awaited<ReturnType<typeof getFinanceAdvance>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getFinanceAdvance>>,
+      TError
+    >;
+  };
 };
 
 export type GetFinanceAdvanceQueryResult = NonNullable<
@@ -3533,6 +3741,7 @@ export type GetFinanceAdvanceQueryError = globalThis.Error & {
   status?: number;
 };
 
+/** @summary Get Advance */
 export function useGetFinanceAdvance<
   TData = Awaited<ReturnType<typeof getFinanceAdvance>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -3559,8 +3768,13 @@ export function useGetFinanceAdvance<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getFinanceAdvance>>,
+    TError
+  >;
 };
+/** @summary Get Advance */
 export function useGetFinanceAdvance<
   TData = Awaited<ReturnType<typeof getFinanceAdvance>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -3587,8 +3801,13 @@ export function useGetFinanceAdvance<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getFinanceAdvance>>,
+    TError
+  >;
 };
+/** @summary Get Advance */
 export function useGetFinanceAdvance<
   TData = Awaited<ReturnType<typeof getFinanceAdvance>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -3607,12 +3826,13 @@ export function useGetFinanceAdvance<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getFinanceAdvance>>,
+    TError
+  >;
 };
-/**
- * @summary Get Advance
- */
-
+/** @summary Get Advance */
 export function useGetFinanceAdvance<
   TData = Awaited<ReturnType<typeof getFinanceAdvance>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -3631,7 +3851,11 @@ export function useGetFinanceAdvance<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getFinanceAdvance>>,
+    TError
+  >;
 } {
   const queryOptions = getGetFinanceAdvanceQueryOptions(
     ledgerId,
@@ -3642,7 +3866,13 @@ export function useGetFinanceAdvance<
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
     TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getFinanceAdvance>>,
+      TError
+    >;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -3726,11 +3956,16 @@ export const listFinanceAdvanceCorrections = async (
       info?: listFinanceAdvanceCorrectionsResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: listFinanceAdvanceCorrectionsResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: listFinanceAdvanceCorrectionsResponseSuccess["data"] = body
@@ -3747,9 +3982,14 @@ export const getListFinanceAdvanceCorrectionsQueryKey = (
   ledgerId: string,
   advanceId: string,
 ) => {
-  return [
+  const queryKey = [
     `${env.VITE_API_BASE_URL}/finance/ledgers/${ledgerId}/advances/${advanceId}/corrections`,
   ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof listFinanceAdvanceCorrections>>,
+    globalThis.Error & { info?: ProblemDetails; status?: number }
+  >;
 };
 
 export const getListFinanceAdvanceCorrectionsQueryOptions = <
@@ -3796,7 +4036,13 @@ export const getListFinanceAdvanceCorrectionsQueryOptions = <
     Awaited<ReturnType<typeof listFinanceAdvanceCorrections>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof listFinanceAdvanceCorrections>>,
+      TError
+    >;
+  };
 };
 
 export type ListFinanceAdvanceCorrectionsQueryResult = NonNullable<
@@ -3807,6 +4053,7 @@ export type ListFinanceAdvanceCorrectionsQueryError = globalThis.Error & {
   status?: number;
 };
 
+/** @summary Get History */
 export function useListFinanceAdvanceCorrections<
   TData = Awaited<ReturnType<typeof listFinanceAdvanceCorrections>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -3833,8 +4080,13 @@ export function useListFinanceAdvanceCorrections<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listFinanceAdvanceCorrections>>,
+    TError
+  >;
 };
+/** @summary Get History */
 export function useListFinanceAdvanceCorrections<
   TData = Awaited<ReturnType<typeof listFinanceAdvanceCorrections>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -3861,8 +4113,13 @@ export function useListFinanceAdvanceCorrections<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listFinanceAdvanceCorrections>>,
+    TError
+  >;
 };
+/** @summary Get History */
 export function useListFinanceAdvanceCorrections<
   TData = Awaited<ReturnType<typeof listFinanceAdvanceCorrections>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -3881,12 +4138,13 @@ export function useListFinanceAdvanceCorrections<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listFinanceAdvanceCorrections>>,
+    TError
+  >;
 };
-/**
- * @summary Get History
- */
-
+/** @summary Get History */
 export function useListFinanceAdvanceCorrections<
   TData = Awaited<ReturnType<typeof listFinanceAdvanceCorrections>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -3905,7 +4163,11 @@ export function useListFinanceAdvanceCorrections<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listFinanceAdvanceCorrections>>,
+    TError
+  >;
 } {
   const queryOptions = getListFinanceAdvanceCorrectionsQueryOptions(
     ledgerId,
@@ -3916,7 +4178,13 @@ export function useListFinanceAdvanceCorrections<
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
     TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof listFinanceAdvanceCorrections>>,
+      TError
+    >;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -3991,29 +4259,12 @@ export const createBalanceAdjustment = async (
   headers: CreateBalanceAdjustmentHeaders,
   options?: RequestInit,
 ): Promise<createBalanceAdjustmentResponseSuccess> => {
-  const getHeaders = (
-    defaults: HeadersInit,
-    overrides?: HeadersInit,
-  ): Headers => {
-    const headers = new Headers(defaults);
-    if (overrides instanceof Headers) {
-      overrides.forEach((value, name) => headers.set(name, value));
-    } else {
-      const entries = Array.isArray(overrides)
-        ? overrides
-        : Object.entries(overrides ?? {});
-      for (const entry of entries) {
-        const [name, value] = entry as [string, string];
-        headers.set(name, value);
-      }
-    }
-    return headers;
-  };
   const res = await fetch(getCreateBalanceAdjustmentUrl(ledgerId), {
     ...options,
     method: "POST",
     headers: getHeaders(
-      { "Content-Type": "application/json", ...headers },
+      { "Content-Type": "application/json" },
+      headers,
       options?.headers,
     ),
     body: JSON.stringify(createBalanceAdjustmentBody),
@@ -4025,11 +4276,16 @@ export const createBalanceAdjustment = async (
       info?: createBalanceAdjustmentResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: createBalanceAdjustmentResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: createBalanceAdjustmentResponseSuccess["data"] = body
@@ -4109,6 +4365,7 @@ export type CreateBalanceAdjustmentMutationVariables = {
 };
 
 /**
+ * Admits an Adjustment v1 command and returns immutable success evidence.
  * @summary Create a Balance Adjustment
  */
 export const useCreateBalanceAdjustment = <
@@ -4211,24 +4468,6 @@ export const replaceBalanceAdjustment = async (
   replaceBalanceAdjustmentRequest: ReplaceBalanceAdjustmentRequest,
   options?: RequestInit,
 ): Promise<replaceBalanceAdjustmentResponseSuccess> => {
-  const getHeaders = (
-    defaults: HeadersInit,
-    overrides?: HeadersInit,
-  ): Headers => {
-    const headers = new Headers(defaults);
-    if (overrides instanceof Headers) {
-      overrides.forEach((value, name) => headers.set(name, value));
-    } else {
-      const entries = Array.isArray(overrides)
-        ? overrides
-        : Object.entries(overrides ?? {});
-      for (const entry of entries) {
-        const [name, value] = entry as [string, string];
-        headers.set(name, value);
-      }
-    }
-    return headers;
-  };
   const res = await fetch(
     getReplaceBalanceAdjustmentUrl(ledgerId, transactionId),
     {
@@ -4248,11 +4487,16 @@ export const replaceBalanceAdjustment = async (
       info?: replaceBalanceAdjustmentResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: replaceBalanceAdjustmentResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: replaceBalanceAdjustmentResponseSuccess["data"] = body
@@ -4327,6 +4571,7 @@ export type ReplaceBalanceAdjustmentMutationVariables = {
 };
 
 /**
+ * Replace an Adjustment from a fresh target, or remove it at zero delta.
  * @summary Replace or remove a Balance Adjustment
  */
 export const useReplaceBalanceAdjustment = <
@@ -4422,11 +4667,16 @@ export const listFinanceCategories = async (
       info?: listFinanceCategoriesResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: listFinanceCategoriesResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: listFinanceCategoriesResponseSuccess["data"] = body
@@ -4440,9 +4690,14 @@ export const listFinanceCategories = async (
 };
 
 export const getListFinanceCategoriesQueryKey = (ledgerId: string) => {
-  return [
+  const queryKey = [
     `${env.VITE_API_BASE_URL}/finance/ledgers/${ledgerId}/categories`,
   ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof listFinanceCategories>>,
+    globalThis.Error & { info?: ProblemDetails; status?: number }
+  >;
 };
 
 export const getListFinanceCategoriesQueryOptions = <
@@ -4483,7 +4738,13 @@ export const getListFinanceCategoriesQueryOptions = <
     Awaited<ReturnType<typeof listFinanceCategories>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof listFinanceCategories>>,
+      TError
+    >;
+  };
 };
 
 export type ListFinanceCategoriesQueryResult = NonNullable<
@@ -4494,6 +4755,10 @@ export type ListFinanceCategoriesQueryError = globalThis.Error & {
   status?: number;
 };
 
+/**
+ * Returns active and archived neutral Categories in deterministic order.
+ * @summary List Finance Categories
+ */
 export function useListFinanceCategories<
   TData = Awaited<ReturnType<typeof listFinanceCategories>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -4519,8 +4784,16 @@ export function useListFinanceCategories<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listFinanceCategories>>,
+    TError
+  >;
 };
+/**
+ * Returns active and archived neutral Categories in deterministic order.
+ * @summary List Finance Categories
+ */
 export function useListFinanceCategories<
   TData = Awaited<ReturnType<typeof listFinanceCategories>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -4546,31 +4819,16 @@ export function useListFinanceCategories<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useListFinanceCategories<
-  TData = Awaited<ReturnType<typeof listFinanceCategories>>,
-  TError = globalThis.Error & { info?: ProblemDetails; status?: number },
->(
-  ledgerId: string,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof listFinanceCategories>>,
-        TError,
-        TData
-      >
-    >;
-    fetch?: RequestInit;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listFinanceCategories>>,
+    TError
+  >;
 };
 /**
+ * Returns active and archived neutral Categories in deterministic order.
  * @summary List Finance Categories
  */
-
 export function useListFinanceCategories<
   TData = Awaited<ReturnType<typeof listFinanceCategories>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -4588,14 +4846,51 @@ export function useListFinanceCategories<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listFinanceCategories>>,
+    TError
+  >;
+};
+/**
+ * Returns active and archived neutral Categories in deterministic order.
+ * @summary List Finance Categories
+ */
+export function useListFinanceCategories<
+  TData = Awaited<ReturnType<typeof listFinanceCategories>>,
+  TError = globalThis.Error & { info?: ProblemDetails; status?: number },
+>(
+  ledgerId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listFinanceCategories>>,
+        TError,
+        TData
+      >
+    >;
+    fetch?: RequestInit;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listFinanceCategories>>,
+    TError
+  >;
 } {
   const queryOptions = getListFinanceCategoriesQueryOptions(ledgerId, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
     TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof listFinanceCategories>>,
+      TError
+    >;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -4670,29 +4965,12 @@ export const createFinanceCategory = async (
   headers: CreateFinanceCategoryHeaders,
   options?: RequestInit,
 ): Promise<createFinanceCategoryResponseSuccess> => {
-  const getHeaders = (
-    defaults: HeadersInit,
-    overrides?: HeadersInit,
-  ): Headers => {
-    const headers = new Headers(defaults);
-    if (overrides instanceof Headers) {
-      overrides.forEach((value, name) => headers.set(name, value));
-    } else {
-      const entries = Array.isArray(overrides)
-        ? overrides
-        : Object.entries(overrides ?? {});
-      for (const entry of entries) {
-        const [name, value] = entry as [string, string];
-        headers.set(name, value);
-      }
-    }
-    return headers;
-  };
   const res = await fetch(getCreateFinanceCategoryUrl(ledgerId), {
     ...options,
     method: "POST",
     headers: getHeaders(
-      { "Content-Type": "application/json", ...headers },
+      { "Content-Type": "application/json" },
+      headers,
       options?.headers,
     ),
     body: JSON.stringify(createFinanceCategoryBody),
@@ -4704,11 +4982,16 @@ export const createFinanceCategory = async (
       info?: createFinanceCategoryResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: createFinanceCategoryResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: createFinanceCategoryResponseSuccess["data"] = body
@@ -4781,6 +5064,7 @@ export type CreateFinanceCategoryMutationVariables = {
 };
 
 /**
+ * Admits a Category v1 command and returns its immutable terminal receipt.
  * @summary Create a Finance Category
  */
 export const useCreateFinanceCategory = <
@@ -4880,24 +5164,6 @@ export const updateFinanceCategory = async (
   updateCategoryRequest: UpdateCategoryRequest,
   options?: RequestInit,
 ): Promise<updateFinanceCategoryResponseSuccess> => {
-  const getHeaders = (
-    defaults: HeadersInit,
-    overrides?: HeadersInit,
-  ): Headers => {
-    const headers = new Headers(defaults);
-    if (overrides instanceof Headers) {
-      overrides.forEach((value, name) => headers.set(name, value));
-    } else {
-      const entries = Array.isArray(overrides)
-        ? overrides
-        : Object.entries(overrides ?? {});
-      for (const entry of entries) {
-        const [name, value] = entry as [string, string];
-        headers.set(name, value);
-      }
-    }
-    return headers;
-  };
   const res = await fetch(getUpdateFinanceCategoryUrl(ledgerId, categoryId), {
     ...options,
     method: "PATCH",
@@ -4914,11 +5180,16 @@ export const updateFinanceCategory = async (
       info?: updateFinanceCategoryResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: updateFinanceCategoryResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: updateFinanceCategoryResponseSuccess["data"] = body
@@ -4987,6 +5258,7 @@ export type UpdateFinanceCategoryMutationVariables = {
 };
 
 /**
+ * Renames one neutral Category without changing its status.
  * @summary Update a Finance Category
  */
 export const useUpdateFinanceCategory = <
@@ -5086,11 +5358,16 @@ export const archiveFinanceCategory = async (
       info?: archiveFinanceCategoryResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: archiveFinanceCategoryResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: archiveFinanceCategoryResponseSuccess["data"] = body
@@ -5158,6 +5435,7 @@ export type ArchiveFinanceCategoryMutationVariables = {
 };
 
 /**
+ * Idempotently archives one neutral Category without deleting it.
  * @summary Archive a Finance Category
  */
 export const useArchiveFinanceCategory = <
@@ -5266,11 +5544,16 @@ export const unarchiveFinanceCategory = async (
       info?: unarchiveFinanceCategoryResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: unarchiveFinanceCategoryResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: unarchiveFinanceCategoryResponseSuccess["data"] = body
@@ -5338,6 +5621,7 @@ export type UnarchiveFinanceCategoryMutationVariables = {
 };
 
 /**
+ * Idempotently restores one Category after rechecking name uniqueness.
  * @summary Unarchive a Finance Category
  */
 export const useUnarchiveFinanceCategory = <
@@ -5449,11 +5733,16 @@ export const getFinanceOverview = async (
       info?: getFinanceOverviewResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: getFinanceOverviewResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: getFinanceOverviewResponseSuccess["data"] = body
@@ -5470,10 +5759,15 @@ export const getGetFinanceOverviewQueryKey = (
   ledgerId: string,
   params?: GetFinanceOverviewParams,
 ) => {
-  return [
+  const queryKey = [
     `${env.VITE_API_BASE_URL}/finance/ledgers/${ledgerId}/overview`,
     ...(params ? [params] : []),
   ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getFinanceOverview>>,
+    globalThis.Error & { info?: ProblemDetails; status?: number }
+  >;
 };
 
 export const getGetFinanceOverviewQueryOptions = <
@@ -5515,7 +5809,13 @@ export const getGetFinanceOverviewQueryOptions = <
     Awaited<ReturnType<typeof getFinanceOverview>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getFinanceOverview>>,
+      TError
+    >;
+  };
 };
 
 export type GetFinanceOverviewQueryResult = NonNullable<
@@ -5526,6 +5826,10 @@ export type GetFinanceOverviewQueryError = globalThis.Error & {
   status?: number;
 };
 
+/**
+ * Returns present Account balances and currency-separated selected-month activity.
+ * @summary Get the Finance Overview
+ */
 export function useGetFinanceOverview<
   TData = Awaited<ReturnType<typeof getFinanceOverview>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -5552,8 +5856,16 @@ export function useGetFinanceOverview<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getFinanceOverview>>,
+    TError
+  >;
 };
+/**
+ * Returns present Account balances and currency-separated selected-month activity.
+ * @summary Get the Finance Overview
+ */
 export function useGetFinanceOverview<
   TData = Awaited<ReturnType<typeof getFinanceOverview>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -5580,32 +5892,16 @@ export function useGetFinanceOverview<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useGetFinanceOverview<
-  TData = Awaited<ReturnType<typeof getFinanceOverview>>,
-  TError = globalThis.Error & { info?: ProblemDetails; status?: number },
->(
-  ledgerId: string,
-  params: GetFinanceOverviewParams,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof getFinanceOverview>>,
-        TError,
-        TData
-      >
-    >;
-    fetch?: RequestInit;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getFinanceOverview>>,
+    TError
+  >;
 };
 /**
+ * Returns present Account balances and currency-separated selected-month activity.
  * @summary Get the Finance Overview
  */
-
 export function useGetFinanceOverview<
   TData = Awaited<ReturnType<typeof getFinanceOverview>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -5624,7 +5920,39 @@ export function useGetFinanceOverview<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getFinanceOverview>>,
+    TError
+  >;
+};
+/**
+ * Returns present Account balances and currency-separated selected-month activity.
+ * @summary Get the Finance Overview
+ */
+export function useGetFinanceOverview<
+  TData = Awaited<ReturnType<typeof getFinanceOverview>>,
+  TError = globalThis.Error & { info?: ProblemDetails; status?: number },
+>(
+  ledgerId: string,
+  params: GetFinanceOverviewParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getFinanceOverview>>,
+        TError,
+        TData
+      >
+    >;
+    fetch?: RequestInit;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getFinanceOverview>>,
+    TError
+  >;
 } {
   const queryOptions = getGetFinanceOverviewQueryOptions(
     ledgerId,
@@ -5635,7 +5963,13 @@ export function useGetFinanceOverview<
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
     TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getFinanceOverview>>,
+      TError
+    >;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -5707,11 +6041,16 @@ export const listFinanceParticipants = async (
       info?: listFinanceParticipantsResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: listFinanceParticipantsResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: listFinanceParticipantsResponseSuccess["data"] = body
@@ -5725,9 +6064,14 @@ export const listFinanceParticipants = async (
 };
 
 export const getListFinanceParticipantsQueryKey = (ledgerId: string) => {
-  return [
+  const queryKey = [
     `${env.VITE_API_BASE_URL}/finance/ledgers/${ledgerId}/participants`,
   ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof listFinanceParticipants>>,
+    globalThis.Error & { info?: ProblemDetails; status?: number }
+  >;
 };
 
 export const getListFinanceParticipantsQueryOptions = <
@@ -5768,7 +6112,13 @@ export const getListFinanceParticipantsQueryOptions = <
     Awaited<ReturnType<typeof listFinanceParticipants>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof listFinanceParticipants>>,
+      TError
+    >;
+  };
 };
 
 export type ListFinanceParticipantsQueryResult = NonNullable<
@@ -5779,6 +6129,10 @@ export type ListFinanceParticipantsQueryError = globalThis.Error & {
   status?: number;
 };
 
+/**
+ * Returns active then archived identities, ordered by case-folded name and UUID. Only the owner of the addressed Ledger can access these records.
+ * @summary List active and archived Ledger Participants
+ */
 export function useListFinanceParticipants<
   TData = Awaited<ReturnType<typeof listFinanceParticipants>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -5804,8 +6158,16 @@ export function useListFinanceParticipants<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listFinanceParticipants>>,
+    TError
+  >;
 };
+/**
+ * Returns active then archived identities, ordered by case-folded name and UUID. Only the owner of the addressed Ledger can access these records.
+ * @summary List active and archived Ledger Participants
+ */
 export function useListFinanceParticipants<
   TData = Awaited<ReturnType<typeof listFinanceParticipants>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -5831,31 +6193,16 @@ export function useListFinanceParticipants<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useListFinanceParticipants<
-  TData = Awaited<ReturnType<typeof listFinanceParticipants>>,
-  TError = globalThis.Error & { info?: ProblemDetails; status?: number },
->(
-  ledgerId: string,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof listFinanceParticipants>>,
-        TError,
-        TData
-      >
-    >;
-    fetch?: RequestInit;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listFinanceParticipants>>,
+    TError
+  >;
 };
 /**
+ * Returns active then archived identities, ordered by case-folded name and UUID. Only the owner of the addressed Ledger can access these records.
  * @summary List active and archived Ledger Participants
  */
-
 export function useListFinanceParticipants<
   TData = Awaited<ReturnType<typeof listFinanceParticipants>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -5873,7 +6220,38 @@ export function useListFinanceParticipants<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listFinanceParticipants>>,
+    TError
+  >;
+};
+/**
+ * Returns active then archived identities, ordered by case-folded name and UUID. Only the owner of the addressed Ledger can access these records.
+ * @summary List active and archived Ledger Participants
+ */
+export function useListFinanceParticipants<
+  TData = Awaited<ReturnType<typeof listFinanceParticipants>>,
+  TError = globalThis.Error & { info?: ProblemDetails; status?: number },
+>(
+  ledgerId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listFinanceParticipants>>,
+        TError,
+        TData
+      >
+    >;
+    fetch?: RequestInit;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listFinanceParticipants>>,
+    TError
+  >;
 } {
   const queryOptions = getListFinanceParticipantsQueryOptions(
     ledgerId,
@@ -5883,7 +6261,13 @@ export function useListFinanceParticipants<
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
     TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof listFinanceParticipants>>,
+      TError
+    >;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -5945,24 +6329,6 @@ export const createFinanceParticipant = async (
   participantNameRequest: ParticipantNameRequest,
   options?: RequestInit,
 ): Promise<createFinanceParticipantResponseSuccess> => {
-  const getHeaders = (
-    defaults: HeadersInit,
-    overrides?: HeadersInit,
-  ): Headers => {
-    const headers = new Headers(defaults);
-    if (overrides instanceof Headers) {
-      overrides.forEach((value, name) => headers.set(name, value));
-    } else {
-      const entries = Array.isArray(overrides)
-        ? overrides
-        : Object.entries(overrides ?? {});
-      for (const entry of entries) {
-        const [name, value] = entry as [string, string];
-        headers.set(name, value);
-      }
-    }
-    return headers;
-  };
   const res = await fetch(getCreateFinanceParticipantUrl(ledgerId), {
     ...options,
     method: "POST",
@@ -5979,11 +6345,16 @@ export const createFinanceParticipant = async (
       info?: createFinanceParticipantResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: createFinanceParticipantResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: createFinanceParticipantResponseSuccess["data"] = body
@@ -6051,6 +6422,7 @@ export type CreateFinanceParticipantMutationVariables = {
 };
 
 /**
+ * Creates an independent Ledger-local UUID identity. Display names may repeat. This metadata operation has no financial effects and does not use the Finance submission protocol.
  * @summary Create a private Ledger Participant
  */
 export const useCreateFinanceParticipant = <
@@ -6153,11 +6525,16 @@ export const getFinanceParticipant = async (
       info?: getFinanceParticipantResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: getFinanceParticipantResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: getFinanceParticipantResponseSuccess["data"] = body
@@ -6174,9 +6551,14 @@ export const getGetFinanceParticipantQueryKey = (
   ledgerId: string,
   participantId: string,
 ) => {
-  return [
+  const queryKey = [
     `${env.VITE_API_BASE_URL}/finance/ledgers/${ledgerId}/participants/${participantId}`,
   ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getFinanceParticipant>>,
+    globalThis.Error & { info?: ProblemDetails; status?: number }
+  >;
 };
 
 export const getGetFinanceParticipantQueryOptions = <
@@ -6223,7 +6605,13 @@ export const getGetFinanceParticipantQueryOptions = <
     Awaited<ReturnType<typeof getFinanceParticipant>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getFinanceParticipant>>,
+      TError
+    >;
+  };
 };
 
 export type GetFinanceParticipantQueryResult = NonNullable<
@@ -6234,6 +6622,10 @@ export type GetFinanceParticipantQueryError = globalThis.Error & {
   status?: number;
 };
 
+/**
+ * Includes archived identities for historical attribution. Only the owner of the addressed Ledger can access these records.
+ * @summary Inspect a private Ledger Participant
+ */
 export function useGetFinanceParticipant<
   TData = Awaited<ReturnType<typeof getFinanceParticipant>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -6260,8 +6652,16 @@ export function useGetFinanceParticipant<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getFinanceParticipant>>,
+    TError
+  >;
 };
+/**
+ * Includes archived identities for historical attribution. Only the owner of the addressed Ledger can access these records.
+ * @summary Inspect a private Ledger Participant
+ */
 export function useGetFinanceParticipant<
   TData = Awaited<ReturnType<typeof getFinanceParticipant>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -6288,32 +6688,16 @@ export function useGetFinanceParticipant<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useGetFinanceParticipant<
-  TData = Awaited<ReturnType<typeof getFinanceParticipant>>,
-  TError = globalThis.Error & { info?: ProblemDetails; status?: number },
->(
-  ledgerId: string,
-  participantId: string,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof getFinanceParticipant>>,
-        TError,
-        TData
-      >
-    >;
-    fetch?: RequestInit;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getFinanceParticipant>>,
+    TError
+  >;
 };
 /**
+ * Includes archived identities for historical attribution. Only the owner of the addressed Ledger can access these records.
  * @summary Inspect a private Ledger Participant
  */
-
 export function useGetFinanceParticipant<
   TData = Awaited<ReturnType<typeof getFinanceParticipant>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -6332,7 +6716,39 @@ export function useGetFinanceParticipant<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getFinanceParticipant>>,
+    TError
+  >;
+};
+/**
+ * Includes archived identities for historical attribution. Only the owner of the addressed Ledger can access these records.
+ * @summary Inspect a private Ledger Participant
+ */
+export function useGetFinanceParticipant<
+  TData = Awaited<ReturnType<typeof getFinanceParticipant>>,
+  TError = globalThis.Error & { info?: ProblemDetails; status?: number },
+>(
+  ledgerId: string,
+  participantId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getFinanceParticipant>>,
+        TError,
+        TData
+      >
+    >;
+    fetch?: RequestInit;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getFinanceParticipant>>,
+    TError
+  >;
 } {
   const queryOptions = getGetFinanceParticipantQueryOptions(
     ledgerId,
@@ -6343,7 +6759,13 @@ export function useGetFinanceParticipant<
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
     TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getFinanceParticipant>>,
+      TError
+    >;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -6409,24 +6831,6 @@ export const renameFinanceParticipant = async (
   participantNameRequest: ParticipantNameRequest,
   options?: RequestInit,
 ): Promise<renameFinanceParticipantResponseSuccess> => {
-  const getHeaders = (
-    defaults: HeadersInit,
-    overrides?: HeadersInit,
-  ): Headers => {
-    const headers = new Headers(defaults);
-    if (overrides instanceof Headers) {
-      overrides.forEach((value, name) => headers.set(name, value));
-    } else {
-      const entries = Array.isArray(overrides)
-        ? overrides
-        : Object.entries(overrides ?? {});
-      for (const entry of entries) {
-        const [name, value] = entry as [string, string];
-        headers.set(name, value);
-      }
-    }
-    return headers;
-  };
   const res = await fetch(
     getRenameFinanceParticipantUrl(ledgerId, participantId),
     {
@@ -6446,11 +6850,16 @@ export const renameFinanceParticipant = async (
       info?: renameFinanceParticipantResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: renameFinanceParticipantResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: renameFinanceParticipantResponseSuccess["data"] = body
@@ -6524,6 +6933,7 @@ export type RenameFinanceParticipantMutationVariables = {
 };
 
 /**
+ * Renames active or archived identity metadata without changing its UUID, Ledger, status, historical attribution, or financial effects.
  * @summary Rename a private Ledger Participant
  */
 export const useRenameFinanceParticipant = <
@@ -6626,11 +7036,16 @@ export const archiveFinanceParticipant = async (
       info?: archiveFinanceParticipantResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: archiveFinanceParticipantResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: archiveFinanceParticipantResponseSuccess["data"] = body
@@ -6698,6 +7113,7 @@ export type ArchiveFinanceParticipantMutationVariables = {
 };
 
 /**
+ * Idempotently archives without deleting identity or changing financial effects. Archived Participants remain inspectable and must not be offered for new Advances.
  * @summary Archive a private Ledger Participant
  */
 export const useArchiveFinanceParticipant = <
@@ -6800,11 +7216,16 @@ export const listFinanceParticipantCredits = async (
       info?: listFinanceParticipantCreditsResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: listFinanceParticipantCreditsResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: listFinanceParticipantCreditsResponseSuccess["data"] = body
@@ -6821,9 +7242,14 @@ export const getListFinanceParticipantCreditsQueryKey = (
   ledgerId: string,
   participantId: string,
 ) => {
-  return [
+  const queryKey = [
     `${env.VITE_API_BASE_URL}/finance/ledgers/${ledgerId}/participants/${participantId}/credits`,
   ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof listFinanceParticipantCredits>>,
+    globalThis.Error & { info?: ProblemDetails; status?: number }
+  >;
 };
 
 export const getListFinanceParticipantCreditsQueryOptions = <
@@ -6870,7 +7296,13 @@ export const getListFinanceParticipantCreditsQueryOptions = <
     Awaited<ReturnType<typeof listFinanceParticipantCredits>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof listFinanceParticipantCredits>>,
+      TError
+    >;
+  };
 };
 
 export type ListFinanceParticipantCreditsQueryResult = NonNullable<
@@ -6881,6 +7313,10 @@ export type ListFinanceParticipantCreditsQueryError = globalThis.Error & {
   status?: number;
 };
 
+/**
+ * Receipt-backed credit origins in immutable receipt confirmation order. Financial event dates do not change origin ordering. Available amounts exclude confirmed applications and actual returns.
+ * @summary Get Credits
+ */
 export function useListFinanceParticipantCredits<
   TData = Awaited<ReturnType<typeof listFinanceParticipantCredits>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -6907,8 +7343,16 @@ export function useListFinanceParticipantCredits<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listFinanceParticipantCredits>>,
+    TError
+  >;
 };
+/**
+ * Receipt-backed credit origins in immutable receipt confirmation order. Financial event dates do not change origin ordering. Available amounts exclude confirmed applications and actual returns.
+ * @summary Get Credits
+ */
 export function useListFinanceParticipantCredits<
   TData = Awaited<ReturnType<typeof listFinanceParticipantCredits>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -6935,32 +7379,16 @@ export function useListFinanceParticipantCredits<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useListFinanceParticipantCredits<
-  TData = Awaited<ReturnType<typeof listFinanceParticipantCredits>>,
-  TError = globalThis.Error & { info?: ProblemDetails; status?: number },
->(
-  ledgerId: string,
-  participantId: string,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof listFinanceParticipantCredits>>,
-        TError,
-        TData
-      >
-    >;
-    fetch?: RequestInit;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listFinanceParticipantCredits>>,
+    TError
+  >;
 };
 /**
+ * Receipt-backed credit origins in immutable receipt confirmation order. Financial event dates do not change origin ordering. Available amounts exclude confirmed applications and actual returns.
  * @summary Get Credits
  */
-
 export function useListFinanceParticipantCredits<
   TData = Awaited<ReturnType<typeof listFinanceParticipantCredits>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -6979,7 +7407,39 @@ export function useListFinanceParticipantCredits<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listFinanceParticipantCredits>>,
+    TError
+  >;
+};
+/**
+ * Receipt-backed credit origins in immutable receipt confirmation order. Financial event dates do not change origin ordering. Available amounts exclude confirmed applications and actual returns.
+ * @summary Get Credits
+ */
+export function useListFinanceParticipantCredits<
+  TData = Awaited<ReturnType<typeof listFinanceParticipantCredits>>,
+  TError = globalThis.Error & { info?: ProblemDetails; status?: number },
+>(
+  ledgerId: string,
+  participantId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listFinanceParticipantCredits>>,
+        TError,
+        TData
+      >
+    >;
+    fetch?: RequestInit;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listFinanceParticipantCredits>>,
+    TError
+  >;
 } {
   const queryOptions = getListFinanceParticipantCreditsQueryOptions(
     ledgerId,
@@ -6990,7 +7450,13 @@ export function useListFinanceParticipantCredits<
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
     TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof listFinanceParticipantCredits>>,
+      TError
+    >;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -7068,11 +7534,16 @@ export const listFinanceParticipantObligations = async (
       info?: listFinanceParticipantObligationsResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: listFinanceParticipantObligationsResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: listFinanceParticipantObligationsResponseSuccess["data"] = body
@@ -7089,9 +7560,14 @@ export const getListFinanceParticipantObligationsQueryKey = (
   ledgerId: string,
   participantId: string,
 ) => {
-  return [
+  const queryKey = [
     `${env.VITE_API_BASE_URL}/finance/ledgers/${ledgerId}/participants/${participantId}/obligations`,
   ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof listFinanceParticipantObligations>>,
+    globalThis.Error & { info?: ProblemDetails; status?: number }
+  >;
 };
 
 export const getListFinanceParticipantObligationsQueryOptions = <
@@ -7138,7 +7614,13 @@ export const getListFinanceParticipantObligationsQueryOptions = <
     Awaited<ReturnType<typeof listFinanceParticipantObligations>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof listFinanceParticipantObligations>>,
+      TError
+    >;
+  };
 };
 
 export type ListFinanceParticipantObligationsQueryResult = NonNullable<
@@ -7149,6 +7631,7 @@ export type ListFinanceParticipantObligationsQueryError = globalThis.Error & {
   status?: number;
 };
 
+/** @summary Get Obligations */
 export function useListFinanceParticipantObligations<
   TData = Awaited<ReturnType<typeof listFinanceParticipantObligations>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -7175,8 +7658,13 @@ export function useListFinanceParticipantObligations<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listFinanceParticipantObligations>>,
+    TError
+  >;
 };
+/** @summary Get Obligations */
 export function useListFinanceParticipantObligations<
   TData = Awaited<ReturnType<typeof listFinanceParticipantObligations>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -7203,8 +7691,13 @@ export function useListFinanceParticipantObligations<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listFinanceParticipantObligations>>,
+    TError
+  >;
 };
+/** @summary Get Obligations */
 export function useListFinanceParticipantObligations<
   TData = Awaited<ReturnType<typeof listFinanceParticipantObligations>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -7223,12 +7716,13 @@ export function useListFinanceParticipantObligations<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listFinanceParticipantObligations>>,
+    TError
+  >;
 };
-/**
- * @summary Get Obligations
- */
-
+/** @summary Get Obligations */
 export function useListFinanceParticipantObligations<
   TData = Awaited<ReturnType<typeof listFinanceParticipantObligations>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -7247,7 +7741,11 @@ export function useListFinanceParticipantObligations<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listFinanceParticipantObligations>>,
+    TError
+  >;
 } {
   const queryOptions = getListFinanceParticipantObligationsQueryOptions(
     ledgerId,
@@ -7258,7 +7756,13 @@ export function useListFinanceParticipantObligations<
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
     TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof listFinanceParticipantObligations>>,
+      TError
+    >;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -7337,11 +7841,16 @@ export const getFinanceParticipantPositions = async (
       info?: getFinanceParticipantPositionsResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: getFinanceParticipantPositionsResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: getFinanceParticipantPositionsResponseSuccess["data"] = body
@@ -7358,9 +7867,14 @@ export const getGetFinanceParticipantPositionsQueryKey = (
   ledgerId: string,
   participantId: string,
 ) => {
-  return [
+  const queryKey = [
     `${env.VITE_API_BASE_URL}/finance/ledgers/${ledgerId}/participants/${participantId}/positions`,
   ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getFinanceParticipantPositions>>,
+    globalThis.Error & { info?: ProblemDetails; status?: number }
+  >;
 };
 
 export const getGetFinanceParticipantPositionsQueryOptions = <
@@ -7407,7 +7921,13 @@ export const getGetFinanceParticipantPositionsQueryOptions = <
     Awaited<ReturnType<typeof getFinanceParticipantPositions>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getFinanceParticipantPositions>>,
+      TError
+    >;
+  };
 };
 
 export type GetFinanceParticipantPositionsQueryResult = NonNullable<
@@ -7418,6 +7938,10 @@ export type GetFinanceParticipantPositionsQueryError = globalThis.Error & {
   status?: number;
 };
 
+/**
+ * Gross outstanding receivables and available credits separately by currency, with net exposure as an additional summary. Creating an Advance never consumes credit.
+ * @summary Get Positions
+ */
 export function useGetFinanceParticipantPositions<
   TData = Awaited<ReturnType<typeof getFinanceParticipantPositions>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -7444,8 +7968,16 @@ export function useGetFinanceParticipantPositions<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getFinanceParticipantPositions>>,
+    TError
+  >;
 };
+/**
+ * Gross outstanding receivables and available credits separately by currency, with net exposure as an additional summary. Creating an Advance never consumes credit.
+ * @summary Get Positions
+ */
 export function useGetFinanceParticipantPositions<
   TData = Awaited<ReturnType<typeof getFinanceParticipantPositions>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -7472,32 +8004,16 @@ export function useGetFinanceParticipantPositions<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useGetFinanceParticipantPositions<
-  TData = Awaited<ReturnType<typeof getFinanceParticipantPositions>>,
-  TError = globalThis.Error & { info?: ProblemDetails; status?: number },
->(
-  ledgerId: string,
-  participantId: string,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof getFinanceParticipantPositions>>,
-        TError,
-        TData
-      >
-    >;
-    fetch?: RequestInit;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getFinanceParticipantPositions>>,
+    TError
+  >;
 };
 /**
+ * Gross outstanding receivables and available credits separately by currency, with net exposure as an additional summary. Creating an Advance never consumes credit.
  * @summary Get Positions
  */
-
 export function useGetFinanceParticipantPositions<
   TData = Awaited<ReturnType<typeof getFinanceParticipantPositions>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -7516,7 +8032,39 @@ export function useGetFinanceParticipantPositions<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getFinanceParticipantPositions>>,
+    TError
+  >;
+};
+/**
+ * Gross outstanding receivables and available credits separately by currency, with net exposure as an additional summary. Creating an Advance never consumes credit.
+ * @summary Get Positions
+ */
+export function useGetFinanceParticipantPositions<
+  TData = Awaited<ReturnType<typeof getFinanceParticipantPositions>>,
+  TError = globalThis.Error & { info?: ProblemDetails; status?: number },
+>(
+  ledgerId: string,
+  participantId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getFinanceParticipantPositions>>,
+        TError,
+        TData
+      >
+    >;
+    fetch?: RequestInit;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getFinanceParticipantPositions>>,
+    TError
+  >;
 } {
   const queryOptions = getGetFinanceParticipantPositionsQueryOptions(
     ledgerId,
@@ -7527,7 +8075,13 @@ export function useGetFinanceParticipantPositions<
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
     TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getFinanceParticipantPositions>>,
+      TError
+    >;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -7606,11 +8160,16 @@ export const listFinanceParticipantSettlements = async (
       info?: listFinanceParticipantSettlementsResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: listFinanceParticipantSettlementsResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: listFinanceParticipantSettlementsResponseSuccess["data"] = body
@@ -7627,9 +8186,14 @@ export const getListFinanceParticipantSettlementsQueryKey = (
   ledgerId: string,
   participantId: string,
 ) => {
-  return [
+  const queryKey = [
     `${env.VITE_API_BASE_URL}/finance/ledgers/${ledgerId}/participants/${participantId}/settlements`,
   ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof listFinanceParticipantSettlements>>,
+    globalThis.Error & { info?: ProblemDetails; status?: number }
+  >;
 };
 
 export const getListFinanceParticipantSettlementsQueryOptions = <
@@ -7676,7 +8240,13 @@ export const getListFinanceParticipantSettlementsQueryOptions = <
     Awaited<ReturnType<typeof listFinanceParticipantSettlements>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof listFinanceParticipantSettlements>>,
+      TError
+    >;
+  };
 };
 
 export type ListFinanceParticipantSettlementsQueryResult = NonNullable<
@@ -7687,6 +8257,10 @@ export type ListFinanceParticipantSettlementsQueryError = globalThis.Error & {
   status?: number;
 };
 
+/**
+ * Ordered by event date, then confirmation order. Read each Settlement separately for its Allocations and Credit provenance.
+ * @summary List participant Settlement history summaries
+ */
 export function useListFinanceParticipantSettlements<
   TData = Awaited<ReturnType<typeof listFinanceParticipantSettlements>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -7713,8 +8287,16 @@ export function useListFinanceParticipantSettlements<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listFinanceParticipantSettlements>>,
+    TError
+  >;
 };
+/**
+ * Ordered by event date, then confirmation order. Read each Settlement separately for its Allocations and Credit provenance.
+ * @summary List participant Settlement history summaries
+ */
 export function useListFinanceParticipantSettlements<
   TData = Awaited<ReturnType<typeof listFinanceParticipantSettlements>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -7741,32 +8323,16 @@ export function useListFinanceParticipantSettlements<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useListFinanceParticipantSettlements<
-  TData = Awaited<ReturnType<typeof listFinanceParticipantSettlements>>,
-  TError = globalThis.Error & { info?: ProblemDetails; status?: number },
->(
-  ledgerId: string,
-  participantId: string,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof listFinanceParticipantSettlements>>,
-        TError,
-        TData
-      >
-    >;
-    fetch?: RequestInit;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listFinanceParticipantSettlements>>,
+    TError
+  >;
 };
 /**
+ * Ordered by event date, then confirmation order. Read each Settlement separately for its Allocations and Credit provenance.
  * @summary List participant Settlement history summaries
  */
-
 export function useListFinanceParticipantSettlements<
   TData = Awaited<ReturnType<typeof listFinanceParticipantSettlements>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -7785,7 +8351,39 @@ export function useListFinanceParticipantSettlements<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listFinanceParticipantSettlements>>,
+    TError
+  >;
+};
+/**
+ * Ordered by event date, then confirmation order. Read each Settlement separately for its Allocations and Credit provenance.
+ * @summary List participant Settlement history summaries
+ */
+export function useListFinanceParticipantSettlements<
+  TData = Awaited<ReturnType<typeof listFinanceParticipantSettlements>>,
+  TError = globalThis.Error & { info?: ProblemDetails; status?: number },
+>(
+  ledgerId: string,
+  participantId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listFinanceParticipantSettlements>>,
+        TError,
+        TData
+      >
+    >;
+    fetch?: RequestInit;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listFinanceParticipantSettlements>>,
+    TError
+  >;
 } {
   const queryOptions = getListFinanceParticipantSettlementsQueryOptions(
     ledgerId,
@@ -7796,7 +8394,13 @@ export function useListFinanceParticipantSettlements<
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
     TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof listFinanceParticipantSettlements>>,
+      TError
+    >;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -7870,29 +8474,12 @@ export const createFinanceSettlementCorrection = async (
   headers: CreateFinanceSettlementCorrectionHeaders,
   options?: RequestInit,
 ): Promise<createFinanceSettlementCorrectionResponseSuccess> => {
-  const getHeaders = (
-    defaults: HeadersInit,
-    overrides?: HeadersInit,
-  ): Headers => {
-    const headers = new Headers(defaults);
-    if (overrides instanceof Headers) {
-      overrides.forEach((value, name) => headers.set(name, value));
-    } else {
-      const entries = Array.isArray(overrides)
-        ? overrides
-        : Object.entries(overrides ?? {});
-      for (const entry of entries) {
-        const [name, value] = entry as [string, string];
-        headers.set(name, value);
-      }
-    }
-    return headers;
-  };
   const res = await fetch(getCreateFinanceSettlementCorrectionUrl(ledgerId), {
     ...options,
     method: "POST",
     headers: getHeaders(
-      { "Content-Type": "application/json", ...headers },
+      { "Content-Type": "application/json" },
+      headers,
       options?.headers,
     ),
     body: JSON.stringify(createFinanceSettlementCorrectionBody),
@@ -7904,11 +8491,16 @@ export const createFinanceSettlementCorrection = async (
       info?: createFinanceSettlementCorrectionResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: createFinanceSettlementCorrectionResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: createFinanceSettlementCorrectionResponseSuccess["data"] = body
@@ -7986,9 +8578,7 @@ export type CreateFinanceSettlementCorrectionMutationVariables = {
   headers: CreateFinanceSettlementCorrectionHeaders;
 };
 
-/**
- * @summary Post Correction
- */
+/** @summary Post Correction */
 export const useCreateFinanceSettlementCorrection = <
   TError = globalThis.Error & {
     info?: ProblemDetails | SettlementCorrectionFailureResponse;
@@ -8080,24 +8670,6 @@ export const previewFinanceSettlementCorrection = async (
   previewFinanceSettlementCorrectionBody: PreviewFinanceSettlementCorrectionBody,
   options?: RequestInit,
 ): Promise<previewFinanceSettlementCorrectionResponseSuccess> => {
-  const getHeaders = (
-    defaults: HeadersInit,
-    overrides?: HeadersInit,
-  ): Headers => {
-    const headers = new Headers(defaults);
-    if (overrides instanceof Headers) {
-      overrides.forEach((value, name) => headers.set(name, value));
-    } else {
-      const entries = Array.isArray(overrides)
-        ? overrides
-        : Object.entries(overrides ?? {});
-      for (const entry of entries) {
-        const [name, value] = entry as [string, string];
-        headers.set(name, value);
-      }
-    }
-    return headers;
-  };
   const res = await fetch(getPreviewFinanceSettlementCorrectionUrl(ledgerId), {
     ...options,
     method: "POST",
@@ -8114,11 +8686,16 @@ export const previewFinanceSettlementCorrection = async (
       info?: previewFinanceSettlementCorrectionResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: previewFinanceSettlementCorrectionResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: previewFinanceSettlementCorrectionResponseSuccess["data"] = body
@@ -8184,9 +8761,7 @@ export type PreviewFinanceSettlementCorrectionMutationVariables = {
   data: PreviewFinanceSettlementCorrectionBody;
 };
 
-/**
- * @summary Post Preview
- */
+/** @summary Post Preview */
 export const usePreviewFinanceSettlementCorrection = <
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
   TContext = unknown,
@@ -8292,11 +8867,16 @@ export const getFinanceSettlementCorrection = async (
       info?: getFinanceSettlementCorrectionResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: getFinanceSettlementCorrectionResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: getFinanceSettlementCorrectionResponseSuccess["data"] = body
@@ -8313,9 +8893,14 @@ export const getGetFinanceSettlementCorrectionQueryKey = (
   ledgerId: string,
   correctionId: string,
 ) => {
-  return [
+  const queryKey = [
     `${env.VITE_API_BASE_URL}/finance/ledgers/${ledgerId}/settlement-corrections/${correctionId}`,
   ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getFinanceSettlementCorrection>>,
+    globalThis.Error & { info?: ProblemDetails; status?: number }
+  >;
 };
 
 export const getGetFinanceSettlementCorrectionQueryOptions = <
@@ -8362,7 +8947,13 @@ export const getGetFinanceSettlementCorrectionQueryOptions = <
     Awaited<ReturnType<typeof getFinanceSettlementCorrection>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getFinanceSettlementCorrection>>,
+      TError
+    >;
+  };
 };
 
 export type GetFinanceSettlementCorrectionQueryResult = NonNullable<
@@ -8373,6 +8964,7 @@ export type GetFinanceSettlementCorrectionQueryError = globalThis.Error & {
   status?: number;
 };
 
+/** @summary Get Correction */
 export function useGetFinanceSettlementCorrection<
   TData = Awaited<ReturnType<typeof getFinanceSettlementCorrection>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -8399,8 +8991,13 @@ export function useGetFinanceSettlementCorrection<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getFinanceSettlementCorrection>>,
+    TError
+  >;
 };
+/** @summary Get Correction */
 export function useGetFinanceSettlementCorrection<
   TData = Awaited<ReturnType<typeof getFinanceSettlementCorrection>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -8427,8 +9024,13 @@ export function useGetFinanceSettlementCorrection<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getFinanceSettlementCorrection>>,
+    TError
+  >;
 };
+/** @summary Get Correction */
 export function useGetFinanceSettlementCorrection<
   TData = Awaited<ReturnType<typeof getFinanceSettlementCorrection>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -8447,12 +9049,13 @@ export function useGetFinanceSettlementCorrection<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getFinanceSettlementCorrection>>,
+    TError
+  >;
 };
-/**
- * @summary Get Correction
- */
-
+/** @summary Get Correction */
 export function useGetFinanceSettlementCorrection<
   TData = Awaited<ReturnType<typeof getFinanceSettlementCorrection>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -8471,7 +9074,11 @@ export function useGetFinanceSettlementCorrection<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getFinanceSettlementCorrection>>,
+    TError
+  >;
 } {
   const queryOptions = getGetFinanceSettlementCorrectionQueryOptions(
     ledgerId,
@@ -8482,7 +9089,13 @@ export function useGetFinanceSettlementCorrection<
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
     TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getFinanceSettlementCorrection>>,
+      TError
+    >;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -8557,29 +9170,12 @@ export const createFinanceSettlement = async (
   headers: CreateFinanceSettlementHeaders,
   options?: RequestInit,
 ): Promise<createFinanceSettlementResponseSuccess> => {
-  const getHeaders = (
-    defaults: HeadersInit,
-    overrides?: HeadersInit,
-  ): Headers => {
-    const headers = new Headers(defaults);
-    if (overrides instanceof Headers) {
-      overrides.forEach((value, name) => headers.set(name, value));
-    } else {
-      const entries = Array.isArray(overrides)
-        ? overrides
-        : Object.entries(overrides ?? {});
-      for (const entry of entries) {
-        const [name, value] = entry as [string, string];
-        headers.set(name, value);
-      }
-    }
-    return headers;
-  };
   const res = await fetch(getCreateFinanceSettlementUrl(ledgerId), {
     ...options,
     method: "POST",
     headers: getHeaders(
-      { "Content-Type": "application/json", ...headers },
+      { "Content-Type": "application/json" },
+      headers,
       options?.headers,
     ),
     body: JSON.stringify(createFinanceSettlementBody),
@@ -8591,11 +9187,16 @@ export const createFinanceSettlement = async (
       info?: createFinanceSettlementResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: createFinanceSettlementResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: createFinanceSettlementResponseSuccess["data"] = body
@@ -8667,6 +9268,7 @@ export type CreateFinanceSettlementMutationVariables = {
 };
 
 /**
+ * Confirm one participant's accumulated cash repayment. Version 1 requires the matching previewToken and allocates all eligible debt oldest Advance date first. Version 2 requires excessDisposition=retainCredit and records any unallocated actual receipt as a participant credit Liability, including without eligible debt. Version 3 requires excessDisposition=acceptIncome and one complete Category Allocation equal to the positive actual surplus, creating linked Income without credit. Version 4 requires selectedObligationIds and allocates only within that eligible outstanding subset, with the same explicit excess choices. Version 5 requires kind=forgiveness, selectedObligationIds, a positive amount and reason. It records non-cash Expense against selected receivables without a receiving Account. Version 6 requires kind=combined, selectedObligationIds, positive cash amount, positive same-currency forgivenessAmount and reason. Cash allocates first, then forgiveness within remaining selected capacity; one atomic outcome retains both. Version 7 requires kind=creditApplication, selectedObligationIds and a positive amount. It consumes oldest credit origins and selected debt without cash or Income/Expense. Version 8 requires kind=creditReturn, payingAccountId and a positive amount. It returns actual money using oldest credit origins with no Income/Expense. Corrections are not supported. Prepare one immutable submission identity before dispatch; recover under that same identity using getFinanceSubmission or an explicit retry.
  * @summary Post Settlement
  */
 export const useCreateFinanceSettlement = <
@@ -8767,24 +9369,6 @@ export const previewFinanceSettlement = async (
   previewFinanceSettlementBody: PreviewFinanceSettlementBody,
   options?: RequestInit,
 ): Promise<previewFinanceSettlementResponseSuccess> => {
-  const getHeaders = (
-    defaults: HeadersInit,
-    overrides?: HeadersInit,
-  ): Headers => {
-    const headers = new Headers(defaults);
-    if (overrides instanceof Headers) {
-      overrides.forEach((value, name) => headers.set(name, value));
-    } else {
-      const entries = Array.isArray(overrides)
-        ? overrides
-        : Object.entries(overrides ?? {});
-      for (const entry of entries) {
-        const [name, value] = entry as [string, string];
-        headers.set(name, value);
-      }
-    }
-    return headers;
-  };
   const res = await fetch(getPreviewFinanceSettlementUrl(ledgerId), {
     ...options,
     method: "POST",
@@ -8801,11 +9385,16 @@ export const previewFinanceSettlement = async (
       info?: previewFinanceSettlementResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: previewFinanceSettlementResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: previewFinanceSettlementResponseSuccess["data"] = body
@@ -8872,9 +9461,7 @@ export type PreviewFinanceSettlementMutationVariables = {
   data: PreviewFinanceSettlementBody;
 };
 
-/**
- * @summary Post Preview
- */
+/** @summary Post Preview */
 export const usePreviewFinanceSettlement = <
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
   TContext = unknown,
@@ -8971,11 +9558,16 @@ export const getFinanceSettlement = async (
       info?: getFinanceSettlementResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: getFinanceSettlementResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: getFinanceSettlementResponseSuccess["data"] = body
@@ -8992,9 +9584,14 @@ export const getGetFinanceSettlementQueryKey = (
   ledgerId: string,
   settlementId: string,
 ) => {
-  return [
+  const queryKey = [
     `${env.VITE_API_BASE_URL}/finance/ledgers/${ledgerId}/settlements/${settlementId}`,
   ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getFinanceSettlement>>,
+    globalThis.Error & { info?: ProblemDetails; status?: number }
+  >;
 };
 
 export const getGetFinanceSettlementQueryOptions = <
@@ -9041,7 +9638,13 @@ export const getGetFinanceSettlementQueryOptions = <
     Awaited<ReturnType<typeof getFinanceSettlement>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getFinanceSettlement>>,
+      TError
+    >;
+  };
 };
 
 export type GetFinanceSettlementQueryResult = NonNullable<
@@ -9052,6 +9655,7 @@ export type GetFinanceSettlementQueryError = globalThis.Error & {
   status?: number;
 };
 
+/** @summary Get Settlement */
 export function useGetFinanceSettlement<
   TData = Awaited<ReturnType<typeof getFinanceSettlement>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -9078,8 +9682,13 @@ export function useGetFinanceSettlement<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getFinanceSettlement>>,
+    TError
+  >;
 };
+/** @summary Get Settlement */
 export function useGetFinanceSettlement<
   TData = Awaited<ReturnType<typeof getFinanceSettlement>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -9106,8 +9715,13 @@ export function useGetFinanceSettlement<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getFinanceSettlement>>,
+    TError
+  >;
 };
+/** @summary Get Settlement */
 export function useGetFinanceSettlement<
   TData = Awaited<ReturnType<typeof getFinanceSettlement>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -9126,12 +9740,13 @@ export function useGetFinanceSettlement<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getFinanceSettlement>>,
+    TError
+  >;
 };
-/**
- * @summary Get Settlement
- */
-
+/** @summary Get Settlement */
 export function useGetFinanceSettlement<
   TData = Awaited<ReturnType<typeof getFinanceSettlement>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -9150,7 +9765,11 @@ export function useGetFinanceSettlement<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getFinanceSettlement>>,
+    TError
+  >;
 } {
   const queryOptions = getGetFinanceSettlementQueryOptions(
     ledgerId,
@@ -9161,7 +9780,13 @@ export function useGetFinanceSettlement<
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
     TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getFinanceSettlement>>,
+      TError
+    >;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -9245,11 +9870,16 @@ export const listFinanceSettlementCorrections = async (
       info?: listFinanceSettlementCorrectionsResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: listFinanceSettlementCorrectionsResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: listFinanceSettlementCorrectionsResponseSuccess["data"] = body
@@ -9266,9 +9896,14 @@ export const getListFinanceSettlementCorrectionsQueryKey = (
   ledgerId: string,
   settlementId: string,
 ) => {
-  return [
+  const queryKey = [
     `${env.VITE_API_BASE_URL}/finance/ledgers/${ledgerId}/settlements/${settlementId}/corrections`,
   ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof listFinanceSettlementCorrections>>,
+    globalThis.Error & { info?: ProblemDetails; status?: number }
+  >;
 };
 
 export const getListFinanceSettlementCorrectionsQueryOptions = <
@@ -9315,7 +9950,13 @@ export const getListFinanceSettlementCorrectionsQueryOptions = <
     Awaited<ReturnType<typeof listFinanceSettlementCorrections>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof listFinanceSettlementCorrections>>,
+      TError
+    >;
+  };
 };
 
 export type ListFinanceSettlementCorrectionsQueryResult = NonNullable<
@@ -9326,6 +9967,7 @@ export type ListFinanceSettlementCorrectionsQueryError = globalThis.Error & {
   status?: number;
 };
 
+/** @summary Get History */
 export function useListFinanceSettlementCorrections<
   TData = Awaited<ReturnType<typeof listFinanceSettlementCorrections>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -9352,8 +9994,13 @@ export function useListFinanceSettlementCorrections<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listFinanceSettlementCorrections>>,
+    TError
+  >;
 };
+/** @summary Get History */
 export function useListFinanceSettlementCorrections<
   TData = Awaited<ReturnType<typeof listFinanceSettlementCorrections>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -9380,8 +10027,13 @@ export function useListFinanceSettlementCorrections<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listFinanceSettlementCorrections>>,
+    TError
+  >;
 };
+/** @summary Get History */
 export function useListFinanceSettlementCorrections<
   TData = Awaited<ReturnType<typeof listFinanceSettlementCorrections>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -9400,12 +10052,13 @@ export function useListFinanceSettlementCorrections<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listFinanceSettlementCorrections>>,
+    TError
+  >;
 };
-/**
- * @summary Get History
- */
-
+/** @summary Get History */
 export function useListFinanceSettlementCorrections<
   TData = Awaited<ReturnType<typeof listFinanceSettlementCorrections>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -9424,7 +10077,11 @@ export function useListFinanceSettlementCorrections<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listFinanceSettlementCorrections>>,
+    TError
+  >;
 } {
   const queryOptions = getListFinanceSettlementCorrectionsQueryOptions(
     ledgerId,
@@ -9435,7 +10092,13 @@ export function useListFinanceSettlementCorrections<
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
     TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof listFinanceSettlementCorrections>>,
+      TError
+    >;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -9523,11 +10186,16 @@ export const listFinanceTransactions = async (
       info?: listFinanceTransactionsResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: listFinanceTransactionsResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: listFinanceTransactionsResponseSuccess["data"] = body
@@ -9544,10 +10212,15 @@ export const getListFinanceTransactionsQueryKey = (
   ledgerId: string,
   params?: ListFinanceTransactionsParams,
 ) => {
-  return [
+  const queryKey = [
     `${env.VITE_API_BASE_URL}/finance/ledgers/${ledgerId}/transactions`,
     ...(params ? [params] : []),
   ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof listFinanceTransactions>>,
+    globalThis.Error & { info?: ProblemDetails; status?: number }
+  >;
 };
 
 export const getListFinanceTransactionsQueryOptions = <
@@ -9590,7 +10263,13 @@ export const getListFinanceTransactionsQueryOptions = <
     Awaited<ReturnType<typeof listFinanceTransactions>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof listFinanceTransactions>>,
+      TError
+    >;
+  };
 };
 
 export type ListFinanceTransactionsQueryResult = NonNullable<
@@ -9601,6 +10280,10 @@ export type ListFinanceTransactionsQueryError = globalThis.Error & {
   status?: number;
 };
 
+/**
+ * Browse one owned Ledger's deterministic Transaction history.
+ * @summary List Finance Transactions
+ */
 export function useListFinanceTransactions<
   TData = Awaited<ReturnType<typeof listFinanceTransactions>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -9627,8 +10310,16 @@ export function useListFinanceTransactions<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listFinanceTransactions>>,
+    TError
+  >;
 };
+/**
+ * Browse one owned Ledger's deterministic Transaction history.
+ * @summary List Finance Transactions
+ */
 export function useListFinanceTransactions<
   TData = Awaited<ReturnType<typeof listFinanceTransactions>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -9655,32 +10346,16 @@ export function useListFinanceTransactions<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useListFinanceTransactions<
-  TData = Awaited<ReturnType<typeof listFinanceTransactions>>,
-  TError = globalThis.Error & { info?: ProblemDetails; status?: number },
->(
-  ledgerId: string,
-  params?: ListFinanceTransactionsParams,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof listFinanceTransactions>>,
-        TError,
-        TData
-      >
-    >;
-    fetch?: RequestInit;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listFinanceTransactions>>,
+    TError
+  >;
 };
 /**
+ * Browse one owned Ledger's deterministic Transaction history.
  * @summary List Finance Transactions
  */
-
 export function useListFinanceTransactions<
   TData = Awaited<ReturnType<typeof listFinanceTransactions>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -9699,7 +10374,39 @@ export function useListFinanceTransactions<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listFinanceTransactions>>,
+    TError
+  >;
+};
+/**
+ * Browse one owned Ledger's deterministic Transaction history.
+ * @summary List Finance Transactions
+ */
+export function useListFinanceTransactions<
+  TData = Awaited<ReturnType<typeof listFinanceTransactions>>,
+  TError = globalThis.Error & { info?: ProblemDetails; status?: number },
+>(
+  ledgerId: string,
+  params?: ListFinanceTransactionsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listFinanceTransactions>>,
+        TError,
+        TData
+      >
+    >;
+    fetch?: RequestInit;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof listFinanceTransactions>>,
+    TError
+  >;
 } {
   const queryOptions = getListFinanceTransactionsQueryOptions(
     ledgerId,
@@ -9710,7 +10417,13 @@ export function useListFinanceTransactions<
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
     TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof listFinanceTransactions>>,
+      TError
+    >;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -9785,29 +10498,12 @@ export const createFinanceTransaction = async (
   headers: CreateFinanceTransactionHeaders,
   options?: RequestInit,
 ): Promise<createFinanceTransactionResponseSuccess> => {
-  const getHeaders = (
-    defaults: HeadersInit,
-    overrides?: HeadersInit,
-  ): Headers => {
-    const headers = new Headers(defaults);
-    if (overrides instanceof Headers) {
-      overrides.forEach((value, name) => headers.set(name, value));
-    } else {
-      const entries = Array.isArray(overrides)
-        ? overrides
-        : Object.entries(overrides ?? {});
-      for (const entry of entries) {
-        const [name, value] = entry as [string, string];
-        headers.set(name, value);
-      }
-    }
-    return headers;
-  };
   const res = await fetch(getCreateFinanceTransactionUrl(ledgerId), {
     ...options,
     method: "POST",
     headers: getHeaders(
-      { "Content-Type": "application/json", ...headers },
+      { "Content-Type": "application/json" },
+      headers,
       options?.headers,
     ),
     body: JSON.stringify(createFinanceTransactionBody),
@@ -9819,11 +10515,16 @@ export const createFinanceTransaction = async (
       info?: createFinanceTransactionResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: createFinanceTransactionResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: createFinanceTransactionResponseSuccess["data"] = body
@@ -9903,6 +10604,7 @@ export type CreateFinanceTransactionMutationVariables = {
 };
 
 /**
+ * Admits Income, Expense, or Internal Transfer v1 and returns an immutable receipt.
  * @summary Create a Finance Transaction
  */
 export const useCreateFinanceTransaction = <
@@ -10018,11 +10720,16 @@ export const deleteFinanceTransaction = async (
       info?: deleteFinanceTransactionResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: deleteFinanceTransactionResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: deleteFinanceTransactionResponseSuccess["data"] = body
@@ -10090,6 +10797,7 @@ export type DeleteFinanceTransactionMutationVariables = {
 };
 
 /**
+ * Delete one complete Finance Transaction aggregate of any kind.
  * @summary Delete a Finance Transaction
  */
 export const useDeleteFinanceTransaction = <
@@ -10192,11 +10900,16 @@ export const getFinanceTransaction = async (
       info?: getFinanceTransactionResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: getFinanceTransactionResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: getFinanceTransactionResponseSuccess["data"] = body
@@ -10213,9 +10926,14 @@ export const getGetFinanceTransactionQueryKey = (
   ledgerId: string,
   transactionId: string,
 ) => {
-  return [
+  const queryKey = [
     `${env.VITE_API_BASE_URL}/finance/ledgers/${ledgerId}/transactions/${transactionId}`,
   ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getFinanceTransaction>>,
+    globalThis.Error & { info?: ProblemDetails; status?: number }
+  >;
 };
 
 export const getGetFinanceTransactionQueryOptions = <
@@ -10262,7 +10980,13 @@ export const getGetFinanceTransactionQueryOptions = <
     Awaited<ReturnType<typeof getFinanceTransaction>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getFinanceTransaction>>,
+      TError
+    >;
+  };
 };
 
 export type GetFinanceTransactionQueryResult = NonNullable<
@@ -10273,6 +10997,10 @@ export type GetFinanceTransactionQueryError = globalThis.Error & {
   status?: number;
 };
 
+/**
+ * Read one supported Finance Transaction in an owned Ledger.
+ * @summary Get a Finance Transaction
+ */
 export function useGetFinanceTransaction<
   TData = Awaited<ReturnType<typeof getFinanceTransaction>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -10299,8 +11027,16 @@ export function useGetFinanceTransaction<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getFinanceTransaction>>,
+    TError
+  >;
 };
+/**
+ * Read one supported Finance Transaction in an owned Ledger.
+ * @summary Get a Finance Transaction
+ */
 export function useGetFinanceTransaction<
   TData = Awaited<ReturnType<typeof getFinanceTransaction>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -10327,32 +11063,16 @@ export function useGetFinanceTransaction<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useGetFinanceTransaction<
-  TData = Awaited<ReturnType<typeof getFinanceTransaction>>,
-  TError = globalThis.Error & { info?: ProblemDetails; status?: number },
->(
-  ledgerId: string,
-  transactionId: string,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof getFinanceTransaction>>,
-        TError,
-        TData
-      >
-    >;
-    fetch?: RequestInit;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getFinanceTransaction>>,
+    TError
+  >;
 };
 /**
+ * Read one supported Finance Transaction in an owned Ledger.
  * @summary Get a Finance Transaction
  */
-
 export function useGetFinanceTransaction<
   TData = Awaited<ReturnType<typeof getFinanceTransaction>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -10371,7 +11091,39 @@ export function useGetFinanceTransaction<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getFinanceTransaction>>,
+    TError
+  >;
+};
+/**
+ * Read one supported Finance Transaction in an owned Ledger.
+ * @summary Get a Finance Transaction
+ */
+export function useGetFinanceTransaction<
+  TData = Awaited<ReturnType<typeof getFinanceTransaction>>,
+  TError = globalThis.Error & { info?: ProblemDetails; status?: number },
+>(
+  ledgerId: string,
+  transactionId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getFinanceTransaction>>,
+        TError,
+        TData
+      >
+    >;
+    fetch?: RequestInit;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getFinanceTransaction>>,
+    TError
+  >;
 } {
   const queryOptions = getGetFinanceTransactionQueryOptions(
     ledgerId,
@@ -10382,7 +11134,13 @@ export function useGetFinanceTransaction<
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
     TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getFinanceTransaction>>,
+      TError
+    >;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -10457,24 +11215,6 @@ export const replaceFinanceTransaction = async (
     | ReplaceInternalTransferTransactionRequest,
   options?: RequestInit,
 ): Promise<replaceFinanceTransactionResponseSuccess> => {
-  const getHeaders = (
-    defaults: HeadersInit,
-    overrides?: HeadersInit,
-  ): Headers => {
-    const headers = new Headers(defaults);
-    if (overrides instanceof Headers) {
-      overrides.forEach((value, name) => headers.set(name, value));
-    } else {
-      const entries = Array.isArray(overrides)
-        ? overrides
-        : Object.entries(overrides ?? {});
-      for (const entry of entries) {
-        const [name, value] = entry as [string, string];
-        headers.set(name, value);
-      }
-    }
-    return headers;
-  };
   const res = await fetch(
     getReplaceFinanceTransactionUrl(ledgerId, transactionId),
     {
@@ -10496,11 +11236,16 @@ export const replaceFinanceTransaction = async (
       info?: replaceFinanceTransactionResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: replaceFinanceTransactionResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: replaceFinanceTransactionResponseSuccess["data"] = body
@@ -10580,6 +11325,7 @@ export type ReplaceFinanceTransactionMutationVariables = {
 };
 
 /**
+ * Completely replace one same-kind ordinary Finance Transaction.
  * @summary Replace a Finance Transaction
  */
 export const useReplaceFinanceTransaction = <
@@ -10670,28 +11416,10 @@ export const getFinanceSubmission = async (
   headers: GetFinanceSubmissionHeaders,
   options?: RequestInit,
 ): Promise<getFinanceSubmissionResponseSuccess> => {
-  const getHeaders = (
-    defaults: HeadersInit,
-    overrides?: HeadersInit,
-  ): Headers => {
-    const headers = new Headers(defaults);
-    if (overrides instanceof Headers) {
-      overrides.forEach((value, name) => headers.set(name, value));
-    } else {
-      const entries = Array.isArray(overrides)
-        ? overrides
-        : Object.entries(overrides ?? {});
-      for (const entry of entries) {
-        const [name, value] = entry as [string, string];
-        headers.set(name, value);
-      }
-    }
-    return headers;
-  };
   const res = await fetch(getGetFinanceSubmissionUrl(submissionId), {
     ...options,
     method: "GET",
-    headers: getHeaders({ ...headers }, options?.headers),
+    headers: getHeaders(headers, options?.headers),
   });
 
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
@@ -10700,11 +11428,16 @@ export const getFinanceSubmission = async (
       info?: getFinanceSubmissionResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: getFinanceSubmissionResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: getFinanceSubmissionResponseSuccess["data"] = body
@@ -10718,9 +11451,14 @@ export const getFinanceSubmission = async (
 };
 
 export const getGetFinanceSubmissionQueryKey = (submissionId: string) => {
-  return [
+  const queryKey = [
     `${env.VITE_API_BASE_URL}/finance/submissions/${submissionId}`,
   ] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getFinanceSubmission>>,
+    globalThis.Error & { info?: ProblemDetails; status?: number }
+  >;
 };
 
 export const getGetFinanceSubmissionQueryOptions = <
@@ -10762,7 +11500,13 @@ export const getGetFinanceSubmissionQueryOptions = <
     Awaited<ReturnType<typeof getFinanceSubmission>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getFinanceSubmission>>,
+      TError
+    >;
+  };
 };
 
 export type GetFinanceSubmissionQueryResult = NonNullable<
@@ -10773,6 +11517,7 @@ export type GetFinanceSubmissionQueryError = globalThis.Error & {
   status?: number;
 };
 
+/** @summary Look up a known Finance submission */
 export function useGetFinanceSubmission<
   TData = Awaited<ReturnType<typeof getFinanceSubmission>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -10799,8 +11544,13 @@ export function useGetFinanceSubmission<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getFinanceSubmission>>,
+    TError
+  >;
 };
+/** @summary Look up a known Finance submission */
 export function useGetFinanceSubmission<
   TData = Awaited<ReturnType<typeof getFinanceSubmission>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -10827,8 +11577,13 @@ export function useGetFinanceSubmission<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getFinanceSubmission>>,
+    TError
+  >;
 };
+/** @summary Look up a known Finance submission */
 export function useGetFinanceSubmission<
   TData = Awaited<ReturnType<typeof getFinanceSubmission>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -10847,12 +11602,13 @@ export function useGetFinanceSubmission<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getFinanceSubmission>>,
+    TError
+  >;
 };
-/**
- * @summary Look up a known Finance submission
- */
-
+/** @summary Look up a known Finance submission */
 export function useGetFinanceSubmission<
   TData = Awaited<ReturnType<typeof getFinanceSubmission>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -10871,7 +11627,11 @@ export function useGetFinanceSubmission<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getFinanceSubmission>>,
+    TError
+  >;
 } {
   const queryOptions = getGetFinanceSubmissionQueryOptions(
     submissionId,
@@ -10882,7 +11642,13 @@ export function useGetFinanceSubmission<
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
     TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getFinanceSubmission>>,
+      TError
+    >;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -10926,11 +11692,16 @@ export const getHelloWorld = async (
       info?: getHelloWorldResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: getHelloWorldResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: getHelloWorldResponseSuccess["data"] = body
@@ -10944,7 +11715,12 @@ export const getHelloWorld = async (
 };
 
 export const getGetHelloWorldQueryKey = () => {
-  return [`${env.VITE_API_BASE_URL}/helloWorld`] as const;
+  const queryKey = [`${env.VITE_API_BASE_URL}/helloWorld`] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getHelloWorld>>,
+    globalThis.Error & { info?: ProblemDetails; status?: number }
+  >;
 };
 
 export const getGetHelloWorldQueryOptions = <
@@ -10968,7 +11744,13 @@ export const getGetHelloWorldQueryOptions = <
     Awaited<ReturnType<typeof getHelloWorld>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getHelloWorld>>,
+      TError
+    >;
+  };
 };
 
 export type GetHelloWorldQueryResult = NonNullable<
@@ -10979,6 +11761,10 @@ export type GetHelloWorldQueryError = globalThis.Error & {
   status?: number;
 };
 
+/**
+ * Returns a minimal response used to verify API connectivity.
+ * @summary Get the hello world message
+ */
 export function useGetHelloWorld<
   TData = Awaited<ReturnType<typeof getHelloWorld>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -10999,8 +11785,16 @@ export function useGetHelloWorld<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getHelloWorld>>,
+    TError
+  >;
 };
+/**
+ * Returns a minimal response used to verify API connectivity.
+ * @summary Get the hello world message
+ */
 export function useGetHelloWorld<
   TData = Awaited<ReturnType<typeof getHelloWorld>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -11021,26 +11815,16 @@ export function useGetHelloWorld<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useGetHelloWorld<
-  TData = Awaited<ReturnType<typeof getHelloWorld>>,
-  TError = globalThis.Error & { info?: ProblemDetails; status?: number },
->(
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof getHelloWorld>>, TError, TData>
-    >;
-    fetch?: RequestInit;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getHelloWorld>>,
+    TError
+  >;
 };
 /**
+ * Returns a minimal response used to verify API connectivity.
  * @summary Get the hello world message
  */
-
 export function useGetHelloWorld<
   TData = Awaited<ReturnType<typeof getHelloWorld>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -11053,14 +11837,46 @@ export function useGetHelloWorld<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getHelloWorld>>,
+    TError
+  >;
+};
+/**
+ * Returns a minimal response used to verify API connectivity.
+ * @summary Get the hello world message
+ */
+export function useGetHelloWorld<
+  TData = Awaited<ReturnType<typeof getHelloWorld>>,
+  TError = globalThis.Error & { info?: ProblemDetails; status?: number },
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getHelloWorld>>, TError, TData>
+    >;
+    fetch?: RequestInit;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getHelloWorld>>,
+    TError
+  >;
 } {
   const queryOptions = getGetHelloWorldQueryOptions(options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
     TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getHelloWorld>>,
+      TError
+    >;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -11118,11 +11934,16 @@ export const getCurrentUser = async (
       info?: getCurrentUserResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: getCurrentUserResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: getCurrentUserResponseSuccess["data"] = body
@@ -11136,7 +11957,12 @@ export const getCurrentUser = async (
 };
 
 export const getGetCurrentUserQueryKey = () => {
-  return [`${env.VITE_API_BASE_URL}/me`] as const;
+  const queryKey = [`${env.VITE_API_BASE_URL}/me`] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof getCurrentUser>>,
+    globalThis.Error & { info?: ProblemDetails; status?: number }
+  >;
 };
 
 export const getGetCurrentUserQueryOptions = <
@@ -11160,7 +11986,13 @@ export const getGetCurrentUserQueryOptions = <
     Awaited<ReturnType<typeof getCurrentUser>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getCurrentUser>>,
+      TError
+    >;
+  };
 };
 
 export type GetCurrentUserQueryResult = NonNullable<
@@ -11171,6 +12003,10 @@ export type GetCurrentUserQueryError = globalThis.Error & {
   status?: number;
 };
 
+/**
+ * Returns the public profile of the active provisioned user.
+ * @summary Get the current user
+ */
 export function useGetCurrentUser<
   TData = Awaited<ReturnType<typeof getCurrentUser>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -11191,8 +12027,16 @@ export function useGetCurrentUser<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getCurrentUser>>,
+    TError
+  >;
 };
+/**
+ * Returns the public profile of the active provisioned user.
+ * @summary Get the current user
+ */
 export function useGetCurrentUser<
   TData = Awaited<ReturnType<typeof getCurrentUser>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -11213,26 +12057,16 @@ export function useGetCurrentUser<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useGetCurrentUser<
-  TData = Awaited<ReturnType<typeof getCurrentUser>>,
-  TError = globalThis.Error & { info?: ProblemDetails; status?: number },
->(
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof getCurrentUser>>, TError, TData>
-    >;
-    fetch?: RequestInit;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getCurrentUser>>,
+    TError
+  >;
 };
 /**
+ * Returns the public profile of the active provisioned user.
  * @summary Get the current user
  */
-
 export function useGetCurrentUser<
   TData = Awaited<ReturnType<typeof getCurrentUser>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -11245,14 +12079,46 @@ export function useGetCurrentUser<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getCurrentUser>>,
+    TError
+  >;
+};
+/**
+ * Returns the public profile of the active provisioned user.
+ * @summary Get the current user
+ */
+export function useGetCurrentUser<
+  TData = Awaited<ReturnType<typeof getCurrentUser>>,
+  TError = globalThis.Error & { info?: ProblemDetails; status?: number },
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getCurrentUser>>, TError, TData>
+    >;
+    fetch?: RequestInit;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<
+    QueryKey,
+    Awaited<ReturnType<typeof getCurrentUser>>,
+    TError
+  >;
 } {
   const queryOptions = getGetCurrentUserQueryOptions(options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
     TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<
+      QueryKey,
+      Awaited<ReturnType<typeof getCurrentUser>>,
+      TError
+    >;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -11308,9 +12174,16 @@ export const listUsers = async (
       info?: listUsersResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: listUsersResponseError["data"] = body ? JSON.parse(body) : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: listUsersResponseSuccess["data"] = body ? JSON.parse(body) : {};
@@ -11322,7 +12195,12 @@ export const listUsers = async (
 };
 
 export const getListUsersQueryKey = () => {
-  return [`${env.VITE_API_BASE_URL}/users`] as const;
+  const queryKey = [`${env.VITE_API_BASE_URL}/users`] as const;
+  return queryKey as DataTag<
+    typeof queryKey,
+    Awaited<ReturnType<typeof listUsers>>,
+    globalThis.Error & { info?: ProblemDetails; status?: number }
+  >;
 };
 
 export const getListUsersQueryOptions = <
@@ -11346,7 +12224,9 @@ export const getListUsersQueryOptions = <
     Awaited<ReturnType<typeof listUsers>>,
     TError,
     TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listUsers>>, TError>;
+  };
 };
 
 export type ListUsersQueryResult = NonNullable<
@@ -11357,6 +12237,10 @@ export type ListUsersQueryError = globalThis.Error & {
   status?: number;
 };
 
+/**
+ * Returns every local user in stable creation order.
+ * @summary List users
+ */
 export function useListUsers<
   TData = Awaited<ReturnType<typeof listUsers>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -11377,8 +12261,12 @@ export function useListUsers<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listUsers>>, TError>;
 };
+/**
+ * Returns every local user in stable creation order.
+ * @summary List users
+ */
 export function useListUsers<
   TData = Awaited<ReturnType<typeof listUsers>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -11399,26 +12287,12 @@ export function useListUsers<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useListUsers<
-  TData = Awaited<ReturnType<typeof listUsers>>,
-  TError = globalThis.Error & { info?: ProblemDetails; status?: number },
->(
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof listUsers>>, TError, TData>
-    >;
-    fetch?: RequestInit;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listUsers>>, TError>;
 };
 /**
+ * Returns every local user in stable creation order.
  * @summary List users
  */
-
 export function useListUsers<
   TData = Awaited<ReturnType<typeof listUsers>>,
   TError = globalThis.Error & { info?: ProblemDetails; status?: number },
@@ -11431,14 +12305,34 @@ export function useListUsers<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listUsers>>, TError>;
+};
+/**
+ * Returns every local user in stable creation order.
+ * @summary List users
+ */
+export function useListUsers<
+  TData = Awaited<ReturnType<typeof listUsers>>,
+  TError = globalThis.Error & { info?: ProblemDetails; status?: number },
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listUsers>>, TError, TData>
+    >;
+    fetch?: RequestInit;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listUsers>>, TError>;
 } {
   const queryOptions = getListUsersQueryOptions(options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
     TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
+  > & {
+    queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof listUsers>>, TError>;
+  };
 
   return withQueryKey(query, queryOptions.queryKey);
 }
@@ -11498,24 +12392,6 @@ export const createUser = async (
   createUserRequest: CreateUserRequest,
   options?: RequestInit,
 ): Promise<createUserResponseSuccess> => {
-  const getHeaders = (
-    defaults: HeadersInit,
-    overrides?: HeadersInit,
-  ): Headers => {
-    const headers = new Headers(defaults);
-    if (overrides instanceof Headers) {
-      overrides.forEach((value, name) => headers.set(name, value));
-    } else {
-      const entries = Array.isArray(overrides)
-        ? overrides
-        : Object.entries(overrides ?? {});
-      for (const entry of entries) {
-        const [name, value] = entry as [string, string];
-        headers.set(name, value);
-      }
-    }
-    return headers;
-  };
   const res = await fetch(getCreateUserUrl(), {
     ...options,
     method: "POST",
@@ -11532,9 +12408,16 @@ export const createUser = async (
       info?: createUserResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: createUserResponseError["data"] = body ? JSON.parse(body) : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: createUserResponseSuccess["data"] = body ? JSON.parse(body) : {};
@@ -11596,6 +12479,7 @@ export type CreateUserMutationError = globalThis.Error & {
 export type CreateUserMutationVariables = { data: CreateUserRequest };
 
 /**
+ * Creates an active local user with an immutable external identity mapping.
  * @summary Create a user
  */
 export const useCreateUser = <
@@ -11677,24 +12561,6 @@ export const updateUser = async (
   updateUserRequest: UpdateUserRequest,
   options?: RequestInit,
 ): Promise<updateUserResponseSuccess> => {
-  const getHeaders = (
-    defaults: HeadersInit,
-    overrides?: HeadersInit,
-  ): Headers => {
-    const headers = new Headers(defaults);
-    if (overrides instanceof Headers) {
-      overrides.forEach((value, name) => headers.set(name, value));
-    } else {
-      const entries = Array.isArray(overrides)
-        ? overrides
-        : Object.entries(overrides ?? {});
-      for (const entry of entries) {
-        const [name, value] = entry as [string, string];
-        headers.set(name, value);
-      }
-    }
-    return headers;
-  };
   const res = await fetch(getUpdateUserUrl(userId), {
     ...options,
     method: "PATCH",
@@ -11711,9 +12577,16 @@ export const updateUser = async (
       info?: updateUserResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: updateUserResponseError["data"] = body ? JSON.parse(body) : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: updateUserResponseSuccess["data"] = body ? JSON.parse(body) : {};
@@ -11778,6 +12651,7 @@ export type UpdateUserMutationVariables = {
 };
 
 /**
+ * Partially updates mutable profile fields for one local user.
  * @summary Update a user profile
  */
 export const useUpdateUser = <
@@ -11875,11 +12749,16 @@ export const deactivateUser = async (
       info?: deactivateUserResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: deactivateUserResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: deactivateUserResponseSuccess["data"] = body
@@ -11943,6 +12822,7 @@ export type DeactivateUserMutationError = globalThis.Error & {
 export type DeactivateUserMutationVariables = { userId: string };
 
 /**
+ * Disables one local user without deleting it or changing its identity mapping.
  * @summary Deactivate a user
  */
 export const useDeactivateUser = <
@@ -12034,11 +12914,16 @@ export const reactivateUser = async (
       info?: reactivateUserResponseError["data"];
       status?: number;
     } = new globalThis.Error();
-    const data: reactivateUserResponseError["data"] = body
-      ? JSON.parse(body)
-      : {};
-    err.info = data;
     err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, "cause", {
+        value: cause,
+        configurable: true,
+        writable: true,
+      });
+    }
     throw err;
   }
   const data: reactivateUserResponseSuccess["data"] = body
@@ -12102,6 +12987,7 @@ export type ReactivateUserMutationError = globalThis.Error & {
 export type ReactivateUserMutationVariables = { userId: string };
 
 /**
+ * Returns one disabled local user to active service.
  * @summary Reactivate a user
  */
 export const useReactivateUser = <
