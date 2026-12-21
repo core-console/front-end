@@ -1,6 +1,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { EllipsisIcon } from "lucide-react";
 import {
+  Fragment,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -97,6 +98,39 @@ function TransactionActionContext({
   );
 }
 
+function splitMoneyGroups(amount: string) {
+  const groups: string[] = [];
+  let start = 0;
+  for (let index = 0; index < amount.length; index += 1) {
+    if (amount[index] !== ",") continue;
+    groups.push(amount.slice(start, index + 1));
+    start = index + 1;
+  }
+  groups.push(amount.slice(start));
+  return groups;
+}
+
+function moneyGroupText(value: string) {
+  return splitMoneyGroups(value).map((group, index) => (
+    <Fragment key={index}>
+      {index > 0 ? <wbr /> : null}
+      {group}
+    </Fragment>
+  ));
+}
+
+function moneyLabelText(label: string, amount: string) {
+  const index = label.indexOf(amount);
+  if (index < 0) return label;
+  return (
+    <>
+      {label.slice(0, index)}
+      {moneyGroupText(amount)}
+      {label.slice(index + amount.length)}
+    </>
+  );
+}
+
 function Money({
   amount,
   className,
@@ -110,8 +144,7 @@ function Money({
 }) {
   return (
     <span className={cn("min-w-0 [overflow-wrap:anywhere]", className)}>
-      {prefix}
-      {amount}{" "}
+      {moneyGroupText(`${prefix ?? ""}${amount}`)}{" "}
       <span className="text-xs font-medium text-muted-foreground" lang="en">
         {currency}
       </span>
@@ -154,7 +187,7 @@ function CategoryValue({
 
 function NoteValue({ note }: { note: string | null }) {
   return note ? (
-    <span className="line-clamp-1">{note}</span>
+    <span className="line-clamp-1 min-w-0">{note}</span>
   ) : (
     <>
       <span aria-hidden="true">—</span>
@@ -219,6 +252,7 @@ function AmountValue({ transaction }: { transaction: Transaction }) {
   }
 
   if (transaction.kind === "internalTransfer") {
+    const destinationAmount = `${moneyAmount(transaction.destinationAmount)} ${transaction.destinationAmount.currency}`;
     return (
       <span className="flex flex-col items-end gap-0.5 [overflow-wrap:anywhere] tabular-nums">
         <Money
@@ -227,8 +261,9 @@ function AmountValue({ transaction }: { transaction: Transaction }) {
           currency={transaction.sourceAmount.currency}
         />
         <span className="text-xs text-muted-foreground">
-          {copy.transferDestinationAmount(
-            `${moneyAmount(transaction.destinationAmount)} ${transaction.destinationAmount.currency}`,
+          {moneyLabelText(
+            copy.transferDestinationAmount(destinationAmount),
+            destinationAmount,
           )}
         </span>
       </span>
@@ -252,15 +287,15 @@ function CombinedMetadata({
   transaction: Transaction;
 }) {
   return (
-    <div className="mt-0.5 flex min-w-0 items-baseline gap-1 text-xs text-muted-foreground @min-[935px]/history:hidden">
+    <div className="mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-1 text-xs text-muted-foreground @min-[935px]/history:hidden">
       <span className="min-w-0 [overflow-wrap:anywhere] @min-[800px]/history:hidden">
         <span className="sr-only">{localizeTerms(copy.categoryPrefix)}</span>
         <CategoryValue identity={identity} transaction={transaction} />
       </span>
-      <span aria-hidden="true" className="@min-[800px]/history:hidden">
-        ·
-      </span>
-      <span className="min-w-0 [overflow-wrap:anywhere]">
+      <span className="flex min-w-0 flex-1 basis-0 items-baseline gap-1 [overflow-wrap:anywhere]">
+        <span aria-hidden="true" className="@min-[800px]/history:hidden">
+          ·
+        </span>
         <span className="sr-only">{copy.notePrefix}</span>
         <NoteValue note={transaction.note} />
       </span>

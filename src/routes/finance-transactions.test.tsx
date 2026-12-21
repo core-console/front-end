@@ -561,6 +561,108 @@ describe("Finance Transactions destination", () => {
     expect(adjustment).not.toHaveTextContent(/target balance|目标余额/i);
   });
 
+  it("preserves exact exceptional Money text while allowing breaks only at grouping boundaries", async () => {
+    const base = history.items[0]!;
+    const longAmount = {
+      amount: "123456789012345678901234567890.01",
+      currency: "CNY" as const,
+    };
+    const longCategory = {
+      id: "99999999-9999-4999-8999-999999999999",
+      name: "旅行及跨城市交通·家庭年度长途出行专项费用·含历史票据核对",
+      status: "archived" as const,
+    };
+    const stress = {
+      ...base,
+      account: { id: cnyAccountId, name: "工资卡", status: "active" as const },
+      categoryAllocations: [{ amount: longAmount, category: longCategory }],
+      economicAmount: longAmount,
+      id: "aaaaaaa9-aaaa-4aaa-8aaa-aaaaaaaaaaa9",
+      kind: "expense" as const,
+      note: "跨区域差旅报销核对·票据编号 TP2026121300001743",
+    };
+    const transferAmount = {
+      amount: "9007199254740993.25",
+      currency: "CNY" as const,
+    };
+    const transfer = {
+      destinationAccount: {
+        id: destinationAccountId,
+        name: "Savings",
+        status: "active" as const,
+      },
+      destinationAmount: transferAmount,
+      id: "aaaaaaa9-aaaa-4aaa-8aaa-aaaaaaaaaaa8",
+      kind: "internalTransfer" as const,
+      ledgerId: ledger.id,
+      note: "Long amount transfer",
+      sourceAccount: {
+        id: cnyAccountId,
+        name: "工资卡",
+        status: "active" as const,
+      },
+      sourceAmount: transferAmount,
+      transactionDate: "2026-08-15",
+    };
+    server.use(
+      getListFinanceLedgersMockHandler([ledger]),
+      getListFinanceAccountsMockHandler([...accounts]),
+      getListFinanceCategoriesMockHandler([]),
+      getListFinanceCurrenciesMockHandler([...currencies]),
+      getListFinanceTransactionsMockHandler({
+        items: [stress, transfer],
+        nextCursor: null,
+      }),
+    );
+    renderRoute(`/finance/transactions?ledger=${ledger.id}`);
+    const row = await findHistoryRow("expense", "2026-08-16", stress.id);
+    expect(row).toHaveTextContent(`${longCategory.name}（已归档）`);
+    expect(row).toHaveTextContent(stress.note);
+
+    function breakPositions(cell: HTMLElement) {
+      const breaks: number[] = [];
+      let text = "";
+      const walker = document.createTreeWalker(
+        cell,
+        NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
+      );
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (node.nodeType === Node.TEXT_NODE) {
+          text += node.textContent ?? "";
+        } else if (node.nodeName === "WBR") {
+          breaks.push(text.length);
+        }
+      }
+      return { breaks, text };
+    }
+
+    const amountCell = within(row).getAllByRole("cell")[5]!;
+    const expected = "−123,456,789,012,345,678,901,234,567,890.01 CNY";
+    expect(amountCell.textContent).toBe(expected);
+    const expenseBreaks = breakPositions(amountCell);
+    expect(expenseBreaks.text).toBe(expected);
+    expect(expenseBreaks.breaks).toHaveLength(9);
+    for (const index of expenseBreaks.breaks) {
+      expect(expenseBreaks.text[index - 1]).toBe(",");
+    }
+
+    const transferRow = await findHistoryRow(
+      "internalTransfer",
+      "2026-08-15",
+      transfer.id,
+    );
+    const transferCell = within(transferRow).getAllByRole("cell")[5]!;
+    const transferExpected =
+      "9,007,199,254,740,993.25 CNY转入 9,007,199,254,740,993.25 CNY";
+    expect(transferCell.textContent).toBe(transferExpected);
+    const transferBreaks = breakPositions(transferCell);
+    expect(transferBreaks.text).toBe(transferExpected);
+    expect(transferBreaks.breaks).toHaveLength(10);
+    for (const index of transferBreaks.breaks) {
+      expect(transferBreaks.text[index - 1]).toBe(",");
+    }
+  });
+
   it("opens Edit from the row menu and restores the invoking control on dismissal", async () => {
     const user = userEvent.setup();
     server.use(

@@ -3,6 +3,13 @@ import { expect, test, type Page } from "@playwright/test";
 import { mkdir, writeFile } from "node:fs/promises";
 
 import {
+  expectCategoryPriority,
+  expectGroupedMoneyLines,
+  expectNoMidGroupMoneyBreaks,
+  renderedTextLines,
+} from "./support/rendered-text.ts";
+
+import {
   AccountResponse,
   CategoryResponse,
   CurrencyResponse,
@@ -605,11 +612,48 @@ test("captures the stress 900px acceptance matrix without overflow", async ({
       await expect(transactions).toContainText(
         "123,456,789,012,345,678,901,234,567,890.01 CNY",
       );
+      const firstRow = transactions.getByRole("row", {
+        name: /^支出，2026-12-14，Transaction ID aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaa901$/,
+      });
+      const amountCell = firstRow.getByRole("cell").filter({
+        hasText: "123,456,789,012,345,678,901,234,567,890.01 CNY",
+      });
+      await expectGroupedMoneyLines(
+        amountCell,
+        "−123,456,789,012,345,678,901,234,567,890.01 CNY",
+        { rightAligned: true },
+      );
+      const dataRows = transactions.getByRole("row", {
+        name: /Transaction ID/,
+      });
+      for (const row of await dataRows.all()) {
+        const cell = row.getByRole("cell").filter({
+          hasText: /\b(?:CNY|JPY|USD)\b/,
+        });
+        expectNoMidGroupMoneyBreaks(await renderedTextLines(cell));
+      }
+      if (width === 1024 && !collapsed) {
+        const accountCell = firstRow.getByRole("cell").filter({
+          hasText: "家庭共同支出",
+        });
+        await expectCategoryPriority(accountCell, {
+          categoryText: "旅行及跨城市交通",
+          noteText: "跨区域差旅报销核对",
+        });
+      }
       await expectNoAxe(page);
       const screenshot = `.agent/t08/screenshots/matrix-stress-${width}-${
         collapsed ? "56" : "240"
       }.png`;
       await page.screenshot({ path: screenshot, fullPage: false });
+      if (width === 1024 && !collapsed) {
+        const view = firstRow.getByRole("link", { name: /^查看/ });
+        const more = firstRow.getByRole("button", { name: /^更多操作/ });
+        await view.focus();
+        await expect(view).toBeFocused();
+        await more.focus();
+        await expect(more).toBeFocused();
+      }
       matrix.push({
         fixture: "stress",
         loadedRows: fixture.rows.length,
