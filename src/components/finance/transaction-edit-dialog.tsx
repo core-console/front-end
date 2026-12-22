@@ -33,7 +33,6 @@ import {
   CurrencyResponse,
   FinanceRequestDate,
   FinanceTransactionResponse,
-  ProblemDetails,
   ReplaceFinanceTransactionBody,
   type FinanceTransactionResponseOutput,
   type TransactionHistoryPageResponseOutput,
@@ -57,6 +56,7 @@ import {
   localizeTermsText,
   messages,
 } from "@/lib/i18n";
+import { problemFromError } from "@/lib/problem-details";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -110,15 +110,6 @@ function status(error: unknown) {
   return typeof error === "object" && error !== null && "status" in error
     ? error.status
     : undefined;
-}
-
-function parseProblem(error: unknown) {
-  const parsed = ProblemDetails.safeParse(
-    typeof error === "object" && error !== null && "info" in error
-      ? error.info
-      : undefined,
-  );
-  return parsed.success ? parsed.data : undefined;
 }
 
 type AccountRoleConflictKind = "archived" | "missing";
@@ -1120,7 +1111,7 @@ function EditForm({
       if (mounted.current) onSaved(transaction.kind);
     } catch (error) {
       if (!mounted.current) return;
-      const problem = parseProblem(error);
+      const problem = problemFromError(error);
       const code = problem?.code;
       const detail = problem?.detail;
       if (

@@ -1,15 +1,11 @@
-import { ProblemDetails } from "@/api/generated/schemas";
+import { problemFromError } from "@/lib/problem-details";
 
 export function getUserProblemMessage(error: unknown, fallback: string) {
-  const result = ProblemDetails.safeParse(
-    typeof error === "object" && error !== null && "info" in error
-      ? error.info
-      : undefined,
-  );
+  const problem = problemFromError(error);
 
-  if (!result.success) return fallback;
+  if (!problem) return fallback;
 
-  switch (result.data.code) {
+  switch (problem.code) {
     case "user_conflict":
       return "A user with this external identity already exists.";
     case "user_not_found":

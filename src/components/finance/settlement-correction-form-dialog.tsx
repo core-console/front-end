@@ -14,7 +14,6 @@ import {
 import {
   CategoryResponse,
   FinanceRequestDate,
-  ProblemDetails,
   type AccountResponse,
   SettlementCorrectionPreview,
   type ParticipantResponse,
@@ -35,6 +34,7 @@ import { SettlementCorrectionConsequences } from "./settlement-correction-conseq
 import { useFinanceSubmissions } from "./finance-submission-context";
 import { errorBody } from "./submission-evidence";
 import { useFinanceCreate } from "./use-finance-create";
+import { problemFromValue } from "@/lib/problem-details";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -172,7 +172,7 @@ export function SettlementCorrectionFormDialog({
       onRejected: async (problem, isCurrent) => {
         if (
           dateOnly &&
-          ProblemDetails.safeParse(problem).data?.code ===
+          problemFromValue(problem)?.code ===
             "finance_settlement_correction_preview_stale"
         ) {
           const current = await refreshDateSource();
@@ -414,10 +414,10 @@ export function SettlementCorrectionFormDialog({
       if (active.current && journal.isCurrentNamespace())
         setReview({ draft, plan });
     } catch (error) {
-      const problem = ProblemDetails.safeParse(errorBody(error));
+      const problem = problemFromValue(errorBody(error));
       if (
         dateOnly &&
-        problem.data?.status === 422 &&
+        problem?.status === 422 &&
         active.current &&
         journal.isCurrentNamespace()
       ) {
@@ -433,7 +433,7 @@ export function SettlementCorrectionFormDialog({
       }
       if (active.current && journal.isCurrentNamespace())
         setError(
-          problem.data?.detail ??
+          problem?.detail ??
             "Correction preview is unavailable or ineligible. Your draft is preserved.",
         );
     }

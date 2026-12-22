@@ -1,4 +1,4 @@
-import { ProblemDetails } from "@/api/generated/schemas";
+import { problemFromError } from "@/lib/problem-details";
 
 export type CategoryProblemFeedback = {
   field?: "name";
@@ -10,15 +10,11 @@ export function getCategoryProblemFeedback(
   error: unknown,
   fallback: string,
 ): CategoryProblemFeedback {
-  const result = ProblemDetails.safeParse(
-    typeof error === "object" && error !== null && "info" in error
-      ? error.info
-      : undefined,
-  );
+  const problem = problemFromError(error);
 
-  if (!result.success) return { message: fallback };
+  if (!problem) return { message: fallback };
 
-  switch (result.data.code) {
+  switch (problem.code) {
     case "validation_error":
       return {
         field: "name",

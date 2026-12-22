@@ -1,4 +1,4 @@
-import { ProblemDetails } from "@/api/generated/schemas";
+import { problemFromError } from "@/lib/problem-details";
 
 type AccountProblemFeedback = {
   field?: "trackingStartDate";
@@ -13,17 +13,13 @@ export function getAccountProblemFeedback(
   error: unknown,
   fallback: string,
 ): AccountProblemFeedback {
-  const result = ProblemDetails.safeParse(
-    typeof error === "object" && error !== null && "info" in error
-      ? error.info
-      : undefined,
-  );
+  const problem = problemFromError(error);
 
-  if (!result.success) return { message: fallback };
+  if (!problem) return { message: fallback };
 
   if (
-    result.data.code === "validation_error" &&
-    result.data.detail === trackingStartHistoryDetail
+    problem.code === "validation_error" &&
+    problem.detail === trackingStartHistoryDetail
   ) {
     return {
       field: "trackingStartDate",
@@ -32,7 +28,7 @@ export function getAccountProblemFeedback(
     };
   }
 
-  switch (result.data.code) {
+  switch (problem.code) {
     case "validation_error":
       return { message: "Check the Account fields and try again." };
     case "finance_account_not_found":

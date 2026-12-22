@@ -5,8 +5,9 @@ import {
   getListFinanceParticipantsQueryKey,
   type listFinanceParticipants,
 } from "@/api/generated/core-console";
-import { ParticipantResponse, ProblemDetails } from "@/api/generated/schemas";
+import { ParticipantResponse } from "@/api/generated/schemas";
 import { compareLedgerNamesByBackendOrder } from "@/components/finance/ledger-name-order";
+import { problemFromError } from "@/lib/problem-details";
 
 export function parseParticipant(
   data: unknown,
@@ -56,12 +57,7 @@ export async function reconcileParticipant(
 }
 
 export function participantProblem(error: unknown) {
-  const result = ProblemDetails.safeParse(
-    typeof error === "object" && error !== null && "info" in error
-      ? error.info
-      : undefined,
-  );
-  return result.success ? result.data : undefined;
+  return problemFromError(error);
 }
 
 export function participantError(error: unknown) {

@@ -9,7 +9,6 @@ import {
 import { usePreviewFinanceAdvanceCorrection } from "@/api/generated/core-console";
 import {
   FinanceRequestDate,
-  ProblemDetails,
   type AccountResponse,
   type ParticipantResponse,
   type AdvanceCorrectionPreview,
@@ -33,6 +32,7 @@ import { useFinanceSubmissions } from "./finance-submission-context";
 import { useFinanceCreate } from "./use-finance-create";
 import { errorBody } from "./submission-evidence";
 import { buildAccountWorkflowLabels } from "./account-identity";
+import { problemFromValue } from "@/lib/problem-details";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -132,7 +132,7 @@ export function AdvanceCorrectionFormDialog({
       onRejected: async (problem) => {
         if (
           (dateOnly || cancellation) &&
-          ProblemDetails.safeParse(problem).data?.code ===
+          problemFromValue(problem)?.code ===
             "finance_advance_correction_preview_stale"
         )
           await refreshDependencies();
@@ -190,7 +190,7 @@ export function AdvanceCorrectionFormDialog({
     } catch (error) {
       if (active.current && journal.isCurrentNamespace())
         setError(
-          ProblemDetails.safeParse(errorBody(error)).data?.detail ??
+          problemFromValue(errorBody(error))?.detail ??
             "Correction preview is unavailable. Check the facts, refresh dependencies and request a complete preview. Your draft is preserved.",
         );
     }

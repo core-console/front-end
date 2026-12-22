@@ -11,7 +11,6 @@ import {
   BalanceAdjustmentContextResponse,
   CreateBalanceAdjustmentBody,
   FinanceRequestDate,
-  ProblemDetails,
   type AccountResponse,
   type BalanceAdjustmentContextResponseOutput,
   type CurrencyResponse,
@@ -55,6 +54,7 @@ import {
   messages,
   type LocalizedMessage,
 } from "@/lib/i18n";
+import { problemCode } from "@/lib/problem-details";
 import { useFinanceCreate } from "./use-finance-create";
 
 type AdjustmentField =
@@ -117,41 +117,27 @@ function transactionDateError(
   return undefined;
 }
 
-function parseProblem(error: unknown) {
-  return ProblemDetails.safeParse(
-    typeof error === "object" && error !== null && "info" in error
-      ? error.info
-      : undefined,
-  );
-}
-
 function problemMessage(error: unknown): LocalizedMessage {
-  const problem = parseProblem(error);
-  if (!problem.success) return problemsCopy.createFailed;
-  if (
-    problem.data.code === "database_unavailable" ||
-    problem.data.code === "database_not_configured"
-  )
+  const code = problemCode(error);
+  if (code === "database_unavailable" || code === "database_not_configured")
     return problemsCopy.unavailable;
-  if (problem.data.code === "validation_error") return problemsCopy.validation;
+  if (code === "validation_error") return problemsCopy.validation;
   return problemsCopy.createFailed;
 }
 
 function conflictCode(error: unknown): ConflictCode | null {
-  const problem = parseProblem(error);
-  if (!problem.success) return null;
-  return problem.data.code === "account_balance_changed" ||
-    problem.data.code === "finance_account_semantics_changed"
-    ? problem.data.code
+  const code = problemCode(error);
+  return code === "account_balance_changed" ||
+    code === "finance_account_semantics_changed"
+    ? code
     : null;
 }
 
 function staleAccountCode(error: unknown): AccountRecovery["code"] | null {
-  const problem = parseProblem(error);
-  if (!problem.success) return null;
-  return problem.data.code === "finance_account_archived" ||
-    problem.data.code === "finance_account_not_found"
-    ? problem.data.code
+  const code = problemCode(error);
+  return code === "finance_account_archived" ||
+    code === "finance_account_not_found"
+    ? code
     : null;
 }
 

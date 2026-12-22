@@ -12,7 +12,6 @@ import { useFinanceCreate } from "./use-finance-create";
 import {
   CreateFinanceTransactionBody,
   FinanceRequestDate,
-  ProblemDetails,
   type AccountResponse,
   type CurrencyResponse,
   type FinanceTransactionResponseOutput,
@@ -59,6 +58,7 @@ import {
   messages,
   type LocalizedMessage,
 } from "@/lib/i18n";
+import { problemCode, problemFromValue } from "@/lib/problem-details";
 
 type TransferField =
   | "amount"
@@ -256,24 +256,12 @@ function trustedAccountQueryData(
   return { data: query.data, dataUpdatedAt: query.dataUpdatedAt };
 }
 
-function parseProblem(error: unknown) {
-  return ProblemDetails.safeParse(
-    typeof error === "object" && error !== null && "info" in error
-      ? error.info
-      : undefined,
-  );
-}
-
 function serverMessage(error: unknown) {
-  const result = parseProblem(error);
-  if (!result.success) return errorsCopy.failed;
-  if (
-    result.data.code === "database_unavailable" ||
-    result.data.code === "database_not_configured"
-  ) {
+  const code = problemCode(error);
+  if (code === "database_unavailable" || code === "database_not_configured") {
     return validationCopy.unavailable;
   }
-  if (result.data.code === "validation_error") return validationCopy.fields;
+  if (code === "validation_error") return validationCopy.fields;
   return errorsCopy.failed;
 }
 
@@ -518,10 +506,9 @@ export function InternalTransferFormDialog({
     {
       operation: "createFinanceTransaction",
       onRejected: async (problemValue, isCurrent) => {
-        const error = { info: problemValue };
-        const problem = parseProblem(error);
-        const code = problem.success ? problem.data.code : undefined;
-        const detail = problem.success ? problem.data.detail : undefined;
+        const problem = problemFromValue(problemValue);
+        const code = problem?.code;
+        const detail = problem?.detail;
         if (
           code === "validation_error" &&
           detail === transferCurrencyMismatchDetail
@@ -564,7 +551,7 @@ export function InternalTransferFormDialog({
           return;
         }
         submittingRef.current = false;
-        setServerError(serverMessage(error));
+        setServerError(serverMessage({ info: problemValue }));
       },
     },
   );

@@ -26,7 +26,6 @@ import {
   CurrencyResponse,
   FinanceRequestDate,
   FinanceTransactionResponse,
-  ProblemDetails,
   ReplaceBalanceAdjustmentRequest,
   ReplaceBalanceAdjustmentResultResponse,
   type BalanceAdjustmentContextResponseOutput,
@@ -91,6 +90,7 @@ import {
   messages,
   type LocalizedMessage,
 } from "@/lib/i18n";
+import { problemCode } from "@/lib/problem-details";
 
 type Adjustment = Extract<
   FinanceTransactionResponseOutput,
@@ -124,14 +124,6 @@ function status(error: unknown) {
   return typeof error === "object" && error !== null && "status" in error
     ? error.status
     : undefined;
-}
-function problemCode(error: unknown) {
-  const parsed = ProblemDetails.safeParse(
-    typeof error === "object" && error !== null && "info" in error
-      ? error.info
-      : undefined,
-  );
-  return parsed.success ? parsed.data.code : undefined;
 }
 function validDate(value: string, account: AccountResponse | undefined) {
   return (
