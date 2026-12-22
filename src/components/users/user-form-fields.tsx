@@ -9,7 +9,7 @@ import {
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 
-export interface UserProfileValues {
+interface UserProfileValues {
   displayName: string | null;
   email: string | null;
   username: string | null;

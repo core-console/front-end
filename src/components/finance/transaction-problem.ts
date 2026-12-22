@@ -7,7 +7,7 @@ export const transferCurrencyMismatchDetail =
 const quickEntryCopy = messages.finance.quickEntry.validation;
 const ordinaryFormCopy = messages.finance.transactions.formValidation;
 
-export type TransactionProblemFeedback = {
+type TransactionProblemFeedback = {
   field?: "accountId" | "categoryId" | "transactionDate";
   message: LocalizedMessage;
 };

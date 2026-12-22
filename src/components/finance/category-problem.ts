@@ -1,6 +1,6 @@
 import { problemFromError } from "@/lib/problem-details";
 
-export type CategoryProblemFeedback = {
+type CategoryProblemFeedback = {
   field?: "name";
   kind?: "categoryNotFound" | "nameConflict";
   message: string;

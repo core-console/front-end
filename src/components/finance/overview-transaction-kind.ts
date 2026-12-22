@@ -3,7 +3,7 @@ import { glossary, locale, messages } from "@/lib/i18n";
 export type OverviewTransactionKind =
   "income" | "expense" | "internalTransfer" | "balanceAdjustment";
 
-export type OverviewKindLabel = {
+type OverviewKindLabel = {
   label: string;
   lang: "en" | typeof locale;
 };

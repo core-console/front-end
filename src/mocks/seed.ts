@@ -1,6 +1,6 @@
 import { faker } from "@faker-js/faker";
 
-export const defaultMockSeed = 20260721;
+const defaultMockSeed = 20260721;
 
 export const seedMockData = (seed = defaultMockSeed) => {
   faker.seed(seed);
