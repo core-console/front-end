@@ -1,14 +1,7 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  type ComponentProps,
-  type FormEvent,
-} from "react";
+import { useState, type ComponentProps } from "react";
 import {
   useListFinanceParticipantObligations,
   useListFinanceParticipantCredits,
-  usePreviewFinanceSettlement,
 } from "@/api/generated/core-console";
 import {
   CreditApplicationPreview,
@@ -19,18 +12,21 @@ import {
   type ParticipantResponse,
   FinanceRequestDate,
 } from "@/api/generated/schemas";
-import { useFinanceSubmissions } from "./finance-submission-context";
-import { useFinanceCreate } from "./use-finance-create";
 import { subtractExactDecimals } from "./finance-decimal";
 import {
-  exceedsDurableIntegerDigits,
+  exceedsFinanceNoteLimit,
   isStrictlyPositiveDecimal,
+  isValidAmountForCurrency,
 } from "./finance-validation";
 import { formatFinanceMoney } from "./finance-money";
 import { SettlementAllocations } from "./settlement-allocations";
 import { CreditApplicationOrigins } from "./credit-application-origins";
 import { validCreditApplicationPreview } from "./credit-application";
-import { Button } from "@/components/ui/button";
+import { useCreditSettlementDialog } from "./use-credit-settlement-dialog";
+import {
+  CreditSettlementDialogActions,
+  CreditSettlementDialogFields,
+} from "./credit-settlement-dialog-parts";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -41,7 +37,6 @@ import {
   DialogHeader,
   DialogTitle,
   DialogDescription,
-  DialogFooter,
 } from "@/components/ui/dialog";
 import {
   Field,
@@ -56,10 +51,6 @@ import {
   NativeSelectOption,
 } from "@/components/ui/native-select";
 
-type Draft = Extract<
-  PreviewFinanceSettlementBody,
-  { kind: "creditApplication" }
->;
 export function CreditApplicationFormDialog({
   ledgerId,
   participants,
@@ -88,16 +79,6 @@ export function CreditApplicationFormDialog({
   });
   const [note, setNote] = useState("");
   const [ids, setIds] = useState<string[]>([]);
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [error, setError] = useState("");
-  const [refreshing, setRefreshing] = useState(false);
-  const [storedReview, setReview] = useState<{
-    draft: Draft;
-    preview: CreditApplicationPreview;
-  } | null>(null);
-  const first = useRef<HTMLSelectElement>(null);
-  const confirm = useRef<HTMLButtonElement>(null);
-  const journal = useFinanceSubmissions();
   const obligations = useListFinanceParticipantObligations(
     ledgerId,
     participantId,
@@ -158,107 +139,77 @@ export function CreditApplicationFormDialog({
       (total, row) => subtractExactDecimals(total, `-${row.available.amount}`),
       "0",
     );
-  const preview = usePreviewFinanceSettlement({ mutation: { retry: false } });
-  const create = useFinanceCreate(
-    (result) => {
-      if (
-        result.record.state === "resolved" &&
-        result.record.resolution.kind === "receipt" &&
-        result.record.resolution.receipt.outcome.kind === "created"
-      )
-        onConfirmed(
-          result.record.resolution.receipt.outcome.resource.id,
-          participantId,
-        );
-    },
+  const {
+    errors,
+    error,
+    refreshing,
+    first,
+    confirm,
+    create,
+    review,
+    locked,
+    busy,
+    previewPending,
+    journalReady,
+    edit,
+    showPreview,
+    refresh,
+    confirmReview,
+  } = useCreditSettlementDialog({
     ledgerId,
-    true,
-    { operation: "createFinanceSettlement" },
-  );
-  const review = create.rejected ? null : storedReview;
-  const locked = create.pending || create.unresolved;
-  const busy = locked || preview.isPending || refreshing;
-  useEffect(() => {
-    if (review) confirm.current?.focus();
-  }, [review]);
-  useEffect(() => {
-    if (create.rejected) first.current?.focus();
-  }, [create.rejected]);
-  function edit() {
-    create.edited();
-    setReview(null);
-    setErrors({});
-    setError("");
-  }
-  async function showPreview(event: FormEvent) {
-    event.preventDefault();
-    if (busy || !journal.isCurrentNamespace()) return;
-    setReview(null);
-    if (create.rejected) create.startAnother();
-    const invalid: Record<string, string> = {};
-    const unit = currencies.find((row) => row.code === currency);
-    if (!participants.some((row) => row.id === participantId))
-      invalid.participant =
-        "Choose a Participant in this Ledger. Archived Participants may resolve debt and credit.";
-    if (!unit) invalid.currency = "Choose an available currency.";
-    if (!FinanceRequestDate.safeParse(date).success)
-      invalid.date = "Enter a valid application date.";
-    if (!obligations.isSuccess || !ids.length || unavailable.length)
-      invalid.scope =
-        "Select eligible outstanding Obligations. Remove unavailable selections explicitly or refresh dependencies.";
-    if (
-      !isStrictlyPositiveDecimal(amount) ||
-      (amount.split(".")[1]?.length ?? 0) > (unit?.minorUnit ?? 0) ||
-      exceedsDurableIntegerDigits(amount)
-    )
-      invalid.amount =
-        "Enter a positive exact amount within the currency precision. Amounts are never rounded.";
-    else if (subtractExactDecimals(capacity, amount).startsWith("-"))
-      invalid.amount =
-        "Credit application cannot exceed selected outstanding debt. Adjust the amount or selection explicitly.";
-    // Availability is advisory; the producer authoritatively checks current credit.
-    // P validates after Python str.strip(): Unicode White_Space plus U+001C–001F,
-    // excluding JS trim's U+FEFF. Keep this validation copy out of the command.
-    const noteForValidation = note.replace(
-      /^[\p{White_Space}\u001c-\u001f]+|[\p{White_Space}\u001c-\u001f]+$/gu,
-      "",
-    );
-    if ([...noteForValidation].length > 500)
-      invalid.note = "Enter a note of at most 500 characters.";
-    setErrors(invalid);
-    if (Object.keys(invalid).length) {
-      document.getElementById(`credit-${Object.keys(invalid)[0]}`)?.focus();
-      return;
-    }
-    const parsed = PreviewFinanceSettlementBody.safeParse({
-      kind: "creditApplication",
-      participantId,
-      selectedObligationIds: ids,
-      transactionDate: date,
-      amount: { amount, currency },
-      note: note || null,
-    });
-    if (
-      !parsed.success ||
-      !("kind" in parsed.data) ||
-      parsed.data.kind !== "creditApplication"
-    )
-      return;
-    const draft = parsed.data;
-    setError("");
-    try {
-      const response = await preview.mutateAsync({ ledgerId, data: draft });
-      const result = CreditApplicationPreview.refine((item) =>
+    participantId,
+    onConfirmed,
+    idPrefix: "credit",
+    validate: () => {
+      const invalid: Record<string, string> = {};
+      const unit = currencies.find((row) => row.code === currency);
+      if (!participants.some((row) => row.id === participantId))
+        invalid.participant =
+          "Choose a Participant in this Ledger. Archived Participants may resolve debt and credit.";
+      if (!unit) invalid.currency = "Choose an available currency.";
+      if (!FinanceRequestDate.safeParse(date).success)
+        invalid.date = "Enter a valid application date.";
+      if (!obligations.isSuccess || !ids.length || unavailable.length)
+        invalid.scope =
+          "Select eligible outstanding Obligations. Remove unavailable selections explicitly or refresh dependencies.";
+      if (!isValidAmountForCurrency(amount, unit?.minorUnit))
+        invalid.amount =
+          "Enter a positive exact amount within the currency precision. Amounts are never rounded.";
+      else if (subtractExactDecimals(capacity, amount).startsWith("-"))
+        invalid.amount =
+          "Credit application cannot exceed selected outstanding debt. Adjust the amount or selection explicitly.";
+      // Availability is advisory; the producer authoritatively checks current credit.
+      if (exceedsFinanceNoteLimit(note))
+        invalid.note = "Enter a note of at most 500 characters.";
+      return invalid;
+    },
+    buildDraft: () => {
+      const parsed = PreviewFinanceSettlementBody.safeParse({
+        kind: "creditApplication",
+        participantId,
+        selectedObligationIds: ids,
+        transactionDate: date,
+        amount: { amount, currency },
+        note: note || null,
+      });
+      if (
+        !parsed.success ||
+        !("kind" in parsed.data) ||
+        parsed.data.kind !== "creditApplication"
+      )
+        return null;
+      return parsed.data;
+    },
+    validatePreview: (data, draft) =>
+      CreditApplicationPreview.refine((item) =>
         validCreditApplicationPreview(item, draft),
-      ).parse(response.data);
-      if (journal.isCurrentNamespace()) setReview({ draft, preview: result });
-    } catch {
-      if (journal.isCurrentNamespace())
-        setError(
-          "Preview could not be loaded. Your amount and selected debt are preserved. Refresh dependencies and check available credit, eligible debt and credit Account Tracking Start Dates. Nothing was confirmed.",
-        );
-    }
-  }
+      ).parse(data),
+    previewFailedMessage:
+      "Preview could not be loaded. Your amount and selected debt are preserved. Refresh dependencies and check available credit, eligible debt and credit Account Tracking Start Dates. Nothing was confirmed.",
+    refetchRelated: () =>
+      participantId ? [obligations.refetch(), credits.refetch()] : [],
+    refreshDependencies,
+  });
   const fields = [
     {
       id: "participant",
@@ -394,19 +345,11 @@ export function CreditApplicationFormDialog({
               Credit application details
             </FieldLegend>
             <FieldGroup>
-              {fields.map((field) => (
-                <Field key={field.id} data-invalid={!!errors[field.id]}>
-                  <FieldLabel htmlFor={`credit-${field.id}`}>
-                    {field.label}
-                  </FieldLabel>
-                  {field.control}
-                  {errors[field.id] ? (
-                    <FieldError id={`credit-${field.id}-error`}>
-                      {errors[field.id]}
-                    </FieldError>
-                  ) : null}
-                </Field>
-              ))}
+              <CreditSettlementDialogFields
+                idPrefix="credit"
+                fields={fields}
+                errors={errors}
+              />
               <FieldSet
                 id="credit-scope"
                 tabIndex={-1}
@@ -566,55 +509,22 @@ export function CreditApplicationFormDialog({
               />
             </section>
           ) : null}
-          <DialogFooter className="flex-wrap">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={busy}
-              onClick={() => {
-                edit();
-                setRefreshing(true);
-                void Promise.allSettled([
-                  refreshDependencies(),
-                  ...(participantId
-                    ? [obligations.refetch(), credits.refetch()]
-                    : []),
-                ]).finally(() => setRefreshing(false));
-              }}
-            >
-              {refreshing ? "Refreshing…" : "Refresh dependencies"}
-            </Button>
-            <Button type="button" variant="outline" onClick={onClose}>
-              {locked ? "Close to recovery" : "Discard draft"}
-            </Button>
-            <Button type="submit" disabled={busy}>
-              {preview.isPending
-                ? "Loading preview…"
-                : create.rejected
-                  ? "Refresh preview"
-                  : "Preview credit application"}
-            </Button>
-            {review ? (
-              <Button
-                ref={confirm}
-                type="button"
-                disabled={busy || !journal.ready}
-                onClick={() =>
-                  void create.submit({
-                    operation: "createFinanceSettlement",
-                    workflow: "settlement",
-                    targetLedgerId: ledgerId,
-                    body: {
-                      ...review.draft,
-                      previewToken: review.preview.previewToken,
-                    },
-                  })
-                }
-              >
-                {create.pending ? "Confirming…" : "Confirm credit application"}
-              </Button>
-            ) : null}
-          </DialogFooter>
+          <CreditSettlementDialogActions
+            busy={busy}
+            locked={locked}
+            refreshing={refreshing}
+            previewPending={previewPending}
+            rejected={create.rejected}
+            pending={create.pending}
+            journalReady={journalReady}
+            reviewVisible={!!review}
+            previewLabel="Preview credit application"
+            confirmLabel="Confirm credit application"
+            confirmRef={confirm}
+            onRefresh={refresh}
+            onClose={onClose}
+            onConfirm={confirmReview}
+          />
         </form>
       </DialogContent>
     </Dialog>

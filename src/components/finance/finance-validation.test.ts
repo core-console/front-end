@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
   DURABLE_INTEGER_DIGITS_MAX,
   exceedsDurableIntegerDigits,
+  exceedsFinanceNoteLimit,
   isStrictlyPositiveDecimal,
+  isValidAmountForCurrency,
   normalizedIntegerDigitCount,
   signedDecimalPattern,
   unsignedDecimalPattern,
@@ -47,5 +49,35 @@ describe("finance validation helpers", () => {
     expect(unsignedDecimalPattern.test("-12.50")).toBe(false);
     expect(unsignedDecimalPattern.test("12.50")).toBe(true);
     expect(unsignedDecimalPattern.test("１２")).toBe(false);
+  });
+
+  it("validates positive exact amounts against currency minor units and durable integer digits", () => {
+    expect(isValidAmountForCurrency("25", 2)).toBe(true);
+    expect(isValidAmountForCurrency("25.00", 2)).toBe(true);
+    expect(isValidAmountForCurrency("25.001", 2)).toBe(false);
+    expect(isValidAmountForCurrency("25", 0)).toBe(true);
+    expect(isValidAmountForCurrency("25.0", 0)).toBe(false);
+    expect(isValidAmountForCurrency("0", 2)).toBe(false);
+    expect(isValidAmountForCurrency("-1", 2)).toBe(false);
+    expect(isValidAmountForCurrency("1e1", 2)).toBe(false);
+    expect(isValidAmountForCurrency("1.5", undefined)).toBe(false);
+    expect(isValidAmountForCurrency("1", undefined)).toBe(true);
+    expect(isValidAmountForCurrency("9".repeat(131_072), 2)).toBe(true);
+    expect(isValidAmountForCurrency("9".repeat(131_073), 2)).toBe(false);
+  });
+
+  it("counts Finance note length after Python-style Unicode whitespace stripping", () => {
+    expect(exceedsFinanceNoteLimit("😀".repeat(500))).toBe(false);
+    expect(
+      exceedsFinanceNoteLimit("\u0085" + "😀".repeat(500) + "\u0085"),
+    ).toBe(false);
+    expect(exceedsFinanceNoteLimit("😀".repeat(501))).toBe(true);
+    expect(exceedsFinanceNoteLimit("\uFEFF" + "😀".repeat(500))).toBe(true);
+    expect(exceedsFinanceNoteLimit("e\u0301".repeat(250))).toBe(false);
+    expect(exceedsFinanceNoteLimit("e\u0301".repeat(251))).toBe(true);
+    expect(exceedsFinanceNoteLimit("\u001c" + "a".repeat(500) + "\u001f")).toBe(
+      false,
+    );
+    expect(exceedsFinanceNoteLimit("\u200b" + "a".repeat(500))).toBe(true);
   });
 });
