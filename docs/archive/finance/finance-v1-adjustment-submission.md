@@ -1,6 +1,6 @@
 # Balance Adjustment browser recovery (T09)
 
-> **Historical record.** This note preserves implementation or acceptance evidence from the time it was written. Statements about synchronized producers, uncommitted or undelivered consumer work, open issues, validation counts, or separate delivery gates describe that historical point; see the [Finance integration status](../README.md#finance-integration-status) for current repository guidance. Local `.agent/` artifacts referenced below are not tracked.
+> **Archived non-authoritative history.** This note preserves implementation or acceptance evidence from the time it was written. Statements about synchronized producers, uncommitted or undelivered consumer work, open issues, validation counts, or separate delivery gates describe that historical point; see the [Finance integration status](../../../README.md#finance-integration-status) for current repository guidance. Local `.agent/` artifacts referenced below are not tracked.
 
 The backend [create-submission protocol](https://github.com/core-console/back-end/blob/main/docs/finance-create-submission-protocol.md)
 owns the contract. The [T08 implementation note](https://github.com/core-console/back-end/blob/main/docs/finance-adjustment-submission-t08.md)

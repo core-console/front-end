@@ -1,6 +1,6 @@
 # Finance v2 T09 combined Settlement consumer
 
-> **Historical record.** This note preserves implementation or acceptance evidence from the time it was written. Statements about synchronized producers, uncommitted or undelivered consumer work, open issues, validation counts, or separate delivery gates describe that historical point; see the [Finance integration status](../README.md#finance-integration-status) for current repository guidance. Local `.agent/` artifacts referenced below are not tracked.
+> **Archived non-authoritative history.** This note preserves implementation or acceptance evidence from the time it was written. Statements about synchronized producers, uncommitted or undelivered consumer work, open issues, validation counts, or separate delivery gates describe that historical point; see the [Finance integration status](../../../README.md#finance-integration-status) for current repository guidance. Local `.agent/` artifacts referenced below are not tracked.
 
 The canonical issue is [backend #34](https://github.com/core-console/back-end/issues/34).
 The [immutable specification](https://github.com/core-console/back-end/blob/e206bdd5af48a3f6b3b9b525c27fa6178220bdc7/docs/finance-v2-personal-receivable-settlement-spec.md),

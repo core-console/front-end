@@ -17,9 +17,10 @@ the global visual and implementation constraints within which Finance is built.
 Finance v2 workflows (Participants, Advances, Repayments, corrections, and
 cancellations) build on the same visual and interaction foundations. Their
 current status is summarized in the
-[README](../../../README.md#finance-integration-status), while the
-`docs/finance-v2-*.md` files and other Finance slice notes are historical
-implementation and acceptance records rather than current authority.
+[README](../../../README.md#finance-integration-status), while the archived
+Finance slice notes indexed in the [archive](../../archive/README.md) are
+non-authoritative historical implementation and acceptance records rather than
+current authority.
 
 The 13 historical Finance v1 PNG mockups have been retired. They no longer
 define current UI authority for information architecture, page composition,

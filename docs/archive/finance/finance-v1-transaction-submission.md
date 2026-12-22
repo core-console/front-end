@@ -1,13 +1,13 @@
 # T07 ordinary Transaction browser submissions
 
-> **Historical record.** This note preserves implementation or acceptance evidence from the time it was written. Statements about synchronized producers, uncommitted or undelivered consumer work, open issues, validation counts, or separate delivery gates describe that historical point; see the [Finance integration status](../README.md#finance-integration-status) for current repository guidance. Local `.agent/` artifacts referenced below are not tracked.
+> **Archived non-authoritative history.** This note preserves implementation or acceptance evidence from the time it was written. Statements about synchronized producers, uncommitted or undelivered consumer work, open issues, validation counts, or separate delivery gates describe that historical point; see the [Finance integration status](../../../README.md#finance-integration-status) for current repository guidance. Local `.agent/` artifacts referenced below are not tracked.
 
 The [backend protocol](https://github.com/core-console/back-end/blob/main/docs/finance-create-submission-protocol.md)
 is the sole normative authority. This note records the frontend seams for
 [frontend #42](https://github.com/core-console/front-end/issues/42), alongside
-the [interaction specification](finance-v1-frontend-interaction-spec.md).
+the [interaction specification](../../finance-v1-frontend-interaction-spec.md).
 The pinned cumulative producer is recorded in the
-[integration status](../README.md#finance-integration-status). Synchronize it
+[integration status](../../../README.md#finance-integration-status). Synchronize it
 through `pnpm api:update`; never edit generated artifacts or the snapshot by hand.
 
 ## Commands and evidence
