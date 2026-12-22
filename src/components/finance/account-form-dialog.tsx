@@ -15,7 +15,9 @@ import {
 } from "@/api/generated/schemas";
 import { reconcileAccountList } from "@/components/finance/account-list-cache";
 import { getAccountProblemFeedback } from "@/components/finance/account-problem";
+import { signedDecimalPattern } from "@/components/finance/finance-validation";
 import { formatFinanceMoney } from "@/components/finance/finance-money";
+import { localFinanceDate } from "@/components/finance/overview-date";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -52,7 +54,6 @@ type FormErrors = Partial<
   Record<"name" | "openingBalance" | "trackingStartDate", string>
 >;
 
-const plainDecimalPattern = /^-?\d+(?:\.\d+)?$/;
 const CreateAccountRequestWithoutName = CreateFinanceAccountBody.omit({
   name: true,
 });
@@ -64,15 +65,6 @@ function withoutError(errors: FormErrors, key: keyof FormErrors) {
   const nextErrors = { ...errors };
   delete nextErrors[key];
   return nextErrors;
-}
-
-function localDateValue() {
-  const now = new Date();
-  return [
-    now.getFullYear(),
-    String(now.getMonth() + 1).padStart(2, "0"),
-    String(now.getDate()).padStart(2, "0"),
-  ].join("-");
 }
 
 const zeroAmount = "0";
@@ -98,7 +90,7 @@ export function AccountFormDialog({
     account?.openingBalance.amount ?? zeroAmount,
   );
   const [trackingStartDate, setTrackingStartDate] = useState(
-    account?.trackingStartDate ?? localDateValue,
+    account?.trackingStartDate ?? localFinanceDate,
   );
   const [errors, setErrors] = useState<FormErrors>({});
   const nameRef = useRef<HTMLInputElement>(null);
@@ -162,7 +154,7 @@ export function AccountFormDialog({
     setNature(account?.nature ?? "asset");
     setCurrencyCode(account?.currency ?? initialCurrency.code);
     setOpeningBalance(account?.openingBalance.amount ?? zeroAmount);
-    setTrackingStartDate(account?.trackingStartDate ?? localDateValue());
+    setTrackingStartDate(account?.trackingStartDate ?? localFinanceDate());
     setErrors({});
     resetUpdateMutation();
   }, [account, initialCurrency.code, open, resetUpdateMutation]);
@@ -201,7 +193,7 @@ export function AccountFormDialog({
     } else if ([...normalizedName].length > 100) {
       nextErrors.name = "Account name must be 100 characters or fewer.";
     }
-    if (!plainDecimalPattern.test(openingBalance)) {
+    if (!signedDecimalPattern.test(openingBalance)) {
       nextErrors.openingBalance = "Enter a plain decimal amount.";
     } else if (fractionLength > selectedCurrency.minorUnit) {
       nextErrors.openingBalance =

@@ -11,13 +11,17 @@ import {
   BalanceAdjustmentContextResponse,
   CreateBalanceAdjustmentBody,
   FinanceRequestDate,
-  ProblemDetails,
   type AccountResponse,
   type BalanceAdjustmentContextResponseOutput,
   type CurrencyResponse,
 } from "@/api/generated/schemas";
 import { subtractExactDecimals } from "@/components/finance/finance-decimal";
+import {
+  exceedsDurableIntegerDigits,
+  signedDecimalPattern,
+} from "@/components/finance/finance-validation";
 import { formatFinanceMoney } from "@/components/finance/finance-money";
+import { localFinanceDate } from "@/components/finance/overview-date";
 import { buildWorkflowReferenceLabels } from "@/components/finance/transaction-form-identity";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -50,6 +54,7 @@ import {
   messages,
   type LocalizedMessage,
 } from "@/lib/i18n";
+import { problemCode } from "@/lib/problem-details";
 import { useFinanceCreate } from "./use-finance-create";
 
 type AdjustmentField =
@@ -101,22 +106,6 @@ const validationCopy = copy.validation;
 const conflictCopy = copy.conflicts;
 const problemsCopy = copy.problems;
 
-const signedPlainDecimalPattern = /^-?\d+(?:\.\d+)?$/;
-const durableIntegerDigitsMax = 131_072;
-
-function localDateValue() {
-  const now = new Date();
-  return [
-    now.getFullYear(),
-    String(now.getMonth() + 1).padStart(2, "0"),
-    String(now.getDate()).padStart(2, "0"),
-  ].join("-");
-}
-
-function normalizedIntegerDigitCount(value: string) {
-  return value.replace(/^-/, "").split(".", 1)[0]!.replace(/^0+/, "").length;
-}
-
 function transactionDateError(
   value: string,
   account: AccountResponse | undefined,
@@ -128,41 +117,27 @@ function transactionDateError(
   return undefined;
 }
 
-function parseProblem(error: unknown) {
-  return ProblemDetails.safeParse(
-    typeof error === "object" && error !== null && "info" in error
-      ? error.info
-      : undefined,
-  );
-}
-
 function problemMessage(error: unknown): LocalizedMessage {
-  const problem = parseProblem(error);
-  if (!problem.success) return problemsCopy.createFailed;
-  if (
-    problem.data.code === "database_unavailable" ||
-    problem.data.code === "database_not_configured"
-  )
+  const code = problemCode(error);
+  if (code === "database_unavailable" || code === "database_not_configured")
     return problemsCopy.unavailable;
-  if (problem.data.code === "validation_error") return problemsCopy.validation;
+  if (code === "validation_error") return problemsCopy.validation;
   return problemsCopy.createFailed;
 }
 
 function conflictCode(error: unknown): ConflictCode | null {
-  const problem = parseProblem(error);
-  if (!problem.success) return null;
-  return problem.data.code === "account_balance_changed" ||
-    problem.data.code === "finance_account_semantics_changed"
-    ? problem.data.code
+  const code = problemCode(error);
+  return code === "account_balance_changed" ||
+    code === "finance_account_semantics_changed"
+    ? code
     : null;
 }
 
 function staleAccountCode(error: unknown): AccountRecovery["code"] | null {
-  const problem = parseProblem(error);
-  if (!problem.success) return null;
-  return problem.data.code === "finance_account_archived" ||
-    problem.data.code === "finance_account_not_found"
-    ? problem.data.code
+  const code = problemCode(error);
+  return code === "finance_account_archived" ||
+    code === "finance_account_not_found"
+    ? code
     : null;
 }
 
@@ -282,7 +257,7 @@ export function BalanceAdjustmentFormDialog({
         : null,
     );
   const [transactionDate, setTransactionDate] = useState(
-    initialDate ?? localDateValue,
+    initialDate ?? localFinanceDate,
   );
   const [targetBalance, setTargetBalance] = useState("");
   const [note, setNote] = useState("");
@@ -429,8 +404,8 @@ export function BalanceAdjustmentFormDialog({
       )
     : undefined;
   const targetIsValid =
-    signedPlainDecimalPattern.test(targetBalance) &&
-    normalizedIntegerDigitCount(targetBalance) <= durableIntegerDigitsMax &&
+    signedDecimalPattern.test(targetBalance) &&
+    !exceedsDurableIntegerDigits(targetBalance) &&
     Boolean(currency) &&
     (targetBalance.split(".")[1]?.length ?? 0) <= (currency?.minorUnit ?? -1);
   const previewAmount =
@@ -786,11 +761,9 @@ export function BalanceAdjustmentFormDialog({
     }
     const dateError = transactionDateError(transactionDate, selectedAccount);
     if (dateError) nextErrors.transactionDate = dateError;
-    if (!signedPlainDecimalPattern.test(targetBalance)) {
+    if (!signedDecimalPattern.test(targetBalance)) {
       nextErrors.targetBalance = validationCopy.targetFormat;
-    } else if (
-      normalizedIntegerDigitCount(targetBalance) > durableIntegerDigitsMax
-    ) {
+    } else if (exceedsDurableIntegerDigits(targetBalance)) {
       nextErrors.targetBalance = validationCopy.targetIntegerDigits;
     } else if (!context) {
       nextErrors.targetBalance = validationCopy.freshContextRequired;

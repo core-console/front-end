@@ -1,6 +1,5 @@
 import { locale, messages, type LocalizedMessage } from "@/lib/i18n";
-
-import { ProblemDetails } from "@/api/generated/schemas";
+import { problemFromError } from "@/lib/problem-details";
 
 export const transferCurrencyMismatchDetail =
   "Transfer Accounts and amount must use the same currency.";
@@ -8,7 +7,7 @@ export const transferCurrencyMismatchDetail =
 const quickEntryCopy = messages.finance.quickEntry.validation;
 const ordinaryFormCopy = messages.finance.transactions.formValidation;
 
-export type TransactionProblemFeedback = {
+type TransactionProblemFeedback = {
   field?: "accountId" | "categoryId" | "transactionDate";
   message: LocalizedMessage;
 };
@@ -39,17 +38,13 @@ export function getTransactionProblemFeedback(
 ): TransactionProblemFeedback {
   const localized = context.locale === locale;
   const copy = context.scope === "ordinary" ? ordinaryFormCopy : quickEntryCopy;
-  const result = ProblemDetails.safeParse(
-    typeof error === "object" && error !== null && "info" in error
-      ? error.info
-      : undefined,
-  );
+  const problem = problemFromError(error);
 
-  if (!result.success) return { message: fallback };
+  if (!problem) return { message: fallback };
 
   if (
-    result.data.code === "validation_error" &&
-    result.data.detail === trackingStartDetail
+    problem.code === "validation_error" &&
+    problem.detail === trackingStartDetail
   ) {
     return {
       field: "transactionDate",
@@ -59,7 +54,7 @@ export function getTransactionProblemFeedback(
     };
   }
 
-  switch (result.data.code) {
+  switch (problem.code) {
     case "validation_error":
       return {
         message: localized

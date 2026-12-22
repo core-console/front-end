@@ -14,7 +14,6 @@ import {
 import {
   CategoryResponse,
   FinanceRequestDate,
-  ProblemDetails,
   type AccountResponse,
   SettlementCorrectionPreview,
   type ParticipantResponse,
@@ -27,10 +26,15 @@ import {
 } from "./settlement-correction";
 import { correctionText } from "./advance-correction";
 import { equalDecimal } from "./combined-settlement";
+import {
+  exceedsDurableIntegerDigits,
+  unsignedDecimalPattern,
+} from "./finance-validation";
 import { SettlementCorrectionConsequences } from "./settlement-correction-consequences";
 import { useFinanceSubmissions } from "./finance-submission-context";
 import { errorBody } from "./submission-evidence";
 import { useFinanceCreate } from "./use-finance-create";
+import { problemFromValue } from "@/lib/problem-details";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -168,7 +172,7 @@ export function SettlementCorrectionFormDialog({
       onRejected: async (problem, isCurrent) => {
         if (
           dateOnly &&
-          ProblemDetails.safeParse(problem).data?.code ===
+          problemFromValue(problem)?.code ===
             "finance_settlement_correction_preview_stale"
         ) {
           const current = await refreshDateSource();
@@ -261,11 +265,11 @@ export function SettlementCorrectionFormDialog({
           "Date precedes the receiving Account Tracking Start Date.";
     }
     const exact = (value: string, positive: boolean) =>
-      /^\d+(?:\.\d+)?$/.test(value) &&
+      unsignedDecimalPattern.test(value) &&
       (!positive || /[1-9]/.test(value)) &&
       (value.split(".")[1]?.length ?? 0) <=
         (source.amount.currency === "JPY" ? 0 : 2) &&
-      value.split(".")[0]!.replace(/^0+/, "").length <= 131072;
+      !exceedsDurableIntegerDigits(value);
     if (
       attribution &&
       !participants.some(
@@ -410,10 +414,10 @@ export function SettlementCorrectionFormDialog({
       if (active.current && journal.isCurrentNamespace())
         setReview({ draft, plan });
     } catch (error) {
-      const problem = ProblemDetails.safeParse(errorBody(error));
+      const problem = problemFromValue(errorBody(error));
       if (
         dateOnly &&
-        problem.data?.status === 422 &&
+        problem?.status === 422 &&
         active.current &&
         journal.isCurrentNamespace()
       ) {
@@ -429,7 +433,7 @@ export function SettlementCorrectionFormDialog({
       }
       if (active.current && journal.isCurrentNamespace())
         setError(
-          problem.data?.detail ??
+          problem?.detail ??
             "Correction preview is unavailable or ineligible. Your draft is preserved.",
         );
     }

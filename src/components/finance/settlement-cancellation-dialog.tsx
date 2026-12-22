@@ -9,11 +9,11 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import { usePreviewFinanceSettlementCorrection } from "@/api/generated/core-console";
 import {
-  ProblemDetails,
   type AccountResponse,
   type SettlementCorrectionPreview,
 } from "@/api/generated/schemas";
 import { env } from "@/config/env";
+import { problemFromValue } from "@/lib/problem-details";
 import { Alert, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -140,7 +140,7 @@ export function SettlementCancellationDialog({
         parseSettlementCancellationPreview(response.data, source, draft.data),
       );
     } catch (failure) {
-      const problem = ProblemDetails.safeParse(errorBody(failure)).data;
+      const problem = problemFromValue(errorBody(failure));
       setError(
         problem?.detail ??
           "The cancellation preview could not be read. Your draft is preserved.",

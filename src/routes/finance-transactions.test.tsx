@@ -38,6 +38,13 @@ import type { BalanceAdjustmentContextResponse } from "@/api/generated/schemas";
 import { TransactionHistoryPageResponse } from "@/api/generated/schemas";
 import { server } from "@/mocks/server";
 import { renderRoute } from "@/test/render";
+import {
+  findHistoryRow,
+  getHistoryRow,
+  getHistoryRows,
+  historyRows,
+  transactionKindCell,
+} from "@/test/transaction-history";
 
 beforeEach(() => server.use(getGetCurrentUserMockHandler(submissionTestUser)));
 
@@ -176,42 +183,6 @@ const history = {
   nextCursor: null,
 } satisfies TransactionHistoryPageResponse;
 
-const kindLabel = {
-  balanceAdjustment: "Balance Adjustment",
-  expense: "支出",
-  income: "收入",
-  internalTransfer: "Internal Transfer",
-} as const;
-
-function historyRows() {
-  return screen
-    .getAllByRole("row")
-    .filter((row) => row.hasAttribute("aria-label"));
-}
-
-async function findHistoryRow(
-  kind: keyof typeof kindLabel,
-  date: string,
-  id?: string,
-) {
-  const label = id
-    ? `${kindLabel[kind]}，${date}，Transaction ID ${id}`
-    : new RegExp(`^${kindLabel[kind]}，${date}，Transaction ID `);
-  return screen.findByRole("row", { name: label }, { timeout: 5_000 });
-}
-
-function getHistoryRow(kind: keyof typeof kindLabel, date: string, id: string) {
-  return screen.getByRole("row", {
-    name: `${kindLabel[kind]}，${date}，Transaction ID ${id}`,
-  });
-}
-
-function getHistoryRows(kind: keyof typeof kindLabel, date: string) {
-  return screen.getAllByRole("row", {
-    name: new RegExp(`^${kindLabel[kind]}，${date}，Transaction ID `),
-  });
-}
-
 async function openTransactionsTransfer(
   user: ReturnType<typeof userEvent.setup>,
 ) {
@@ -243,10 +214,6 @@ async function openTransactionsTransfer(
       name: "记录 Internal Transfer",
     }),
   };
-}
-
-function transactionKindCell(row: HTMLElement) {
-  return within(row).getAllByRole("cell")[1]!;
 }
 
 describe("Finance Transactions destination", () => {

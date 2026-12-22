@@ -18,6 +18,10 @@ import {
 import { buildAccountWorkflowLabels } from "@/components/finance/account-identity";
 import { categoryWorkflowLabel } from "@/components/finance/category-identity";
 import {
+  exceedsDurableIntegerDigits,
+  isStrictlyPositiveDecimal,
+} from "@/components/finance/finance-validation";
+import {
   buildWorkflowReferenceLabels,
   unavailableWorkflowReferenceLabel,
 } from "@/components/finance/transaction-form-identity";
@@ -43,7 +47,10 @@ import {
   NativeSelectOption,
 } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import { formatOverviewDateWithoutWeekday } from "@/components/finance/overview-date";
+import {
+  formatOverviewDateWithoutWeekday,
+  localFinanceDate,
+} from "@/components/finance/overview-date";
 import {
   glossary,
   locale,
@@ -84,31 +91,10 @@ type TransactionFormDialogProps = {
   submitBlocked?: boolean;
 };
 
-const positivePlainDecimalPattern = /^\d+(?:\.\d+)?$/;
-const durableIntegerDigitsMax = 131_072;
-
-function localDateValue() {
-  const now = new Date();
-  return [
-    now.getFullYear(),
-    String(now.getMonth() + 1).padStart(2, "0"),
-    String(now.getDate()).padStart(2, "0"),
-  ].join("-");
-}
-
 function withoutError(errors: FormErrors, key: keyof FormErrors) {
   const nextErrors = { ...errors };
   delete nextErrors[key];
   return nextErrors;
-}
-
-function isStrictlyPositiveDecimal(value: string) {
-  return positivePlainDecimalPattern.test(value) && /[1-9]/.test(value);
-}
-
-function normalizedIntegerDigitCount(value: string) {
-  const integer = value.split(".", 1)[0]!.replace(/^0+/, "");
-  return integer.length;
 }
 
 export function TransactionFormDialog({
@@ -173,7 +159,7 @@ export function TransactionFormDialog({
   const [categoryId, setCategoryId] = useState("");
   const [selectedCategoryIdentity, setSelectedCategoryIdentity] =
     useState<SelectedReferenceIdentity | null>(null);
-  const [transactionDate, setTransactionDate] = useState(localDateValue);
+  const [transactionDate, setTransactionDate] = useState(localFinanceDate);
   const [note, setNote] = useState("");
   const [errors, setErrors] = useState<FormErrors>({});
   const [unavailableAccountLabels, setUnavailableAccountLabels] = useState(
@@ -347,7 +333,7 @@ export function TransactionFormDialog({
     const trimmedNote = note.trim();
     if (!isStrictlyPositiveDecimal(amount)) {
       nextErrors.amount = validationCopy.positiveAmount;
-    } else if (normalizedIntegerDigitCount(amount) > durableIntegerDigitsMax) {
+    } else if (exceedsDurableIntegerDigits(amount)) {
       nextErrors.amount = validationCopy.integerDigits;
     } else if (!selectedCurrency) {
       nextErrors.amount = validationCopy.currencyUnavailable;

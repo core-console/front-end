@@ -33,7 +33,7 @@ function validEffectiveAmount(
   );
 }
 
-export const settlementSourceSchema = z
+const settlementSourceSchema = z
   .union([
     CreditReturnResponse.refine(
       (item) =>

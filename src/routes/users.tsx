@@ -50,7 +50,7 @@ function StateTableRow({ children }: { children: ReactNode }) {
   );
 }
 
-export function UsersPage() {
+function UsersPage() {
   const currentUserQuery = useGetCurrentUser({
     query: {
       select: (response) => MeResponse.parse(response.data),

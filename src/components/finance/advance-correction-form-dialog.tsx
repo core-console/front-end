@@ -9,7 +9,6 @@ import {
 import { usePreviewFinanceAdvanceCorrection } from "@/api/generated/core-console";
 import {
   FinanceRequestDate,
-  ProblemDetails,
   type AccountResponse,
   type ParticipantResponse,
   type AdvanceCorrectionPreview,
@@ -23,11 +22,17 @@ import {
   parseCorrectionPreview,
 } from "./advance-correction";
 import { subtractExactDecimals } from "./finance-decimal";
+import {
+  exceedsDurableIntegerDigits,
+  isStrictlyPositiveDecimal,
+  unsignedDecimalPattern,
+} from "./finance-validation";
 import { CorrectionConsequences } from "./correction-consequences";
 import { useFinanceSubmissions } from "./finance-submission-context";
 import { useFinanceCreate } from "./use-finance-create";
 import { errorBody } from "./submission-evidence";
 import { buildAccountWorkflowLabels } from "./account-identity";
+import { problemFromValue } from "@/lib/problem-details";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -127,7 +132,7 @@ export function AdvanceCorrectionFormDialog({
       onRejected: async (problem) => {
         if (
           (dateOnly || cancellation) &&
-          ProblemDetails.safeParse(problem).data?.code ===
+          problemFromValue(problem)?.code ===
             "finance_advance_correction_preview_stale"
         )
           await refreshDependencies();
@@ -185,7 +190,7 @@ export function AdvanceCorrectionFormDialog({
     } catch (error) {
       if (active.current && journal.isCurrentNamespace())
         setError(
-          ProblemDetails.safeParse(errorBody(error)).data?.detail ??
+          problemFromValue(errorBody(error))?.detail ??
             "Correction preview is unavailable. Check the facts, refresh dependencies and request a complete preview. Your draft is preserved.",
         );
     }
@@ -218,10 +223,11 @@ export function AdvanceCorrectionFormDialog({
     const account = accounts.find((a) => a.id === fundingAccountId);
     const precision = source.amount.currency === "JPY" ? 0 : 2;
     const validMoney = (value: string, allowZero = false) =>
-      /^\d+(?:\.\d+)?$/.test(value) &&
-      (allowZero || /[1-9]/.test(value)) &&
+      (allowZero
+        ? unsignedDecimalPattern.test(value)
+        : isStrictlyPositiveDecimal(value)) &&
       (value.split(".")[1]?.length ?? 0) <= precision &&
-      value.split(".")[0]!.replace(/^0+/, "").length <= 131072;
+      !exceedsDurableIntegerDigits(value);
     if (!correctionText(reason) || [...correctionText(reason)].length > 500)
       invalid.reason = "Enter a reason of 1 to 500 characters.";
     if (

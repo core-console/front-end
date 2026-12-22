@@ -77,8 +77,7 @@ class BalanceAdjustmentHistoryMembership {
   }
 }
 
-export type BalanceAdjustmentHistorySnapshot =
-  BalanceAdjustmentHistoryMembership;
+type BalanceAdjustmentHistorySnapshot = BalanceAdjustmentHistoryMembership;
 
 export function captureBalanceAdjustmentHistoryMembership(
   queryClient: QueryClient,

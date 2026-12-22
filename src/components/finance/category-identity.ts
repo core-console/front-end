@@ -1,4 +1,6 @@
-export function categoryIdentityLabel(category: { id: string; name: string }) {
+import { locale, messages } from "@/lib/i18n";
+
+function categoryIdentityLabel(category: { id: string; name: string }) {
   return `${category.name}, Category ID ${category.id}`;
 }
 
@@ -17,4 +19,3 @@ export function categoryWorkflowLabel(
       : categoryIdentityLabel(category)
     : category.name;
 }
-import { locale, messages } from "@/lib/i18n";

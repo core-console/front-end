@@ -6,21 +6,14 @@ import {
   getListFinanceAccountsQueryKey,
   getListFinanceTransactionsQueryKey,
 } from "@/api/generated/core-console";
-import {
-  ProblemDetails,
-  type TransactionHistoryPageResponseOutput,
-} from "@/api/generated/schemas";
+import type { TransactionHistoryPageResponseOutput } from "@/api/generated/schemas";
 import { balanceAdjustmentReplacementKey } from "@/components/finance/balance-adjustment-replacement-lock";
+import { problemCode } from "@/lib/problem-details";
 
 const inFlight = new WeakMap<QueryClient, Map<string, Promise<void>>>();
 
 export function isMissingAdjustmentTransaction(error: unknown) {
-  const parsed = ProblemDetails.safeParse(
-    typeof error === "object" && error !== null && "info" in error
-      ? error.info
-      : undefined,
-  );
-  const code = parsed.success ? parsed.data.code : undefined;
+  const code = problemCode(error);
   return (
     code === "finance_transaction_not_found" ||
     (code !== "finance_account_not_found" &&

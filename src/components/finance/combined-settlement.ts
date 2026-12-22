@@ -3,11 +3,14 @@ import type {
   CombinedSettlementResponse,
 } from "@/api/generated/schemas";
 import { subtractExactDecimals } from "./finance-decimal";
+import {
+  isStrictlyPositiveDecimal as positive,
+  signedDecimalPattern,
+  unsignedDecimalPattern,
+} from "./finance-validation";
 
 export const equalDecimal = (left: string, right: string) =>
   /^0(?:\.0+)?$/.test(subtractExactDecimals(left, right));
-const positive = (value: string) =>
-  /^\d+(?:\.\d+)?$/.test(value) && /[1-9]/.test(value);
 
 // Validate retained composition without deriving or redistributing Allocations.
 export function validCombinedComposition(
@@ -49,7 +52,7 @@ export function validCombinedComposition(
       value.currency !== currency ||
       !positive(value.amount) ||
       row.remainingAfter.currency !== currency ||
-      !/^\d+(?:\.\d+)?$/.test(row.remainingAfter.amount) ||
+      !unsignedDecimalPattern.test(row.remainingAfter.amount) ||
       (earlier &&
         (earlier.advanceId !== row.advanceId ||
           earlier.sourceDate !== row.sourceDate ||
@@ -98,15 +101,16 @@ export function validCombinedPreview(
       draft.forgivenessAmount.amount,
     ) &&
     item.expense.currency === currency &&
-    /^\d+(?:\.\d+)?$/.test(item.expense.amount) &&
+    unsignedDecimalPattern.test(item.expense.amount) &&
     equalDecimal(item.expense.amount, draft.forgivenessAmount.amount) &&
     [item.outstandingBefore, item.outstandingAfter].every(
       (value) =>
-        value.currency === currency && /^\d+(?:\.\d+)?$/.test(value.amount),
+        value.currency === currency &&
+        unsignedDecimalPattern.test(value.amount),
     ) &&
     [item.receivingBalance, item.receivingBalanceAfter].every(
       (value) =>
-        value.currency === currency && /^-?\d+(?:\.\d+)?$/.test(value.amount),
+        value.currency === currency && signedDecimalPattern.test(value.amount),
     ) &&
     equalDecimal(
       subtractExactDecimals(

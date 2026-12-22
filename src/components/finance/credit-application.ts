@@ -3,8 +3,11 @@ import type {
   CreditApplicationResponse,
 } from "@/api/generated/schemas";
 import { subtractExactDecimals } from "./finance-decimal";
-const nonnegative = (value: string) => /^\d+(?:\.\d+)?$/.test(value);
-const positive = (value: string) => nonnegative(value) && /[1-9]/.test(value);
+import {
+  isStrictlyPositiveDecimal as positive,
+  unsignedDecimalPattern,
+} from "./finance-validation";
+const nonnegative = (value: string) => unsignedDecimalPattern.test(value);
 const equal = (left: string, right: string) =>
   /^0(?:\.0+)?$/.test(subtractExactDecimals(left, right));
 const add = (left: string, right: string) =>

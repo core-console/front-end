@@ -12,12 +12,16 @@ import { useFinanceCreate } from "./use-finance-create";
 import {
   CreateFinanceTransactionBody,
   FinanceRequestDate,
-  ProblemDetails,
   type AccountResponse,
   type CurrencyResponse,
   type FinanceTransactionResponseOutput,
 } from "@/api/generated/schemas";
 import { buildFinanceSearch } from "@/components/finance/finance-route-state";
+import {
+  exceedsDurableIntegerDigits,
+  isStrictlyPositiveDecimal,
+} from "@/components/finance/finance-validation";
+import { localFinanceDate } from "@/components/finance/overview-date";
 import {
   TransactionDependencyStatus,
   type TransactionDependencyQuery,
@@ -54,6 +58,7 @@ import {
   messages,
   type LocalizedMessage,
 } from "@/lib/i18n";
+import { problemCode, problemFromValue } from "@/lib/problem-details";
 
 type TransferField =
   | "amount"
@@ -110,29 +115,10 @@ type InternalTransferFormDialogProps = {
 const copy = messages.finance.transactions.internalTransfer;
 const errorsCopy = copy.errors;
 const validationCopy = messages.finance.transactions.formValidation;
-const positivePlainDecimalPattern = /^\d+(?:\.\d+)?$/;
-const durableIntegerDigitsMax = 131_072;
 const sourceTrackingStartDetail =
   "Transaction Date cannot be before the Source Account Tracking Start Date.";
 const destinationTrackingStartDetail =
   "Transaction Date cannot be before the Destination Account Tracking Start Date.";
-
-function localDateValue() {
-  const now = new Date();
-  return [
-    now.getFullYear(),
-    String(now.getMonth() + 1).padStart(2, "0"),
-    String(now.getDate()).padStart(2, "0"),
-  ].join("-");
-}
-
-function isStrictlyPositiveDecimal(value: string) {
-  return positivePlainDecimalPattern.test(value) && /[1-9]/.test(value);
-}
-
-function normalizedIntegerDigitCount(value: string) {
-  return value.split(".", 1)[0]!.replace(/^0+/, "").length;
-}
 
 function selectedIdentity(account: AccountResponse): SelectedAccountIdentity {
   return {
@@ -270,24 +256,12 @@ function trustedAccountQueryData(
   return { data: query.data, dataUpdatedAt: query.dataUpdatedAt };
 }
 
-function parseProblem(error: unknown) {
-  return ProblemDetails.safeParse(
-    typeof error === "object" && error !== null && "info" in error
-      ? error.info
-      : undefined,
-  );
-}
-
 function serverMessage(error: unknown) {
-  const result = parseProblem(error);
-  if (!result.success) return errorsCopy.failed;
-  if (
-    result.data.code === "database_unavailable" ||
-    result.data.code === "database_not_configured"
-  ) {
+  const code = problemCode(error);
+  if (code === "database_unavailable" || code === "database_not_configured") {
     return validationCopy.unavailable;
   }
-  if (result.data.code === "validation_error") return validationCopy.fields;
+  if (code === "validation_error") return validationCopy.fields;
   return errorsCopy.failed;
 }
 
@@ -328,7 +302,7 @@ export function InternalTransferFormDialog({
     useState<SelectedAccountIdentity | null>(null);
   const [amount, setAmount] = useState("");
   const [transactionDate, setTransactionDate] = useState(
-    initialDate ?? localDateValue,
+    initialDate ?? localFinanceDate,
   );
   const [note, setNote] = useState("");
   const [errors, setErrors] = useState<FormErrors>({});
@@ -532,10 +506,9 @@ export function InternalTransferFormDialog({
     {
       operation: "createFinanceTransaction",
       onRejected: async (problemValue, isCurrent) => {
-        const error = { info: problemValue };
-        const problem = parseProblem(error);
-        const code = problem.success ? problem.data.code : undefined;
-        const detail = problem.success ? problem.data.detail : undefined;
+        const problem = problemFromValue(problemValue);
+        const code = problem?.code;
+        const detail = problem?.detail;
         if (
           code === "validation_error" &&
           detail === transferCurrencyMismatchDetail
@@ -578,7 +551,7 @@ export function InternalTransferFormDialog({
           return;
         }
         submittingRef.current = false;
-        setServerError(serverMessage(error));
+        setServerError(serverMessage({ info: problemValue }));
       },
     },
   );
@@ -822,7 +795,7 @@ export function InternalTransferFormDialog({
     }
     if (!isStrictlyPositiveDecimal(amount)) {
       nextErrors.amount = validationCopy.positiveAmount;
-    } else if (normalizedIntegerDigitCount(amount) > durableIntegerDigitsMax) {
+    } else if (exceedsDurableIntegerDigits(amount)) {
       nextErrors.amount = validationCopy.integerDigits;
     } else if (!currency) {
       nextErrors.amount = validationCopy.currencyUnavailable;

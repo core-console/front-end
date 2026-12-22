@@ -4,10 +4,14 @@ import type {
   CreditReturnResponse,
 } from "@/api/generated/schemas";
 import { subtractExactDecimals } from "./finance-decimal";
+import {
+  isStrictlyPositiveDecimal as positive,
+  signedDecimalPattern,
+  unsignedDecimalPattern,
+} from "./finance-validation";
 
-const nonnegative = (value: string) => /^\d+(?:\.\d+)?$/.test(value);
-const signed = (value: string) => /^-?\d+(?:\.\d+)?$/.test(value);
-const positive = (value: string) => nonnegative(value) && /[1-9]/.test(value);
+const nonnegative = (value: string) => unsignedDecimalPattern.test(value);
+const signed = (value: string) => signedDecimalPattern.test(value);
 const equal = (left: string, right: string) =>
   /^0(?:\.0+)?$/.test(subtractExactDecimals(left, right));
 

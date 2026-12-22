@@ -1,4 +1,4 @@
-export type TransactionHistoryReturnIntent = {
+type TransactionHistoryReturnIntent = {
   filterKey: string;
   ledgerId: string;
   originKey: string;
