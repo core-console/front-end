@@ -1,14 +1,5 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  type ComponentProps,
-  type FormEvent,
-} from "react";
-import {
-  useGetFinanceParticipantPositions,
-  usePreviewFinanceSettlement,
-} from "@/api/generated/core-console";
+import { useState, type ComponentProps } from "react";
+import { useGetFinanceParticipantPositions } from "@/api/generated/core-console";
 import {
   CreditReturnPreview,
   FinanceRequestDate,
@@ -18,43 +9,36 @@ import {
   type CurrencyResponse,
   type ParticipantResponse,
 } from "@/api/generated/schemas";
-import { useFinanceCreate } from "./use-finance-create";
-import { useFinanceSubmissions } from "./finance-submission-context";
 import { validCreditReturnPreview } from "./credit-return";
 import { CreditApplicationOrigins } from "./credit-application-origins";
 import {
-  exceedsDurableIntegerDigits,
-  isStrictlyPositiveDecimal,
+  exceedsFinanceNoteLimit,
+  isValidAmountForCurrency,
   unsignedDecimalPattern,
 } from "./finance-validation";
 import { formatFinanceMoney } from "./finance-money";
 import { buildAccountWorkflowLabels } from "./account-identity";
-import { Button } from "@/components/ui/button";
+import { useCreditSettlementDialog } from "./use-credit-settlement-dialog";
+import {
+  CreditSettlementDialogActions,
+  CreditSettlementDialogFields,
+} from "./credit-settlement-dialog-parts";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
   NativeSelect,
   NativeSelectOption,
 } from "@/components/ui/native-select";
-import {
-  Field,
-  FieldGroup,
-  FieldSet,
-  FieldLegend,
-  FieldLabel,
-  FieldError,
-} from "@/components/ui/field";
+import { FieldGroup, FieldSet, FieldLegend } from "@/components/ui/field";
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
   DialogDescription,
-  DialogFooter,
 } from "@/components/ui/dialog";
 import { Alert, AlertTitle } from "@/components/ui/alert";
 
-type Draft = Extract<PreviewFinanceSettlementBody, { kind: "creditReturn" }>;
 export function CreditReturnFormDialog({
   ledgerId,
   accounts,
@@ -84,16 +68,6 @@ export function CreditReturnFormDialog({
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   });
   const [note, setNote] = useState("");
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [error, setError] = useState("");
-  const [refreshing, setRefreshing] = useState(false);
-  const [storedReview, setReview] = useState<{
-    draft: Draft;
-    preview: CreditReturnPreview;
-  } | null>(null);
-  const first = useRef<HTMLSelectElement>(null);
-  const confirm = useRef<HTMLButtonElement>(null);
-  const journal = useFinanceSubmissions();
   const paying = accounts.find((item) => item.id === accountId);
   const labels = buildAccountWorkflowLabels(accounts);
   const positions = useGetFinanceParticipantPositions(ledgerId, participantId, {
@@ -116,109 +90,80 @@ export function CreditReturnFormDialog({
   const available = positions.data?.find(
     (row) => row.currency === paying?.currency,
   )?.availableCredits;
-  const preview = usePreviewFinanceSettlement({ mutation: { retry: false } });
-  const create = useFinanceCreate(
-    (result) => {
-      if (
-        result.record.state === "resolved" &&
-        result.record.resolution.kind === "receipt" &&
-        result.record.resolution.receipt.outcome.kind === "created"
-      )
-        onConfirmed(
-          result.record.resolution.receipt.outcome.resource.id,
-          participantId,
-        );
-    },
+  const {
+    errors,
+    error,
+    refreshing,
+    first,
+    confirm,
+    create,
+    review,
+    locked,
+    busy,
+    previewPending,
+    journalReady,
+    edit,
+    showPreview,
+    refresh,
+    confirmReview,
+  } = useCreditSettlementDialog({
     ledgerId,
-    true,
-    { operation: "createFinanceSettlement" },
-  );
-  const review = create.rejected ? null : storedReview;
-  const locked = create.pending || create.unresolved;
-  const busy = locked || preview.isPending || refreshing;
-  useEffect(() => {
-    if (review) confirm.current?.focus();
-  }, [review]);
-  useEffect(() => {
-    if (create.rejected) first.current?.focus();
-  }, [create.rejected]);
-  function edit() {
-    create.edited();
-    setReview(null);
-    setErrors({});
-    setError("");
-  }
-  async function showPreview(event: FormEvent) {
-    event.preventDefault();
-    if (busy || !journal.isCurrentNamespace()) return;
-    setReview(null);
-    if (create.rejected) create.startAnother();
-    const invalid: Record<string, string> = {};
-    const unit = currencies.find((row) => row.code === paying?.currency);
-    if (
-      !participants.some(
-        (row) => row.id === participantId && row.ledgerId === ledgerId,
+    participantId,
+    onConfirmed,
+    idPrefix: "return",
+    validate: () => {
+      const invalid: Record<string, string> = {};
+      const unit = currencies.find((row) => row.code === paying?.currency);
+      if (
+        !participants.some(
+          (row) => row.id === participantId && row.ledgerId === ledgerId,
+        )
       )
-    )
-      invalid.participant =
-        "Choose a Participant in this Ledger. Archived Participants may resolve existing credit.";
-    if (!paying || paying.status !== "active" || !unit)
-      invalid.account = "Choose an active paying Account in this Ledger.";
-    if (
-      !FinanceRequestDate.safeParse(date).success ||
-      (paying && date < paying.trackingStartDate)
-    )
-      invalid.date =
-        "Enter a valid return date on or after the paying Account Tracking Start Date.";
-    if (
-      !isStrictlyPositiveDecimal(amount) ||
-      (amount.split(".")[1]?.length ?? 0) > (unit?.minorUnit ?? 0) ||
-      exceedsDurableIntegerDigits(amount)
-    )
-      invalid.amount =
-        "Enter a positive exact amount within the currency precision. Amounts are never rounded.";
-    // P strips Python whitespace before counting Unicode code points. Preserve
-    // the original text in the draft and durable command, including U+FEFF.
-    const normalizedNote = note.replace(
-      /^[\p{White_Space}\u001c-\u001f]+|[\p{White_Space}\u001c-\u001f]+$/gu,
-      "",
-    );
-    if ([...normalizedNote].length > 500)
-      invalid.note = "Enter a note of at most 500 characters.";
-    setErrors(invalid);
-    if (Object.keys(invalid).length) {
-      document.getElementById(`return-${Object.keys(invalid)[0]}`)?.focus();
-      return;
-    }
-    const parsed = PreviewFinanceSettlementBody.safeParse({
-      kind: "creditReturn",
-      participantId,
-      payingAccountId: accountId,
-      transactionDate: date,
-      amount: { amount, currency: paying!.currency },
-      note: note || null,
-    });
-    if (
-      !parsed.success ||
-      !("kind" in parsed.data) ||
-      parsed.data.kind !== "creditReturn"
-    )
-      return;
-    const draft = parsed.data;
-    setError("");
-    try {
-      const response = await preview.mutateAsync({ ledgerId, data: draft });
-      const result = CreditReturnPreview.refine((item) =>
+        invalid.participant =
+          "Choose a Participant in this Ledger. Archived Participants may resolve existing credit.";
+      if (!paying || paying.status !== "active" || !unit)
+        invalid.account = "Choose an active paying Account in this Ledger.";
+      if (
+        !FinanceRequestDate.safeParse(date).success ||
+        (paying && date < paying.trackingStartDate)
+      )
+        invalid.date =
+          "Enter a valid return date on or after the paying Account Tracking Start Date.";
+      if (!isValidAmountForCurrency(amount, unit?.minorUnit))
+        invalid.amount =
+          "Enter a positive exact amount within the currency precision. Amounts are never rounded.";
+      // P strips Python whitespace before counting Unicode code points. Preserve
+      // the original text in the draft and durable command, including U+FEFF.
+      if (exceedsFinanceNoteLimit(note))
+        invalid.note = "Enter a note of at most 500 characters.";
+      return invalid;
+    },
+    buildDraft: () => {
+      const parsed = PreviewFinanceSettlementBody.safeParse({
+        kind: "creditReturn",
+        participantId,
+        payingAccountId: accountId,
+        transactionDate: date,
+        amount: { amount, currency: paying!.currency },
+        note: note || null,
+      });
+      if (
+        !parsed.success ||
+        !("kind" in parsed.data) ||
+        parsed.data.kind !== "creditReturn"
+      )
+        return null;
+      return parsed.data;
+    },
+    validatePreview: (data, draft) =>
+      CreditReturnPreview.refine((item) =>
         validCreditReturnPreview(item, draft.amount, paying!),
-      ).parse(response.data);
-      if (journal.isCurrentNamespace()) setReview({ draft, preview: result });
-    } catch {
-      if (journal.isCurrentNamespace())
-        setError(
-          "Preview could not be loaded. Your return details are preserved. Refresh dependencies and check available credit, paying Account eligibility and credit Account Tracking Start Dates. Managed Accounts cannot pay returns. Nothing was confirmed.",
-        );
-    }
-  }
+      ).parse(data),
+    previewFailedMessage:
+      "Preview could not be loaded. Your return details are preserved. Refresh dependencies and check available credit, paying Account eligibility and credit Account Tracking Start Dates. Managed Accounts cannot pay returns. Nothing was confirmed.",
+    refetchRelated: () => (participantId ? [positions.refetch()] : []),
+    refreshDependencies,
+  });
   const fields = [
     {
       id: "participant",
@@ -358,19 +303,11 @@ export function CreditReturnFormDialog({
           <FieldSet disabled={busy}>
             <FieldLegend className="sr-only">Credit return details</FieldLegend>
             <FieldGroup>
-              {fields.map((field) => (
-                <Field key={field.id} data-invalid={!!errors[field.id]}>
-                  <FieldLabel htmlFor={`return-${field.id}`}>
-                    {field.label}
-                  </FieldLabel>
-                  {field.control}
-                  {errors[field.id] ? (
-                    <FieldError id={`return-${field.id}-error`}>
-                      {errors[field.id]}
-                    </FieldError>
-                  ) : null}
-                </Field>
-              ))}
+              <CreditSettlementDialogFields
+                idPrefix="return"
+                fields={fields}
+                errors={errors}
+              />
             </FieldGroup>
           </FieldSet>
           {paying ? (
@@ -453,53 +390,22 @@ export function CreditReturnFormDialog({
               />
             </section>
           ) : null}
-          <DialogFooter className="flex-wrap">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={busy}
-              onClick={() => {
-                edit();
-                setRefreshing(true);
-                void Promise.allSettled([
-                  refreshDependencies(),
-                  ...(participantId ? [positions.refetch()] : []),
-                ]).finally(() => setRefreshing(false));
-              }}
-            >
-              {refreshing ? "Refreshing…" : "Refresh dependencies"}
-            </Button>
-            <Button type="button" variant="outline" onClick={onClose}>
-              {locked ? "Close to recovery" : "Discard draft"}
-            </Button>
-            <Button type="submit" disabled={busy}>
-              {preview.isPending
-                ? "Loading preview…"
-                : create.rejected
-                  ? "Refresh preview"
-                  : "Preview credit return"}
-            </Button>
-            {review ? (
-              <Button
-                ref={confirm}
-                type="button"
-                disabled={busy || !journal.ready}
-                onClick={() =>
-                  void create.submit({
-                    operation: "createFinanceSettlement",
-                    workflow: "settlement",
-                    targetLedgerId: ledgerId,
-                    body: {
-                      ...review.draft,
-                      previewToken: review.preview.previewToken,
-                    },
-                  })
-                }
-              >
-                {create.pending ? "Confirming…" : "Confirm credit return"}
-              </Button>
-            ) : null}
-          </DialogFooter>
+          <CreditSettlementDialogActions
+            busy={busy}
+            locked={locked}
+            refreshing={refreshing}
+            previewPending={previewPending}
+            rejected={create.rejected}
+            pending={create.pending}
+            journalReady={journalReady}
+            reviewVisible={!!review}
+            previewLabel="Preview credit return"
+            confirmLabel="Confirm credit return"
+            confirmRef={confirm}
+            onRefresh={refresh}
+            onClose={onClose}
+            onConfirm={confirmReview}
+          />
         </form>
       </DialogContent>
     </Dialog>
