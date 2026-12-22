@@ -111,11 +111,10 @@ it("reviews authoritative reverse-order release without forgiveness and confirms
     within(dialog).getByRole("button", { name: "Confirm Correction" }),
   );
   await waitFor(() => expect(dialog).not.toBeInTheDocument());
-  expect(
-    await screen.findByRole("region", {
-      name: "Cash repayment Correction history",
-    }),
-  ).toHaveTextContent("Revision 1");
+  const history = await screen.findByRole("region", {
+    name: "Cash repayment Correction history",
+  });
+  await waitFor(() => expect(history).toHaveTextContent("Revision 1"));
   expect(creates).toBe(1);
 });
 
