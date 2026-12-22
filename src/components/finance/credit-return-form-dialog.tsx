@@ -22,6 +22,11 @@ import { useFinanceCreate } from "./use-finance-create";
 import { useFinanceSubmissions } from "./finance-submission-context";
 import { validCreditReturnPreview } from "./credit-return";
 import { CreditApplicationOrigins } from "./credit-application-origins";
+import {
+  exceedsDurableIntegerDigits,
+  isStrictlyPositiveDecimal,
+  unsignedDecimalPattern,
+} from "./finance-validation";
 import { formatFinanceMoney } from "./finance-money";
 import { buildAccountWorkflowLabels } from "./account-identity";
 import { Button } from "@/components/ui/button";
@@ -102,7 +107,7 @@ export function CreditReturnFormDialog({
               rows.every(
                 (row) =>
                   row.availableCredits.currency === row.currency &&
-                  /^\d+(?:\.\d+)?$/.test(row.availableCredits.amount),
+                  unsignedDecimalPattern.test(row.availableCredits.amount),
               ),
           )
           .parse(response.data),
@@ -166,10 +171,9 @@ export function CreditReturnFormDialog({
       invalid.date =
         "Enter a valid return date on or after the paying Account Tracking Start Date.";
     if (
-      !/^\d+(?:\.\d+)?$/.test(amount) ||
-      !/[1-9]/.test(amount) ||
+      !isStrictlyPositiveDecimal(amount) ||
       (amount.split(".")[1]?.length ?? 0) > (unit?.minorUnit ?? 0) ||
-      amount.split(".")[0]!.replace(/^0+/, "").length > 131072
+      exceedsDurableIntegerDigits(amount)
     )
       invalid.amount =
         "Enter a positive exact amount within the currency precision. Amounts are never rounded.";

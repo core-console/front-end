@@ -27,6 +27,10 @@ import {
 } from "./settlement-correction";
 import { correctionText } from "./advance-correction";
 import { equalDecimal } from "./combined-settlement";
+import {
+  exceedsDurableIntegerDigits,
+  unsignedDecimalPattern,
+} from "./finance-validation";
 import { SettlementCorrectionConsequences } from "./settlement-correction-consequences";
 import { useFinanceSubmissions } from "./finance-submission-context";
 import { errorBody } from "./submission-evidence";
@@ -261,11 +265,11 @@ export function SettlementCorrectionFormDialog({
           "Date precedes the receiving Account Tracking Start Date.";
     }
     const exact = (value: string, positive: boolean) =>
-      /^\d+(?:\.\d+)?$/.test(value) &&
+      unsignedDecimalPattern.test(value) &&
       (!positive || /[1-9]/.test(value)) &&
       (value.split(".")[1]?.length ?? 0) <=
         (source.amount.currency === "JPY" ? 0 : 2) &&
-      value.split(".")[0]!.replace(/^0+/, "").length <= 131072;
+      !exceedsDurableIntegerDigits(value);
     if (
       attribution &&
       !participants.some(

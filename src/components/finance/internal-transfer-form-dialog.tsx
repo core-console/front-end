@@ -19,6 +19,11 @@ import {
 } from "@/api/generated/schemas";
 import { buildFinanceSearch } from "@/components/finance/finance-route-state";
 import {
+  exceedsDurableIntegerDigits,
+  isStrictlyPositiveDecimal,
+} from "@/components/finance/finance-validation";
+import { localFinanceDate } from "@/components/finance/overview-date";
+import {
   TransactionDependencyStatus,
   type TransactionDependencyQuery,
 } from "@/components/finance/transaction-dependency-status";
@@ -110,29 +115,10 @@ type InternalTransferFormDialogProps = {
 const copy = messages.finance.transactions.internalTransfer;
 const errorsCopy = copy.errors;
 const validationCopy = messages.finance.transactions.formValidation;
-const positivePlainDecimalPattern = /^\d+(?:\.\d+)?$/;
-const durableIntegerDigitsMax = 131_072;
 const sourceTrackingStartDetail =
   "Transaction Date cannot be before the Source Account Tracking Start Date.";
 const destinationTrackingStartDetail =
   "Transaction Date cannot be before the Destination Account Tracking Start Date.";
-
-function localDateValue() {
-  const now = new Date();
-  return [
-    now.getFullYear(),
-    String(now.getMonth() + 1).padStart(2, "0"),
-    String(now.getDate()).padStart(2, "0"),
-  ].join("-");
-}
-
-function isStrictlyPositiveDecimal(value: string) {
-  return positivePlainDecimalPattern.test(value) && /[1-9]/.test(value);
-}
-
-function normalizedIntegerDigitCount(value: string) {
-  return value.split(".", 1)[0]!.replace(/^0+/, "").length;
-}
 
 function selectedIdentity(account: AccountResponse): SelectedAccountIdentity {
   return {
@@ -328,7 +314,7 @@ export function InternalTransferFormDialog({
     useState<SelectedAccountIdentity | null>(null);
   const [amount, setAmount] = useState("");
   const [transactionDate, setTransactionDate] = useState(
-    initialDate ?? localDateValue,
+    initialDate ?? localFinanceDate,
   );
   const [note, setNote] = useState("");
   const [errors, setErrors] = useState<FormErrors>({});
@@ -822,7 +808,7 @@ export function InternalTransferFormDialog({
     }
     if (!isStrictlyPositiveDecimal(amount)) {
       nextErrors.amount = validationCopy.positiveAmount;
-    } else if (normalizedIntegerDigitCount(amount) > durableIntegerDigitsMax) {
+    } else if (exceedsDurableIntegerDigits(amount)) {
       nextErrors.amount = validationCopy.integerDigits;
     } else if (!currency) {
       nextErrors.amount = validationCopy.currencyUnavailable;

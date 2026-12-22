@@ -16,6 +16,10 @@ import {
   type CurrencyResponse,
 } from "@/api/generated/schemas";
 import { buildAccountWorkflowLabels } from "./account-identity";
+import {
+  exceedsDurableIntegerDigits,
+  unsignedDecimalPattern,
+} from "./finance-validation";
 import { formatFinanceMoney } from "./finance-money";
 import { useFinanceCreate } from "./use-finance-create";
 import { useFinanceSubmissions } from "./finance-submission-context";
@@ -52,8 +56,8 @@ function today() {
 // Compare integer minor units: binary floating point must never decide share totals.
 function exactUnits(value: string, precision: number, allowZero = false) {
   if (
-    !/^\d+(?:\.\d+)?$/.test(value) ||
-    value.split(".")[0]!.replace(/^0+/, "").length > 131072 ||
+    !unsignedDecimalPattern.test(value) ||
+    exceedsDurableIntegerDigits(value) ||
     (value.split(".")[1]?.length ?? 0) > precision ||
     (!allowZero && !/[1-9]/.test(value))
   )

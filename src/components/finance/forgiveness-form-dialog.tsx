@@ -21,6 +21,10 @@ import {
 } from "@/api/generated/schemas";
 import { buildAccountWorkflowLabels } from "./account-identity";
 import { validCombinedPreview } from "./combined-settlement";
+import {
+  exceedsDurableIntegerDigits,
+  isStrictlyPositiveDecimal,
+} from "./finance-validation";
 import { settlementPreviewBody } from "./settlement-command-schema";
 import { formatFinanceMoney } from "./finance-money";
 import { subtractExactDecimals } from "./finance-decimal";
@@ -57,8 +61,6 @@ type ForgivenessDraft = Extract<
   PreviewFinanceSettlementBody,
   { kind: "forgiveness" | "combined" }
 >;
-const positiveDecimal = (value: string) =>
-  /^\d+(?:\.\d+)?$/.test(value) && /[1-9]/.test(value);
 const equalAmount = (left: string, right: string) =>
   /^0(?:\.0+)?$/.test(subtractExactDecimals(left, right));
 
@@ -139,7 +141,7 @@ export function ForgivenessFormDialog({
     (row) =>
       row.sourceDate <= date &&
       row.remaining.currency === currencyCode &&
-      positiveDecimal(row.remaining.amount),
+      isStrictlyPositiveDecimal(row.remaining.amount),
   );
   const capacity = eligible
     .filter((row) => selectedIds.includes(row.id))
@@ -201,9 +203,9 @@ export function ForgivenessFormDialog({
         invalid.receiving =
           "Choose an active receiving Account with an available currency.";
       if (
-        !positiveDecimal(cashAmount) ||
+        !isStrictlyPositiveDecimal(cashAmount) ||
         (cashAmount.split(".")[1]?.length ?? 0) > (currency?.minorUnit ?? 0) ||
-        cashAmount.split(".")[0]!.replace(/^0+/, "").length > 131072
+        exceedsDurableIntegerDigits(cashAmount)
       )
         invalid.cash =
           "Enter a positive exact cash amount within the currency precision. Amounts are never rounded.";
@@ -219,15 +221,15 @@ export function ForgivenessFormDialog({
       invalid.scope =
         "Select eligible outstanding Obligations. Remove unavailable selections explicitly or refresh dependencies to check current debt.";
     if (
-      !positiveDecimal(amount) ||
+      !isStrictlyPositiveDecimal(amount) ||
       (amount.split(".")[1]?.length ?? 0) > (currency?.minorUnit ?? 0) ||
-      amount.split(".")[0]!.replace(/^0+/, "").length > 131072
+      exceedsDurableIntegerDigits(amount)
     )
       invalid.amount =
         "Enter a positive exact amount within the currency precision. Amounts are never rounded.";
     else if (
       subtractExactDecimals(
-        combined && positiveDecimal(cashAmount)
+        combined && isStrictlyPositiveDecimal(cashAmount)
           ? subtractExactDecimals(capacity, cashAmount)
           : capacity,
         amount,
@@ -283,10 +285,10 @@ export function ForgivenessFormDialog({
           : ForgivenessPreview.refine(
               (item) =>
                 item.amount.currency === draft.amount.currency &&
-                positiveDecimal(item.amount.amount) &&
+                isStrictlyPositiveDecimal(item.amount.amount) &&
                 equalAmount(item.amount.amount, draft.amount.amount) &&
                 item.expense.currency === draft.amount.currency &&
-                positiveDecimal(item.expense.amount) &&
+                isStrictlyPositiveDecimal(item.expense.amount) &&
                 equalAmount(item.expense.amount, draft.amount.amount) &&
                 item.outstandingBefore.currency === draft.amount.currency &&
                 item.outstandingAfter.currency === draft.amount.currency &&
@@ -308,7 +310,7 @@ export function ForgivenessFormDialog({
                     row.sourceDate <= draft.transactionDate &&
                     row.forgiven.currency === draft.amount.currency &&
                     row.remainingAfter.currency === draft.amount.currency &&
-                    positiveDecimal(row.forgiven.amount) &&
+                    isStrictlyPositiveDecimal(row.forgiven.amount) &&
                     /^\d+(?:\.\d+)?$/.test(row.remainingAfter.amount),
                 ) &&
                 equalAmount(

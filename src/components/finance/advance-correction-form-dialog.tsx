@@ -23,6 +23,11 @@ import {
   parseCorrectionPreview,
 } from "./advance-correction";
 import { subtractExactDecimals } from "./finance-decimal";
+import {
+  exceedsDurableIntegerDigits,
+  isStrictlyPositiveDecimal,
+  unsignedDecimalPattern,
+} from "./finance-validation";
 import { CorrectionConsequences } from "./correction-consequences";
 import { useFinanceSubmissions } from "./finance-submission-context";
 import { useFinanceCreate } from "./use-finance-create";
@@ -218,10 +223,11 @@ export function AdvanceCorrectionFormDialog({
     const account = accounts.find((a) => a.id === fundingAccountId);
     const precision = source.amount.currency === "JPY" ? 0 : 2;
     const validMoney = (value: string, allowZero = false) =>
-      /^\d+(?:\.\d+)?$/.test(value) &&
-      (allowZero || /[1-9]/.test(value)) &&
+      (allowZero
+        ? unsignedDecimalPattern.test(value)
+        : isStrictlyPositiveDecimal(value)) &&
       (value.split(".")[1]?.length ?? 0) <= precision &&
-      value.split(".")[0]!.replace(/^0+/, "").length <= 131072;
+      !exceedsDurableIntegerDigits(value);
     if (!correctionText(reason) || [...correctionText(reason)].length > 500)
       invalid.reason = "Enter a reason of 1 to 500 characters.";
     if (

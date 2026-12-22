@@ -24,6 +24,10 @@ import {
   type MoneyResponse,
 } from "@/api/generated/schemas";
 import { buildAccountWorkflowLabels } from "./account-identity";
+import {
+  exceedsDurableIntegerDigits,
+  isStrictlyPositiveDecimal,
+} from "./finance-validation";
 import { formatFinanceMoney } from "./finance-money";
 import { subtractExactDecimals } from "./finance-decimal";
 import { useFinanceCreate } from "./use-finance-create";
@@ -68,10 +72,9 @@ function sameMoney(left: MoneyResponse, right: MoneyResponse) {
 }
 function positiveExactAmount(value: string, minorUnit: number) {
   return (
-    /^\d+(?:\.\d+)?$/.test(value) &&
-    /[1-9]/.test(value) &&
+    isStrictlyPositiveDecimal(value) &&
     (value.split(".")[1]?.length ?? 0) <= minorUnit &&
-    value.split(".")[0]!.replace(/^0+/, "").length <= 131072
+    !exceedsDurableIntegerDigits(value)
   );
 }
 export function RepaymentFormDialog({

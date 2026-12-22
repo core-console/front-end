@@ -44,6 +44,10 @@ import {
   useBalanceAdjustmentReplacementPending,
 } from "@/components/finance/balance-adjustment-replacement-lock";
 import { subtractExactDecimals } from "@/components/finance/finance-decimal";
+import {
+  exceedsDurableIntegerDigits,
+  signedDecimalPattern,
+} from "@/components/finance/finance-validation";
 import { formatFinanceMoney } from "@/components/finance/finance-money";
 import {
   getTransactionDeletion,
@@ -116,9 +120,6 @@ const validationCopy =
 const conflictCopy = messages.finance.transactions.balanceAdjustment.conflicts;
 const problemsCopy = messages.finance.transactions.balanceAdjustment.problems;
 
-const decimal = /^-?\d+(?:\.\d+)?$/;
-const durableIntegerDigitsMax = 131_072;
-
 function status(error: unknown) {
   return typeof error === "object" && error !== null && "status" in error
     ? error.status
@@ -137,9 +138,6 @@ function validDate(value: string, account: AccountResponse | undefined) {
     FinanceRequestDate.safeParse(value).success &&
     (!account || value >= account.trackingStartDate)
   );
-}
-function normalizedIntegerDigitCount(value: string) {
-  return value.replace(/^-/, "").split(".", 1)[0]!.replace(/^0+/, "").length;
 }
 function natureText(nature: "asset" | "liability") {
   return nature === "asset" ? sharedCopy.asset : sharedCopy.liability;
@@ -780,8 +778,8 @@ function EditForm({
       item.code === authoritativeContext?.derivedComparisonBalance.currency,
   );
   const validTarget =
-    decimal.test(targetBalance) &&
-    normalizedIntegerDigitCount(targetBalance) <= durableIntegerDigitsMax &&
+    signedDecimalPattern.test(targetBalance) &&
+    !exceedsDurableIntegerDigits(targetBalance) &&
     Boolean(currency) &&
     (targetBalance.split(".")[1]?.length ?? 0) <= (currency?.minorUnit ?? -1);
   const preview =
@@ -1030,11 +1028,9 @@ function EditForm({
     } else if (selected && transactionDate < selected.trackingStartDate) {
       nextErrors.transactionDate = validationCopy.trackingDate;
     }
-    if (!decimal.test(targetBalance)) {
+    if (!signedDecimalPattern.test(targetBalance)) {
       nextErrors.targetBalance = validationCopy.targetFormat;
-    } else if (
-      normalizedIntegerDigitCount(targetBalance) > durableIntegerDigitsMax
-    ) {
+    } else if (exceedsDurableIntegerDigits(targetBalance)) {
       nextErrors.targetBalance = validationCopy.targetIntegerDigits;
     } else if (!authoritativeContext) {
       nextErrors.targetBalance = validationCopy.freshContextRequired;

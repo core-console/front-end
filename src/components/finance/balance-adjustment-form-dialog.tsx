@@ -17,7 +17,12 @@ import {
   type CurrencyResponse,
 } from "@/api/generated/schemas";
 import { subtractExactDecimals } from "@/components/finance/finance-decimal";
+import {
+  exceedsDurableIntegerDigits,
+  signedDecimalPattern,
+} from "@/components/finance/finance-validation";
 import { formatFinanceMoney } from "@/components/finance/finance-money";
+import { localFinanceDate } from "@/components/finance/overview-date";
 import { buildWorkflowReferenceLabels } from "@/components/finance/transaction-form-identity";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -100,22 +105,6 @@ const sharedCopy = copy.shared;
 const validationCopy = copy.validation;
 const conflictCopy = copy.conflicts;
 const problemsCopy = copy.problems;
-
-const signedPlainDecimalPattern = /^-?\d+(?:\.\d+)?$/;
-const durableIntegerDigitsMax = 131_072;
-
-function localDateValue() {
-  const now = new Date();
-  return [
-    now.getFullYear(),
-    String(now.getMonth() + 1).padStart(2, "0"),
-    String(now.getDate()).padStart(2, "0"),
-  ].join("-");
-}
-
-function normalizedIntegerDigitCount(value: string) {
-  return value.replace(/^-/, "").split(".", 1)[0]!.replace(/^0+/, "").length;
-}
 
 function transactionDateError(
   value: string,
@@ -282,7 +271,7 @@ export function BalanceAdjustmentFormDialog({
         : null,
     );
   const [transactionDate, setTransactionDate] = useState(
-    initialDate ?? localDateValue,
+    initialDate ?? localFinanceDate,
   );
   const [targetBalance, setTargetBalance] = useState("");
   const [note, setNote] = useState("");
@@ -429,8 +418,8 @@ export function BalanceAdjustmentFormDialog({
       )
     : undefined;
   const targetIsValid =
-    signedPlainDecimalPattern.test(targetBalance) &&
-    normalizedIntegerDigitCount(targetBalance) <= durableIntegerDigitsMax &&
+    signedDecimalPattern.test(targetBalance) &&
+    !exceedsDurableIntegerDigits(targetBalance) &&
     Boolean(currency) &&
     (targetBalance.split(".")[1]?.length ?? 0) <= (currency?.minorUnit ?? -1);
   const previewAmount =
@@ -786,11 +775,9 @@ export function BalanceAdjustmentFormDialog({
     }
     const dateError = transactionDateError(transactionDate, selectedAccount);
     if (dateError) nextErrors.transactionDate = dateError;
-    if (!signedPlainDecimalPattern.test(targetBalance)) {
+    if (!signedDecimalPattern.test(targetBalance)) {
       nextErrors.targetBalance = validationCopy.targetFormat;
-    } else if (
-      normalizedIntegerDigitCount(targetBalance) > durableIntegerDigitsMax
-    ) {
+    } else if (exceedsDurableIntegerDigits(targetBalance)) {
       nextErrors.targetBalance = validationCopy.targetIntegerDigits;
     } else if (!context) {
       nextErrors.targetBalance = validationCopy.freshContextRequired;

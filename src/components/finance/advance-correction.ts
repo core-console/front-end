@@ -36,6 +36,7 @@ import {
 import { advanceObligations } from "./advance-source";
 import { validCorrectionReturns } from "./correction-return-facts";
 import { subtractExactDecimals } from "./finance-decimal";
+import { signedDecimalPattern } from "./finance-validation";
 export const correctionEqual = (a: string, b: string) =>
   /^0(?:\.0+)?$/.test(subtractExactDecimals(a, b));
 const sum = (values: string[]) =>
@@ -48,7 +49,7 @@ const sum = (values: string[]) =>
     "0",
   );
 const zero = (value: string) => correctionEqual(value, "0");
-const signed = (value: string) => /^-?\d+(?:\.\d+)?$/.test(value);
+const signed = (value: string) => signedDecimalPattern.test(value);
 function validPlan(plan: AdvanceCorrectionPreview, ledgerId: string) {
   const cancelled = plan.after.cancelled === true;
   const dateCorrection =

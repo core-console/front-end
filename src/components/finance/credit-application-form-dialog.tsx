@@ -22,6 +22,10 @@ import {
 import { useFinanceSubmissions } from "./finance-submission-context";
 import { useFinanceCreate } from "./use-finance-create";
 import { subtractExactDecimals } from "./finance-decimal";
+import {
+  exceedsDurableIntegerDigits,
+  isStrictlyPositiveDecimal,
+} from "./finance-validation";
 import { formatFinanceMoney } from "./finance-money";
 import { SettlementAllocations } from "./settlement-allocations";
 import { CreditApplicationOrigins } from "./credit-application-origins";
@@ -56,8 +60,6 @@ type Draft = Extract<
   PreviewFinanceSettlementBody,
   { kind: "creditApplication" }
 >;
-const positive = (value: string) =>
-  /^\d+(?:\.\d+)?$/.test(value) && /[1-9]/.test(value);
 export function CreditApplicationFormDialog({
   ledgerId,
   participants,
@@ -135,7 +137,7 @@ export function CreditApplicationFormDialog({
     (row) =>
       row.sourceDate <= date &&
       row.remaining.currency === currency &&
-      positive(row.remaining.amount),
+      isStrictlyPositiveDecimal(row.remaining.amount),
   );
   const unavailable = ids.filter(
     (id) => !eligible.some((row) => row.id === id),
@@ -205,9 +207,9 @@ export function CreditApplicationFormDialog({
       invalid.scope =
         "Select eligible outstanding Obligations. Remove unavailable selections explicitly or refresh dependencies.";
     if (
-      !positive(amount) ||
+      !isStrictlyPositiveDecimal(amount) ||
       (amount.split(".")[1]?.length ?? 0) > (unit?.minorUnit ?? 0) ||
-      amount.split(".")[0]!.replace(/^0+/, "").length > 131072
+      exceedsDurableIntegerDigits(amount)
     )
       invalid.amount =
         "Enter a positive exact amount within the currency precision. Amounts are never rounded.";
