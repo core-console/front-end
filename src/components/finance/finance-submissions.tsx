@@ -112,6 +112,10 @@ const namespaceKey = (namespace: SubmissionNamespace | null) =>
   namespace ? `${namespace.apiBaseUrl}|${namespace.ownerId}` : "";
 const submissionToken = (record: FinanceSubmission) =>
   JSON.stringify([record.apiBaseUrl, record.ownerId, record.submissionId]);
+type RunningSubmission = {
+  task: Promise<void>;
+  kind: "lookup" | "retry" | "other";
+};
 const messageFor = (error: unknown, localized = false) =>
   error instanceof SubmissionRecoveryError
     ? localized
@@ -159,7 +163,7 @@ export function FinanceSubmissionsProvider({ children }: PropsWithChildren) {
     >;
   }>({ key: "", records: [], storageError: null, messages: {} });
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
-  const running = useRef(new Map<string, Promise<void>>());
+  const running = useRef(new Map<string, RunningSubmission>());
   const matches = useCallback(
     (owner: SubmissionNamespace) => {
       const current = queryClient.getQueryData<
@@ -1014,12 +1018,23 @@ export function FinanceSubmissionsProvider({ children }: PropsWithChildren) {
   });
 
   const run = useCallback(
-    (record: FinanceSubmission, action: () => Promise<void>) => {
+    (
+      record: FinanceSubmission,
+      action: () => Promise<void>,
+      kind: RunningSubmission["kind"] = "other",
+    ) => {
       const token = submissionToken(record);
       const existing = running.current.get(token);
-      if (existing) return existing;
+      // Automatic lookups and ordinary actions coalesce with whatever is
+      // already running. An explicit retry coalesces only with another retry
+      // and otherwise chains behind the current task as its own intent.
+      if (existing && (kind !== "retry" || existing.kind === "retry"))
+        return existing.task;
       const task = Promise.resolve()
-        .then(action)
+        .then(async () => {
+          if (existing) await existing.task;
+          await action();
+        })
         .catch((error: unknown) => {
           showMessage(
             record,
@@ -1027,10 +1042,11 @@ export function FinanceSubmissionsProvider({ children }: PropsWithChildren) {
           );
         })
         .finally(() => {
-          running.current.delete(token);
+          if (running.current.get(token)?.task === task)
+            running.current.delete(token);
           setBusy(new Set(running.current.keys()));
         });
-      running.current.set(token, task);
+      running.current.set(token, { task, kind });
       setBusy(new Set(running.current.keys()));
       return task;
     },
@@ -1192,51 +1208,56 @@ export function FinanceSubmissionsProvider({ children }: PropsWithChildren) {
         lookup,
         retry: async (record) => {
           // Preserve an explicit click racing a recovery read. Waiting does
-          // not grant execution intent to the automatic lookup itself.
-          await running.current.get(submissionToken(record));
-          return run(record, async () => {
-            await withSubmissionLock(
-              record,
-              async () => {
-                const result =
-                  record.operation === "createFinanceSettlementCorrection"
-                    ? await receiptCorrectionRetry.mutateAsync({
-                        ledgerId: record.targetLedgerId,
-                        record,
-                      })
-                    : record.operation === "createFinanceAdvanceCorrection"
-                      ? await correctionRetry.mutateAsync({
+          // not grant execution intent to the automatic lookup itself:
+          // run() registers the retry as its own task before any lookup can
+          // start, chaining it behind an already-running read.
+          return run(
+            record,
+            async () => {
+              await withSubmissionLock(
+                record,
+                async () => {
+                  const result =
+                    record.operation === "createFinanceSettlementCorrection"
+                      ? await receiptCorrectionRetry.mutateAsync({
                           ledgerId: record.targetLedgerId,
                           record,
                         })
-                      : record.operation === "createFinanceTransaction"
-                        ? await transactionRetry.mutateAsync({
+                      : record.operation === "createFinanceAdvanceCorrection"
+                        ? await correctionRetry.mutateAsync({
                             ledgerId: record.targetLedgerId,
                             record,
                           })
-                        : record.operation === "createBalanceAdjustment"
-                          ? await adjustmentRetry.mutateAsync({
+                        : record.operation === "createFinanceTransaction"
+                          ? await transactionRetry.mutateAsync({
                               ledgerId: record.targetLedgerId,
                               record,
                             })
-                          : record.operation === "createFinanceSettlement"
-                            ? await settlementRetry.mutateAsync({
+                          : record.operation === "createBalanceAdjustment"
+                            ? await adjustmentRetry.mutateAsync({
                                 ledgerId: record.targetLedgerId,
                                 record,
                               })
-                            : record.operation === "createFinanceAdvance"
-                              ? await advanceRetry.mutateAsync({
+                            : record.operation === "createFinanceSettlement"
+                              ? await settlementRetry.mutateAsync({
                                   ledgerId: record.targetLedgerId,
                                   record,
                                 })
-                              : await dispatch(record);
-                if (result.message) showMessage(record, result.message);
-                // Uncertain original-key retries and outcome checks may overlap:
-                // backend idempotency and retained evidence own convergence.
-              },
-              "retry",
-            );
-          });
+                              : record.operation === "createFinanceAdvance"
+                                ? await advanceRetry.mutateAsync({
+                                    ledgerId: record.targetLedgerId,
+                                    record,
+                                  })
+                                : await dispatch(record);
+                  if (result.message) showMessage(record, result.message);
+                  // Uncertain original-key retries and outcome checks may overlap:
+                  // backend idempotency and retained evidence own convergence.
+                },
+                "retry",
+              );
+            },
+            "retry",
+          );
         },
         acknowledge: (record) =>
           run(record, async () => {

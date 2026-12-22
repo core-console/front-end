@@ -548,7 +548,13 @@ it.each(["created", "noChange"] as const)(
     const retry = await screen.findByRole("button", {
       name: "重试原始提交",
     });
-    await waitFor(() => expect(retry).toBeEnabled());
+    // Recovery lookup runs automatically after navigation and disables the
+    // recovery actions while it settles. Wait for its visible failure before
+    // clicking retry so the explicit action cannot land on a disabled button.
+    expect(
+      await screen.findByText("无法完成恢复。请再次查询结果，原始提交已保留。"),
+    ).toBeVisible();
+    expect(retry).toBeEnabled();
     fireEvent.click(retry);
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "确认结果" })).toBeEnabled(),
