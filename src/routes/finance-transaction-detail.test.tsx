@@ -34,6 +34,12 @@ import type {
 import { clearTransactionHistoryReturn } from "@/components/finance/transaction-history-return";
 import { server } from "@/mocks/server";
 import { renderRoute } from "@/test/render";
+import {
+  findHistoryRow,
+  getHistoryRow,
+  transactionKindCell,
+  type TransactionKind,
+} from "@/test/transaction-history";
 
 const ledgerId = "11111111-1111-4111-8111-111111111111";
 const otherLedgerId = "55555555-5555-4555-8555-555555555555";
@@ -203,13 +209,6 @@ function mockEditReferences() {
   );
 }
 
-const kindLabel = {
-  balanceAdjustment: "Balance Adjustment",
-  expense: "支出",
-  income: "收入",
-  internalTransfer: "Internal Transfer",
-} as const;
-
 function editActionName(
   kind: "Income" | "Expense" | "Internal Transfer" | "Balance Adjustment",
 ) {
@@ -258,30 +257,9 @@ function findStatusText(text: string) {
   return screen.findByText(statusTextMatcher(text));
 }
 
-function getHistoryRow(kind: keyof typeof kindLabel, date: string, id: string) {
-  return screen.getByRole("row", {
-    name: `${kindLabel[kind]}，${date}，Transaction ID ${id}`,
-  });
-}
-
-function transactionKindCell(row: HTMLElement) {
-  return within(row).getAllByRole("cell")[1]!;
-}
-
-async function findHistoryRow(
-  kind: keyof typeof kindLabel,
-  date: string,
-  id?: string,
-) {
-  const name = id
-    ? `${kindLabel[kind]}，${date}，Transaction ID ${id}`
-    : new RegExp(`^${kindLabel[kind]}，${date}，Transaction ID `);
-  return screen.findByRole("row", { name }, { timeout: 5_000 });
-}
-
 async function openHistoryMenu(
   user: ReturnType<typeof userEvent.setup>,
-  kind: keyof typeof kindLabel,
+  kind: TransactionKind,
   date: string,
   id: string,
 ) {
@@ -296,7 +274,7 @@ async function openHistoryMenu(
 
 async function chooseHistoryAction(
   user: ReturnType<typeof userEvent.setup>,
-  kind: keyof typeof kindLabel,
+  kind: TransactionKind,
   date: string,
   id: string,
   action: "编辑" | "删除",
