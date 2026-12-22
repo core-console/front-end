@@ -1,20 +1,15 @@
 import { useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router";
-import { z } from "zod";
+import { Link } from "react-router";
 import { useIsMutating } from "@tanstack/react-query";
 import {
-  useListFinanceAccounts,
-  useListFinanceParticipants,
-  useListFinanceCurrencies,
   useListFinanceParticipantSettlements,
   useListFinanceSettlementCorrections,
   useGetFinanceSettlement,
 } from "@/api/generated/core-console";
 import {
-  AccountResponse,
-  ParticipantResponse,
-  CurrencyResponse,
   SettlementHistorySummary,
+  type AccountResponse,
+  type ParticipantResponse,
 } from "@/api/generated/schemas";
 import { SettlementCorrectionFormDialog } from "./settlement-correction-form-dialog";
 import { SettlementCancellationDialog } from "./settlement-cancellation-dialog";
@@ -35,11 +30,17 @@ import { ParticipantCredits } from "./participant-credits";
 import { SettlementAllocations } from "./settlement-allocations";
 import { parseSettlementSource } from "./settlement-source";
 import { formatFinanceMoney } from "./finance-money";
-import { Field, FieldLabel } from "@/components/ui/field";
 import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+  FinanceDestinationAddressedAlert,
+  FinanceDestinationDependencyStatus,
+  FinanceDestinationRetainedNotice,
+  FinanceParticipantSelector,
+} from "./finance-destination-shared";
+import {
+  useFinanceDestinationAddressing,
+  useFinanceDestinationDependencies,
+  useFinanceDestinationGuard,
+} from "./use-finance-destination-dependencies";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertTitle } from "@/components/ui/alert";
 import {
@@ -687,55 +688,16 @@ export function RepaymentsDestination({ ledgerId }: { ledgerId: string }) {
   const forgivenessTrigger = useRef<HTMLButtonElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const confirmed = useRef(false);
-  const [params, setParams] = useSearchParams();
-  const journal = useFinanceSubmissions();
-  const pending =
-    useIsMutating({ mutationKey: ["createFinanceSettlement"] }) > 0;
-  const retained = journal.records.some(
-    (record) =>
-      record.operation === "createFinanceSettlement" &&
-      record.targetLedgerId === ledgerId &&
-      record.state === "unresolved",
+  const { parseAddress, setParams } = useFinanceDestinationAddressing();
+  const person = parseAddress("participant_id");
+  const settlement = parseAddress("settlement_id");
+  const { accounts, participants, currencies, ready, selected, refresh } =
+    useFinanceDestinationDependencies(ledgerId, person.id);
+  const { retained, unavailable } = useFinanceDestinationGuard(
+    ledgerId,
+    "createFinanceSettlement",
+    ready,
   );
-  function address(name: string) {
-    const values = params.getAll(name);
-    if (!values.length) return { valid: true, id: undefined };
-    const parsed = z.uuid().safeParse(values.length === 1 ? values[0] : "");
-    return {
-      valid: parsed.success,
-      id: parsed.success ? parsed.data : undefined,
-    };
-  }
-  const person = address("participant_id");
-  const settlement = address("settlement_id");
-  const accounts = useListFinanceAccounts(ledgerId, {
-    query: {
-      select: (response) => AccountResponse.array().parse(response.data),
-    },
-  });
-  const participants = useListFinanceParticipants(ledgerId, {
-    query: {
-      select: (response) =>
-        ParticipantResponse.array()
-          .refine((items) => items.every((item) => item.ledgerId === ledgerId))
-          .parse(response.data),
-    },
-  });
-  const currencies = useListFinanceCurrencies({
-    query: {
-      select: (response) => CurrencyResponse.array().parse(response.data),
-    },
-  });
-  const ready =
-    accounts.isSuccess && participants.isSuccess && currencies.isSuccess;
-  const selected = participants.data?.find((item) => item.id === person.id);
-  const refresh = async () => {
-    await Promise.allSettled([
-      accounts.refetch(),
-      participants.refetch(),
-      currencies.refetch(),
-    ]);
-  };
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <p className="text-sm text-muted-foreground">
@@ -752,13 +714,7 @@ export function RepaymentsDestination({ ledgerId }: { ledgerId: string }) {
         <Button
           ref={returnTrigger}
           variant="outline"
-          disabled={
-            !ready ||
-            !journal.ready ||
-            !journal.recoveryLoaded ||
-            pending ||
-            retained
-          }
+          disabled={unavailable}
           onClick={() => {
             confirmed.current = false;
             setReturnOpen(true);
@@ -769,13 +725,7 @@ export function RepaymentsDestination({ ledgerId }: { ledgerId: string }) {
         <Button
           ref={creditTrigger}
           variant="outline"
-          disabled={
-            !ready ||
-            !journal.ready ||
-            !journal.recoveryLoaded ||
-            pending ||
-            retained
-          }
+          disabled={unavailable}
           onClick={() => {
             confirmed.current = false;
             setCreditOpen(true);
@@ -785,13 +735,7 @@ export function RepaymentsDestination({ ledgerId }: { ledgerId: string }) {
         </Button>
         <Button
           ref={trigger}
-          disabled={
-            !ready ||
-            !journal.ready ||
-            !journal.recoveryLoaded ||
-            pending ||
-            retained
-          }
+          disabled={unavailable}
           onClick={() => {
             confirmed.current = false;
             setOpen(true);
@@ -802,13 +746,7 @@ export function RepaymentsDestination({ ledgerId }: { ledgerId: string }) {
         <Button
           ref={forgivenessTrigger}
           variant="outline"
-          disabled={
-            !ready ||
-            !journal.ready ||
-            !journal.recoveryLoaded ||
-            pending ||
-            retained
-          }
+          disabled={unavailable}
           onClick={() => {
             confirmed.current = false;
             setForgivenessOpen(true);
@@ -819,13 +757,7 @@ export function RepaymentsDestination({ ledgerId }: { ledgerId: string }) {
         <Button
           ref={combinedTrigger}
           variant="outline"
-          disabled={
-            !ready ||
-            !journal.ready ||
-            !journal.recoveryLoaded ||
-            pending ||
-            retained
-          }
+          disabled={unavailable}
           onClick={() => {
             confirmed.current = false;
             setCombinedOpen(true);
@@ -837,60 +769,39 @@ export function RepaymentsDestination({ ledgerId }: { ledgerId: string }) {
           Refresh dependencies
         </Button>
       </div>
-      {!ready &&
-      !accounts.isError &&
-      !participants.isError &&
-      !currencies.isError ? (
-        <p role="status">Loading repayment dependencies…</p>
-      ) : null}
-      {accounts.isError || participants.isError || currencies.isError ? (
-        <Alert variant="destructive">
-          <AlertTitle>
-            Repayment dependencies could not be loaded. Refresh dependencies to
-            try again.
-          </AlertTitle>
-        </Alert>
-      ) : null}
-      {retained ? (
-        <p role="status">
-          Resolve the retained Settlement in Finance recovery before recording
-          another Settlement in this Ledger.
-        </p>
-      ) : null}
+      <FinanceDestinationDependencyStatus
+        loading={
+          !ready &&
+          !accounts.isError &&
+          !participants.isError &&
+          !currencies.isError
+        }
+        failed={accounts.isError || participants.isError || currencies.isError}
+        loadingMessage="Loading repayment dependencies…"
+        errorMessage="Repayment dependencies could not be loaded. Refresh dependencies to try again."
+      />
+      <FinanceDestinationRetainedNotice
+        retained={retained}
+        entity="Settlement"
+      />
       {participants.data ? (
-        <Field>
-          <FieldLabel htmlFor="repayment-history-participant">
-            Inspect Participant repayments
-          </FieldLabel>
-          <NativeSelect
-            id="repayment-history-participant"
-            value={selected?.id ?? ""}
-            onChange={(event) => {
-              const next = new URLSearchParams({ ledger: ledgerId });
-              if (event.target.value)
-                next.set("participant_id", event.target.value);
-              setParams(next);
-            }}
-          >
-            <NativeSelectOption value="">Choose Participant</NativeSelectOption>
-            {participants.data.map((item) => (
-              <NativeSelectOption key={item.id} value={item.id}>
-                {item.name} ({item.status}) · {item.id}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </Field>
+        <FinanceParticipantSelector
+          id="repayment-history-participant"
+          label="Inspect Participant repayments"
+          ledgerId={ledgerId}
+          participants={participants.data}
+          selectedId={selected?.id}
+          setSearchParams={setParams}
+        />
       ) : null}
-      {!person.valid ||
-      !settlement.valid ||
-      (person.id && participants.isSuccess && !selected) ? (
-        <Alert variant="destructive">
-          <AlertTitle>
-            The addressed Participant or Settlement is unavailable in this
-            Ledger. Choose a valid Participant to continue.
-          </AlertTitle>
-        </Alert>
-      ) : null}
+      <FinanceDestinationAddressedAlert
+        invalid={
+          !person.valid ||
+          !settlement.valid ||
+          !!(person.id && participants.isSuccess && !selected)
+        }
+        entity="Settlement"
+      />
       {person.valid &&
       settlement.valid &&
       settlement.id &&
