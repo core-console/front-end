@@ -1,12 +1,12 @@
 # UI-02 T08 desktop reconciliation integration acceptance
 
-> **Historical acceptance record.** This note preserves the UI-02 T08 validation evidence captured before issue #85. The #85 follow-up later changed exceptional Transaction history rendering: Money wraps at grouping boundaries where possible while preserving exact digits, sign, decimal fraction, currency, and right alignment, and Category takes priority over the note excerpt when space is tight. Current rules are in the [interaction specification](finance-v1-frontend-interaction-spec.md) sections 10.1 and 15.3; see the [Finance integration status](../README.md#finance-integration-status) for current repository guidance.
+> **Archived non-authoritative history.** This note preserves the UI-02 T08 validation evidence captured before issue #85. The #85 follow-up later changed exceptional Transaction history rendering: Money wraps at grouping boundaries where possible while preserving exact digits, sign, decimal fraction, currency, and right alignment, and Category takes priority over the note excerpt when space is tight. Current rules are in the [interaction specification](../../finance-v1-frontend-interaction-spec.md) sections 10.1 and 15.3; see the [Finance integration status](../../../README.md#finance-integration-status) for current repository guidance.
 
 This note records the integrated verification for frontend issue #75 under the
 parent [UI-02 reconciliation issue #67](https://github.com/core-console/front-end/issues/67).
 The approved
-[interaction specification](finance-v1-frontend-interaction-spec.md), the
-[Finance design authority](design/finance-v1/README.md), and the existing shell,
+[interaction specification](../../finance-v1-frontend-interaction-spec.md), the
+[Finance design authority](../../design/finance-v1/README.md), and the existing shell,
 localization, exact Money, identity, generated contract, and submission
 safeguards remain authoritative. This is frontend-only verification; no live
 financial writes, backend changes, generated-contract edits, or durable-storage

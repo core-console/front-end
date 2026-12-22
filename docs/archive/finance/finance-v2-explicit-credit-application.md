@@ -1,6 +1,6 @@
 # Finance v2 T10 consumer: explicit credit application
 
-> **Historical record.** This note preserves implementation or acceptance evidence from the time it was written. Statements about synchronized producers, uncommitted or undelivered consumer work, open issues, validation counts, or separate delivery gates describe that historical point; see the [Finance integration status](../README.md#finance-integration-status) for current repository guidance. Local `.agent/` artifacts referenced below are not tracked.
+> **Archived non-authoritative history.** This note preserves implementation or acceptance evidence from the time it was written. Statements about synchronized producers, uncommitted or undelivered consumer work, open issues, validation counts, or separate delivery gates describe that historical point; see the [Finance integration status](../../../README.md#finance-integration-status) for current repository guidance. Local `.agent/` artifacts referenced below are not tracked.
 
 The generated contract is synchronized from delivered backend producer
 `6dc6f2b21f99e9af8666793c817ed9f9f8d734c9`. The immutable specification at

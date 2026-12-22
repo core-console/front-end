@@ -2,7 +2,7 @@
 
 ## Project Structure & Module Organization
 
-This repository is a Vite-powered React 19 and TypeScript Core Console frontend. Application code lives in `src/`: `main.tsx` bootstraps the application, `app/` owns application composition such as providers, the Query client, and the router, `routes/` contains route modules and route-level UI (including Home, Users, and Finance), `components/app-shell/` owns the Core Console shell, `components/finance/` owns Finance destinations and workflows, `components/users/` owns Users workflows, `components/ui/` contains checked-in shadcn/ui primitives, `config/` owns validated environment configuration, `api/generated/` is Orval-owned API output, `mocks/` owns browser/test MSW setup, and `lib/` holds shared utilities such as `cn()` and the localization catalog. Keep tests beside the code they cover using `*.test.tsx`; shared Vitest setup belongs in `src/test/`, and Playwright browser suites live in `e2e/`. Put unprocessed static files in `public/`. Treat `dist/` as generated output and do not commit it.
+This repository is a Vite-powered React 19 and TypeScript Core Console frontend. Application code lives in `src/`: `main.tsx` bootstraps the application, `app/` owns application composition such as providers, the Query client, and the router, `routes/` contains six non-test route modules (924 lines: `finance.tsx`, `home.tsx`, `users.tsx`, `root.tsx`, `not-found.tsx`, `route-error.tsx`), `components/finance/` owns Finance destinations and workflows, `components/app-shell/` owns the Core Console shell, `components/users/` owns Users workflows, `components/ui/` contains checked-in shadcn/ui primitives, `config/` owns validated environment configuration, `api/generated/` is Orval-owned API output, `mocks/` owns browser/test MSW setup, and `lib/` holds shared utilities such as `cn()` and the localization catalog. Keep tests beside the code they cover using `*.test.ts(x)` (including the 6 `.test.ts` files); shared Vitest setup belongs in `src/test/`, and Playwright browser suites live in `e2e/`. Put unprocessed static files in `public/`. Treat `dist/` as generated output and do not commit it.
 
 Keep route-level composition close to its routes, feature- or domain-specific components local to their owning feature or domain, and generic reusable UI primitives in the shared UI primitive boundary. Prefer a shallow structure while files remain easy to locate. Add directory depth only when it expresses a real conceptual boundary or materially improves locality, and promote code to repository-wide shared infrastructure only when demonstrated current reuse, shared semantics, or complexity justifies that ownership. Treat this as a structural default, not a rigid directory template.
 
@@ -21,7 +21,7 @@ Dependency lifecycle scripts are denied by default. Approve only reviewed packag
 - `pnpm build` creates the Vite production bundle in `dist/` and removes the development-only MSW worker; it does not run TypeScript separately. `pnpm build:check` validates the emitted artifact structure and scans for known development-only markers.
 - `pnpm api:lint`, `pnpm api:sync`, `pnpm api:generate`, `pnpm api:check-generated`, and `pnpm api:update` manage the synchronized OpenAPI snapshot and generated client; see `README.md` for the contract workflow.
 - `pnpm check` runs the toolchain check, API lint and drift checks, formatting, linting, type-checking, Vitest, and the production build/artifact validation; CI runs it for pull requests and main pushes.
-- `pnpm e2e:install` explicitly installs Chromium; `pnpm e2e` runs the full Playwright Chromium suite (smoke, Finance workflows, keyboard/focus, and axe checks) against a production build served by Vite preview.
+- `pnpm e2e:install` explicitly installs Chromium; `pnpm e2e` runs only the non-opt-in Playwright Chromium suite (smoke, Finance workflows, keyboard/focus, and axe checks) against a production build served by Vite preview. It skips the 12 opt-in real-backend specs by default; see [docs/guides/testing.md](docs/guides/testing.md) for their environment variables, ports, and fixture servers.
 
 For ordinary changes, run focused tests and relevant static checks against the final source content before publishing. CI runs the complete checks; a commit alone does not require repeating local validation on unchanged content. For browser test infrastructure changes, also run the relevant cleanup and regression tests.
 
@@ -33,7 +33,7 @@ For shadcn/ui work, reuse existing primitives before adding custom markup. Add r
 
 ## Testing Guidelines
 
-Tests use Vitest, jsdom, React Testing Library, and `user-event`. Write behavior-focused tests that query accessible roles and names. Name files `*.test.tsx` and colocate them with the component. There is no enforced coverage threshold; add tests for new behavior and regressions.
+Tests use Vitest, jsdom, React Testing Library, and `user-event`. Write behavior-focused tests that query accessible roles and names. Name files `*.test.ts(x)` and colocate them with the code they cover. There is no enforced coverage threshold; add tests for new behavior and regressions.
 
 Playwright tests live in `e2e/` and run independently with `pnpm e2e` against the production preview. Use accessible locators and web-first assertions; unexpected `pageerror` or `console.error` must fail the test, and never use fixed sleeps for stability.
 
@@ -89,8 +89,8 @@ Before any Finance planning, implementation, or review, read the
 [`docs/design/finance-v1/README.md`](docs/design/finance-v1/README.md) authority
 index. It routes frontend workflows, visual direction, and the current
 backend/OpenAPI integration status in `README.md`. Treat slice notes and
-acceptance records under `docs/finance-*.md` as historical evidence unless
-current guidance explicitly cites them as normative.
+acceptance records under `docs/archive/finance/` as non-authoritative history
+unless current guidance explicitly cites them as normative.
 
 ### Issue tracker
 

@@ -1,13 +1,13 @@
 # T03 Ledger browser submission integration
 
-> **Historical record.** This note preserves implementation or acceptance evidence from the time it was written. Statements about synchronized producers, uncommitted or undelivered consumer work, open issues, validation counts, or separate delivery gates describe that historical point; see the [Finance integration status](../README.md#finance-integration-status) for current repository guidance. Local `.agent/` artifacts referenced below are not tracked.
+> **Archived non-authoritative history.** This note preserves implementation or acceptance evidence from the time it was written. Statements about synchronized producers, uncommitted or undelivered consumer work, open issues, validation counts, or separate delivery gates describe that historical point; see the [Finance integration status](../../../README.md#finance-integration-status) for current repository guidance. Local `.agent/` artifacts referenced below are not tracked.
 
 The [backend protocol](https://github.com/core-console/back-end/blob/main/docs/finance-create-submission-protocol.md)
 is the sole normative authority. This note describes frontend implementation
 and verification seams for [frontend #40](https://github.com/core-console/front-end/issues/40).
-T03 introduced Ledger creates; [T05](finance-account-category-submission-t05.md)
+T03 introduced Ledger creates; [T05](finance-v1-account-category-submission.md)
 now extends the shared machinery to Account and Category forms. Follow the
-[README contract synchronization and generation workflow](../README.md#validation)
+[README contract synchronization and generation workflow](../../../README.md#validation)
 for backend contract changes.
 
 ## Browser ownership
