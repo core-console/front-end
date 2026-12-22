@@ -14,11 +14,17 @@ import {
 } from "@/test/advance-fixtures";
 import { settlementReceipt, settlement } from "@/test/settlement-fixtures";
 import { submissionTestUser } from "@/test/submission-fixtures";
+import {
+  adjustmentReceipt,
+  adjustmentTestBody,
+} from "@/test/adjustment-submission-fixtures";
+import { transactionTestLedger as ledger } from "@/test/transaction-submission-fixtures";
 import { FinanceSubmissionsProvider } from "./finance-submissions";
 import {
   useFinanceSubmissions,
   type SubmitResult,
 } from "./finance-submission-context";
+import { prepareSubmission, readSubmission } from "./submission-journal";
 
 it("does not look up a live confirmation while recovering stale rejection or its reconfirmation", async () => {
   let response = Promise.resolve();
@@ -134,4 +140,65 @@ it("does not look up a live confirmation while recovering stale rejection or its
     });
   }
   expect(posts[0]!.key).not.toBe(posts[1]!.key);
+});
+
+it("retains an explicit retry when an automatic recovery lookup starts in the same turn", async () => {
+  const namespace = {
+    apiBaseUrl: "http://localhost/api",
+    ownerId: submissionTestUser.id,
+  };
+  const record = await prepareSubmission(namespace, {
+    operation: "createBalanceAdjustment",
+    workflow: "balanceAdjustment",
+    targetLedgerId: ledger.id,
+    body: adjustmentTestBody,
+  });
+  let lookups = 0;
+  const posts: string[] = [];
+  server.use(
+    getGetCurrentUserMockHandler(submissionTestUser),
+    http.get("*/api/finance/submissions/:id", () => {
+      lookups += 1;
+      return HttpResponse.json(
+        {
+          type: "about:blank",
+          title: "Not Found",
+          status: 404,
+          code: "finance_submission_not_found",
+        },
+        { status: 404 },
+      );
+    }),
+    http.post(
+      "*/api/finance/ledgers/:ledgerId/balance-adjustments",
+      ({ request }) => {
+        const key = request.headers.get("Idempotency-Key")!;
+        posts.push(key);
+        return HttpResponse.json(adjustmentReceipt(key));
+      },
+    ),
+  );
+  const queryClient = createTestQueryClient();
+  const { result } = renderHook(useFinanceSubmissions, {
+    wrapper: ({ children }) => (
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <FinanceSubmissionsProvider>{children}</FinanceSubmissionsProvider>
+        </MemoryRouter>
+      </QueryClientProvider>
+    ),
+  });
+  await waitFor(() => expect(result.current.recoveryLoaded).toBe(true));
+  await waitFor(() => expect(lookups).toBe(1));
+  await waitFor(() => expect(result.current.busy.size).toBe(0));
+
+  let retry!: Promise<void>;
+  await act(async () => {
+    retry = result.current.retry(record);
+    void result.current.lookup(record);
+    await retry;
+  });
+
+  expect(posts).toEqual([record.submissionId]);
+  expect((await readSubmission(record))?.state).toBe("resolved");
 });
