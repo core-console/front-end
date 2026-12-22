@@ -1,81 +1,34 @@
 import { useRef, useState } from "react";
-import { useSearchParams } from "react-router";
-import { z } from "zod";
-import { useIsMutating } from "@tanstack/react-query";
-import {
-  useListFinanceAccounts,
-  useListFinanceParticipants,
-  useListFinanceCurrencies,
-} from "@/api/generated/core-console";
-import {
-  AccountResponse,
-  ParticipantResponse,
-  CurrencyResponse,
-} from "@/api/generated/schemas";
 import { AdvanceFormDialog } from "./advance-form-dialog";
 import { AdvanceDetail } from "./advance-detail";
 import { ParticipantObligations } from "./participant-obligations";
-import { useFinanceSubmissions } from "./finance-submission-context";
-import { Field, FieldLabel } from "@/components/ui/field";
 import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+  FinanceDestinationAddressedAlert,
+  FinanceDestinationDependencyStatus,
+  FinanceDestinationRetainedNotice,
+  FinanceParticipantSelector,
+} from "./finance-destination-shared";
+import {
+  useFinanceDestinationAddressing,
+  useFinanceDestinationDependencies,
+  useFinanceDestinationGuard,
+} from "./use-finance-destination-dependencies";
 import { Button } from "@/components/ui/button";
-import { Alert, AlertTitle } from "@/components/ui/alert";
 
 export function AdvancesDestination({ ledgerId }: { ledgerId: string }) {
   const [open, setOpen] = useState<"pure" | "shared" | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const sharedTrigger = useRef<HTMLButtonElement>(null);
-  const [params, setParams] = useSearchParams();
-  const journal = useFinanceSubmissions();
-  const pending = useIsMutating({ mutationKey: ["createFinanceAdvance"] }) > 0;
-  const retained = journal.records.some(
-    (record) =>
-      record.operation === "createFinanceAdvance" &&
-      record.targetLedgerId === ledgerId &&
-      record.state === "unresolved",
-  );
-  const parseAddress = (name: string) => {
-    const values = params.getAll(name);
-    if (!values.length) return { valid: true, id: undefined };
-    const result = z.uuid().safeParse(values.length === 1 ? values[0] : "");
-    return {
-      valid: result.success,
-      id: result.success ? result.data : undefined,
-    };
-  };
+  const { parseAddress, setParams } = useFinanceDestinationAddressing();
   const person = parseAddress("participant_id");
   const advance = parseAddress("advance_id");
-  const accounts = useListFinanceAccounts(ledgerId, {
-    query: {
-      select: (response) => AccountResponse.array().parse(response.data),
-    },
-  });
-  const participants = useListFinanceParticipants(ledgerId, {
-    query: {
-      select: (response) =>
-        ParticipantResponse.array()
-          .refine((items) => items.every((item) => item.ledgerId === ledgerId))
-          .parse(response.data),
-    },
-  });
-  const currencies = useListFinanceCurrencies({
-    query: {
-      select: (response) => CurrencyResponse.array().parse(response.data),
-    },
-  });
-  const ready =
-    accounts.isSuccess && participants.isSuccess && currencies.isSuccess;
-  const selected = participants.data?.find((item) => item.id === person.id);
-  const refresh = async () => {
-    await Promise.allSettled([
-      accounts.refetch(),
-      participants.refetch(),
-      currencies.refetch(),
-    ]);
-  };
+  const { accounts, participants, currencies, ready, selected, refresh } =
+    useFinanceDestinationDependencies(ledgerId, person.id);
+  const { retained, unavailable } = useFinanceDestinationGuard(
+    ledgerId,
+    "createFinanceAdvance",
+    ready,
+  );
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <p className="text-sm text-muted-foreground">
@@ -86,26 +39,14 @@ export function AdvancesDestination({ ledgerId }: { ledgerId: string }) {
       <div className="flex flex-wrap gap-2">
         <Button
           ref={trigger}
-          disabled={
-            !ready ||
-            !journal.ready ||
-            !journal.recoveryLoaded ||
-            pending ||
-            retained
-          }
+          disabled={unavailable}
           onClick={() => setOpen("pure")}
         >
           Record Advance
         </Button>
         <Button
           ref={sharedTrigger}
-          disabled={
-            !ready ||
-            !journal.ready ||
-            !journal.recoveryLoaded ||
-            pending ||
-            retained
-          }
+          disabled={unavailable}
           onClick={() => setOpen("shared")}
         >
           Record shared purchase
@@ -114,57 +55,33 @@ export function AdvancesDestination({ ledgerId }: { ledgerId: string }) {
           Refresh dependencies
         </Button>
       </div>
-      {accounts.isPending || participants.isPending || currencies.isPending ? (
-        <p role="status">Loading Advance dependencies…</p>
-      ) : null}
-      {accounts.isError || participants.isError || currencies.isError ? (
-        <Alert variant="destructive">
-          <AlertTitle>
-            Advance dependencies could not be loaded. Refresh dependencies to
-            try again.
-          </AlertTitle>
-        </Alert>
-      ) : null}
-      {retained ? (
-        <p role="status">
-          Resolve the retained Advance in Finance recovery before recording
-          another Advance in this Ledger.
-        </p>
-      ) : null}
+      <FinanceDestinationDependencyStatus
+        loading={
+          accounts.isPending || participants.isPending || currencies.isPending
+        }
+        failed={accounts.isError || participants.isError || currencies.isError}
+        loadingMessage="Loading Advance dependencies…"
+        errorMessage="Advance dependencies could not be loaded. Refresh dependencies to try again."
+      />
+      <FinanceDestinationRetainedNotice retained={retained} entity="Advance" />
       {participants.data ? (
-        <Field>
-          <FieldLabel htmlFor="receivable-participant">
-            Inspect Participant receivables
-          </FieldLabel>
-          <NativeSelect
-            id="receivable-participant"
-            value={selected?.id ?? ""}
-            onChange={(event) => {
-              const next = new URLSearchParams({ ledger: ledgerId });
-              if (event.target.value)
-                next.set("participant_id", event.target.value);
-              setParams(next);
-            }}
-          >
-            <NativeSelectOption value="">Choose Participant</NativeSelectOption>
-            {participants.data.map((item) => (
-              <NativeSelectOption key={item.id} value={item.id}>
-                {item.name} ({item.status}) · {item.id}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </Field>
+        <FinanceParticipantSelector
+          id="receivable-participant"
+          label="Inspect Participant receivables"
+          ledgerId={ledgerId}
+          participants={participants.data}
+          selectedId={selected?.id}
+          setSearchParams={setParams}
+        />
       ) : null}
-      {!person.valid ||
-      !advance.valid ||
-      (person.id && participants.isSuccess && !selected) ? (
-        <Alert variant="destructive">
-          <AlertTitle>
-            The addressed Participant or Advance is unavailable in this Ledger.
-            Choose a valid Participant to continue.
-          </AlertTitle>
-        </Alert>
-      ) : null}
+      <FinanceDestinationAddressedAlert
+        invalid={
+          !person.valid ||
+          !advance.valid ||
+          !!(person.id && participants.isSuccess && !selected)
+        }
+        entity="Advance"
+      />
       {person.valid && selected ? (
         <ParticipantObligations
           key={selected.id}
