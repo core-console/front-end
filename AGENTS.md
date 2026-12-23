@@ -33,7 +33,7 @@ For shadcn/ui work, reuse existing primitives before adding custom markup. Add r
 
 ## Testing Guidelines
 
-Tests use Vitest, jsdom, React Testing Library, and `user-event`. Write behavior-focused tests that query accessible roles and names. Name files `*.test.ts(x)` and colocate them with the code they cover. There is no enforced coverage threshold; add tests for new behavior and regressions.
+Tests use Vitest, jsdom, React Testing Library, and `user-event`. Write behavior-focused tests that query accessible roles and names. Name files `*.test.ts(x)` and colocate them with the code they cover. There is no enforced coverage threshold; add tests for new behavior and regressions. For mutable text inside an always-mounted `role="status"` or `role="region"`, do not call `findByRole(...)` and then synchronously assert `toHaveTextContent` or `find*`; the role query resolves as soon as the element exists, before its text updates. Instead, capture the element first and `waitFor` the expected text, or await the target text directly (see #97 and #104 for examples).
 
 Playwright tests live in `e2e/` and run independently with `pnpm e2e` against the production preview. Use accessible locators and web-first assertions; unexpected `pageerror` or `console.error` must fail the test, and never use fixed sleeps for stability.
 
