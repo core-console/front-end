@@ -1,6 +1,13 @@
 /// <reference lib="dom" />
 import { AxeBuilder } from "@axe-core/playwright";
-import { test, expect, type Page, type BrowserContext } from "@playwright/test";
+import {
+  test,
+  expect,
+  type Page,
+  type Browser,
+  type BrowserContext,
+  type TestInfo,
+} from "@playwright/test";
 import {
   advanceLedger as ledger,
   advanceParticipant as person,
@@ -17,6 +24,20 @@ import {
 import { submissionTestUser } from "../src/test/submission-fixtures.ts";
 import { CreateFinanceAdvanceBody } from "../src/api/generated/schemas/index.ts";
 
+async function freshContext(
+  browser: Browser,
+  testInfo: TestInfo,
+  run: (page: Page, context: BrowserContext) => Promise<void>,
+) {
+  const baseURL = testInfo.project.use.baseURL;
+  if (!baseURL) throw new Error("Playwright baseURL is required");
+  const context = await browser.newContext({ baseURL });
+  try {
+    await run(await context.newPage(), context);
+  } finally {
+    await context.close();
+  }
+}
 function captureErrors(page: Page) {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -235,156 +256,170 @@ async function fillDraft(page: Page) {
   return dialog;
 }
 
-for (const shared of [false, true]) {
-  const fill = shared ? fillSharedDraft : fillDraft;
-  const triggerName = shared ? "Record shared purchase" : "Record Advance";
-  const note = shared ? "Shared purchase" : "Travel cash";
-  test(`${shared ? "shared" : "pure"} Advance preview, confirmation and composition support keyboard and axe at desktop widths`, async ({
-    page,
-    context,
-  }, testInfo) => {
-    const errors = captureErrors(page);
-    const state = await api(context, "created", shared);
-    await page.setViewportSize({ width: 1024, height: 900 });
-    await page.goto(`/finance/advances?ledger=${ledger.id}`);
-    await expect(
-      page.getByRole("heading", { name: "Advances", exact: true }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: triggerName, exact: true }),
-    ).toBeEnabled();
-    await axe(page);
-    await page.screenshot({
-      path: testInfo.outputPath("advances-before-1024.png"),
-      fullPage: true,
+test("pure and shared Advance preview, confirmation and composition support keyboard and axe at desktop widths", async ({
+  browser,
+}, testInfo) => {
+  for (const shared of [false, true]) {
+    const fill = shared ? fillSharedDraft : fillDraft;
+    const triggerName = shared ? "Record shared purchase" : "Record Advance";
+    const note = shared ? "Shared purchase" : "Travel cash";
+    await test.step(shared ? "shared Advance" : "pure Advance", async () => {
+      await freshContext(browser, testInfo, async (page, context) => {
+        const errors = captureErrors(page);
+        const state = await api(context, "created", shared);
+        await page.setViewportSize({ width: 1024, height: 900 });
+        await page.goto(`/finance/advances?ledger=${ledger.id}`);
+        await expect(
+          page.getByRole("heading", { name: "Advances", exact: true }),
+        ).toBeVisible();
+        await expect(
+          page.getByRole("button", { name: triggerName, exact: true }),
+        ).toBeEnabled();
+        await axe(page);
+        let dialog = await fill(page);
+        await expect(dialog).toHaveJSProperty(
+          "scrollWidth",
+          await dialog.evaluate((element) => element.clientWidth),
+        );
+        await expect(
+          dialog.getByText(shared ? "400.00 CNY" : "74.99 CNY", {
+            exact: true,
+          }),
+        ).toBeVisible();
+        if (shared) {
+          await expect(
+            dialog.getByText(/Liability increases by 300 CNY/),
+          ).toBeVisible();
+          await expect(dialog.getByText(/Alex.*120.00 CNY/)).toBeVisible();
+          await expect(dialog.getByText(/Blair.*80.00 CNY/)).toBeVisible();
+        }
+        await axe(page);
+        await page.keyboard.press("Escape");
+        await expect(
+          page.getByRole("button", { name: triggerName, exact: true }),
+        ).toBeFocused();
+        expect(state.posts).toHaveLength(0);
+        dialog = await fill(page);
+        await page.keyboard.press("Enter");
+        await expect(dialog).not.toBeVisible();
+        const source = page.getByRole("region", {
+          name: "Confirmed Advance source",
+        });
+        await expect(source.getByText(note, { exact: true })).toBeVisible();
+        await expect(
+          page.getByRole("table", {
+            name: "Participant receivable composition",
+          }),
+        ).toBeVisible();
+        await axe(page);
+        expect(state.posts).toHaveLength(1);
+        await page.setViewportSize({ width: 1280, height: 1024 });
+        await axe(page);
+        await expect(page.locator("html")).toHaveJSProperty(
+          "scrollWidth",
+          1280,
+        );
+        await page.reload();
+        await expect(
+          source.getByText(advance.id, { exact: true }),
+        ).toBeVisible();
+        expect(state.posts).toHaveLength(1);
+        expect(errors).toEqual([]);
+      });
     });
-    let dialog = await fill(page);
-    await expect(dialog).toHaveJSProperty(
-      "scrollWidth",
-      await dialog.evaluate((element) => element.clientWidth),
-    );
-    await expect(
-      dialog.getByText(shared ? "400.00 CNY" : "74.99 CNY", { exact: true }),
-    ).toBeVisible();
-    if (shared) {
-      await expect(
-        dialog.getByText(/Liability increases by 300 CNY/),
-      ).toBeVisible();
-      await expect(dialog.getByText(/Alex.*120.00 CNY/)).toBeVisible();
-      await expect(dialog.getByText(/Blair.*80.00 CNY/)).toBeVisible();
-    }
-    await axe(page);
-    await page.screenshot({
-      path: testInfo.outputPath("advance-preview-1024.png"),
-      fullPage: true,
-    });
-    await page.keyboard.press("Escape");
-    await expect(
-      page.getByRole("button", { name: triggerName, exact: true }),
-    ).toBeFocused();
-    expect(state.posts).toHaveLength(0);
-    dialog = await fill(page);
-    await page.keyboard.press("Enter");
-    await expect(dialog).not.toBeVisible();
-    const source = page.getByRole("region", {
-      name: "Confirmed Advance source",
-    });
-    await expect(source.getByText(note, { exact: true })).toBeVisible();
-    await expect(
-      page.getByRole("table", { name: "Participant receivable composition" }),
-    ).toBeVisible();
-    await axe(page);
-    expect(state.posts).toHaveLength(1);
-    await page.screenshot({
-      path: testInfo.outputPath("advance-confirmed-1024.png"),
-      fullPage: true,
-    });
-    await page.setViewportSize({ width: 1280, height: 1024 });
-    await axe(page);
-    await expect(page.locator("html")).toHaveJSProperty("scrollWidth", 1280);
-    await page.reload();
-    await expect(source.getByText(advance.id, { exact: true })).toBeVisible();
-    expect(state.posts).toHaveLength(1);
-    expect(errors).toEqual([]);
-  });
+  }
+});
 
-  test(`${shared ? "shared" : "pure"} pending confirmation cannot duplicate and stale rejection requires renewed preview and a new deliberate action`, async ({
-    page,
-    context,
-  }) => {
-    const errors = captureErrors(page);
-    const state = await api(context, "stale", shared);
-    await page.goto(`/finance/advances?ledger=${ledger.id}`);
-    const dialog = await fill(page);
-    const release = state.holdConfirmation();
-    await page.keyboard.press("Enter");
-    await expect(
-      dialog.getByRole("button", { name: "Confirming…" }),
-    ).toBeDisabled();
-    await page.keyboard.press("Enter");
-    await expect.poll(() => state.posts.length).toBe(1);
-    release();
-    await expect(
-      dialog.getByRole("button", { name: "Refresh preview", exact: true }),
-    ).toBeVisible();
-    await expect(dialog.getByLabel("Amount", { exact: true })).toHaveValue(
-      shared ? "300" : "25.01",
-    );
-    expect(state.getPreviews()).toBe(1);
-    await axe(page);
-    await dialog
-      .getByRole("button", { name: "Refresh preview", exact: true })
-      .click();
-    await expect(
-      dialog.getByRole("button", { name: "Confirm Advance", exact: true }),
-    ).toBeFocused();
-    expect(state.posts).toHaveLength(1);
-    await page.keyboard.press("Enter");
-    await expect(
-      page.getByRole("region", { name: "Confirmed Advance source" }),
-    ).toBeVisible();
-    expect(state.posts).toHaveLength(2);
-    expect(state.posts[1]!.key).not.toBe(state.posts[0]!.key);
-    expect(state.posts.map((post) => post.body.previewToken)).toEqual([
-      "a".repeat(64),
-      "b".repeat(64),
-    ]);
-    expect(errors).toEqual([
-      "Failed to load resource: the server responded with a status of 409 (Conflict)",
-    ]);
-  });
+test("pure and shared pending confirmation cannot duplicate and stale rejection requires renewed preview and a new deliberate action", async ({
+  browser,
+}, testInfo) => {
+  for (const shared of [false, true]) {
+    const fill = shared ? fillSharedDraft : fillDraft;
+    await test.step(shared ? "shared Advance" : "pure Advance", async () => {
+      await freshContext(browser, testInfo, async (page, context) => {
+        const errors = captureErrors(page);
+        const state = await api(context, "stale", shared);
+        await page.goto(`/finance/advances?ledger=${ledger.id}`);
+        const dialog = await fill(page);
+        const release = state.holdConfirmation();
+        await page.keyboard.press("Enter");
+        await expect(
+          dialog.getByRole("button", { name: "Confirming…" }),
+        ).toBeDisabled();
+        await page.keyboard.press("Enter");
+        await expect.poll(() => state.posts.length).toBe(1);
+        release();
+        await expect(
+          dialog.getByRole("button", { name: "Refresh preview", exact: true }),
+        ).toBeVisible();
+        await expect(dialog.getByLabel("Amount", { exact: true })).toHaveValue(
+          shared ? "300" : "25.01",
+        );
+        expect(state.getPreviews()).toBe(1);
+        await axe(page);
+        await dialog
+          .getByRole("button", { name: "Refresh preview", exact: true })
+          .click();
+        await expect(
+          dialog.getByRole("button", { name: "Confirm Advance", exact: true }),
+        ).toBeFocused();
+        expect(state.posts).toHaveLength(1);
+        await page.keyboard.press("Enter");
+        await expect(
+          page.getByRole("region", { name: "Confirmed Advance source" }),
+        ).toBeVisible();
+        expect(state.posts).toHaveLength(2);
+        expect(state.posts[1]!.key).not.toBe(state.posts[0]!.key);
+        expect(state.posts.map((post) => post.body.previewToken)).toEqual([
+          "a".repeat(64),
+          "b".repeat(64),
+        ]);
+        expect(errors).toEqual([
+          "Failed to load resource: the server responded with a status of 409 (Conflict)",
+        ]);
+      });
+    });
+  }
+});
 
-  test(`${shared ? "shared" : "pure"} response loss recovers the original action after reload and Participant archive without another POST`, async ({
-    page,
-    context,
-  }) => {
-    const errors = captureErrors(page);
-    const state = await api(context, "unknown", shared);
-    await page.goto(`/finance/advances?ledger=${ledger.id}`);
-    const dialog = await fill(page);
-    await page.keyboard.press("Enter");
-    await expect(dialog.getByText(/outcome is unknown/)).toBeVisible();
-    await dialog.getByRole("button", { name: "Close to recovery" }).click();
-    await expect(
-      page.getByRole("button", { name: "Record Advance", exact: true }),
-    ).toBeDisabled();
-    await axe(page);
-    state.resolveLookup();
-    await page.reload();
-    await expect(
-      page.getByRole("link", { name: "Open Advance", exact: true }),
-    ).toBeVisible();
-    await page.getByRole("link", { name: "Open Advance", exact: true }).click();
-    await expect(
-      page
-        .getByRole("region", { name: "Confirmed Advance source" })
-        .getByText(/Alex \(archived\)/),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: "Retry original submission" }),
-    ).toHaveCount(0);
-    expect(state.posts).toHaveLength(1);
-    await axe(page);
-    expect(errors).toEqual([]);
-  });
-}
+test("pure and shared response loss recovers the original action after reload and Participant archive without another POST", async ({
+  browser,
+}, testInfo) => {
+  for (const shared of [false, true]) {
+    const fill = shared ? fillSharedDraft : fillDraft;
+    await test.step(shared ? "shared Advance" : "pure Advance", async () => {
+      await freshContext(browser, testInfo, async (page, context) => {
+        const errors = captureErrors(page);
+        const state = await api(context, "unknown", shared);
+        await page.goto(`/finance/advances?ledger=${ledger.id}`);
+        const dialog = await fill(page);
+        await page.keyboard.press("Enter");
+        await expect(dialog.getByText(/outcome is unknown/)).toBeVisible();
+        await dialog.getByRole("button", { name: "Close to recovery" }).click();
+        await expect(
+          page.getByRole("button", { name: "Record Advance", exact: true }),
+        ).toBeDisabled();
+        await axe(page);
+        state.resolveLookup();
+        await page.reload();
+        await expect(
+          page.getByRole("link", { name: "Open Advance", exact: true }),
+        ).toBeVisible();
+        await page
+          .getByRole("link", { name: "Open Advance", exact: true })
+          .click();
+        await expect(
+          page
+            .getByRole("region", { name: "Confirmed Advance source" })
+            .getByText(/Alex \(archived\)/),
+        ).toBeVisible();
+        await expect(
+          page.getByRole("button", { name: "Retry original submission" }),
+        ).toHaveCount(0);
+        expect(state.posts).toHaveLength(1);
+        await axe(page);
+        expect(errors).toEqual([]);
+      });
+    });
+  }
+});
