@@ -1,6 +1,13 @@
 /// <reference lib="dom" />
 import { AxeBuilder } from "@axe-core/playwright";
-import { test, expect, type Page, type BrowserContext } from "@playwright/test";
+import {
+  test,
+  expect,
+  type Page,
+  type Browser,
+  type BrowserContext,
+  type TestInfo,
+} from "@playwright/test";
 import { CreateFinanceSettlementBody } from "../src/api/generated/schemas/index.ts";
 import {
   creditPreview,
@@ -23,6 +30,20 @@ import {
 } from "../src/test/settlement-fixtures.ts";
 import { submissionTestUser } from "../src/test/submission-fixtures.ts";
 
+async function freshContext(
+  browser: Browser,
+  testInfo: TestInfo,
+  run: (page: Page, context: BrowserContext) => Promise<void>,
+) {
+  const baseURL = testInfo.project.use.baseURL;
+  if (!baseURL) throw new Error("Playwright baseURL is required");
+  const context = await browser.newContext({ baseURL });
+  try {
+    await run(await context.newPage(), context);
+  } finally {
+    await context.close();
+  }
+}
 function captureErrors(page: Page) {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -295,134 +316,124 @@ async function draft(page: Page, amount = "102") {
   return dialog;
 }
 
-test("keyboard retain-credit choice, pending guard and gross positions at 1024px", async ({
-  page,
-  context,
+test("keyboard retain-credit choice, pending guard and gross positions at 1024px, and no-debt receipt at 1280px", async ({
+  browser,
 }, testInfo) => {
-  const errors = captureErrors(page);
-  const backend = await api(context);
-  await page.setViewportSize({ width: 1024, height: 900 });
-  await page.goto(
-    `/finance/repayments?ledger=${ledger.id}&participant_id=${person.id}`,
-  );
-  const dialog = await draft(page);
-  await expect(dialog).toContainText("Retained credit Liability");
-  await expect(dialog).toContainText("2.00 CNY");
-  await axe(page);
-  await testInfo.attach("retained-surplus-preview-1024", {
-    body: await page.screenshot({
-      path: ".tmp/t05/retained-surplus-preview-1024.png",
-    }),
-    contentType: "image/png",
+  await test.step("retain-credit pending guard at 1024px", async () => {
+    await freshContext(browser, testInfo, async (page, context) => {
+      const errors = captureErrors(page);
+      const backend = await api(context);
+      await page.setViewportSize({ width: 1024, height: 900 });
+      await page.goto(
+        `/finance/repayments?ledger=${ledger.id}&participant_id=${person.id}`,
+      );
+      const dialog = await draft(page);
+      await expect(dialog).toContainText("Retained credit Liability");
+      await expect(dialog).toContainText("2.00 CNY");
+      await axe(page);
+      const release = backend.hold();
+      try {
+        await page.keyboard.press("Enter");
+        await expect.poll(() => backend.posts.length).toBe(1);
+        await expect(dialog.getByLabel("Surplus handling")).toBeDisabled();
+        await page.keyboard.press("Enter");
+        expect(backend.posts).toHaveLength(1);
+      } finally {
+        release();
+      }
+      const source = page.getByRole("region", { name: "Confirmed Settlement" });
+      await expect(source).toContainText("102.00 CNY");
+      await expect(source).toContainText("Retained credit Liability");
+      await expect(
+        page.getByRole("list", { name: "Receipt-backed credit origins" }),
+      ).toContainText("Available 2.00 CNY");
+      await expect(
+        page.getByRole("table", { name: "Participant positions by currency" }),
+      ).toContainText("-2.00 CNY");
+      await expect(
+        page.getByRole("table", { name: "Participant receivable composition" }),
+      ).toBeVisible();
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () => document.documentElement.scrollWidth <= window.innerWidth,
+          ),
+        )
+        .toBe(true);
+      await axe(page);
+      expect(errors).toEqual([]);
+    });
   });
-  const release = backend.hold();
-  try {
-    await page.keyboard.press("Enter");
-    await expect.poll(() => backend.posts.length).toBe(1);
-    await expect(dialog.getByLabel("Surplus handling")).toBeDisabled();
-    await page.keyboard.press("Enter");
-    expect(backend.posts).toHaveLength(1);
-  } finally {
-    release();
+
+  await test.step("no-debt receipt at 1280px", async () => {
+    await freshContext(browser, testInfo, async (page, context) => {
+      const errors = captureErrors(page);
+      await api(context, { noDebt: true, liability: true });
+      await page.setViewportSize({ width: 1280, height: 1024 });
+      await page.goto(`/finance/repayments?ledger=${ledger.id}`);
+      const dialog = await draft(page, "50");
+      await expect(dialog).toContainText("Receiving Liability decreases");
+      await expect(dialog).toContainText("No eligible debt is paid");
+      await axe(page);
+      await page.keyboard.press("Enter");
+      await expect(
+        page.getByRole("region", { name: "Confirmed Settlement" }),
+      ).toContainText("50.00 CNY");
+      await expect(
+        page.getByText("No receivables for this Participant", {
+          exact: true,
+        }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("list", { name: "Receipt-backed credit origins" }),
+      ).toContainText("Available 50.00 CNY");
+      await axe(page);
+      expect(errors).toEqual([]);
+    });
+  });
+});
+
+test("version 2 lost response survives reload and lookup or retry retains the original identity", async ({
+  browser,
+}, testInfo) => {
+  for (const recovery of ["lookup", "retry"] as const) {
+    await test.step(recovery, async () => {
+      await freshContext(browser, testInfo, async (page, context) => {
+        const errors = captureErrors(page);
+        const backend = await api(context, { mode: "unknown" });
+        await page.goto(`/finance/repayments?ledger=${ledger.id}`);
+        const dialog = await draft(page);
+        await page.keyboard.press("Enter");
+        await expect(dialog).toContainText("outcome is unknown");
+        await dialog.getByRole("button", { name: "Close to recovery" }).click();
+        await page.reload();
+        await expect(
+          page.getByRole("button", { name: "Record repayment", exact: true }),
+        ).toBeDisabled();
+        await expect(
+          page.getByRole("button", { name: "Retry original submission" }),
+        ).toBeEnabled();
+        expect(backend.posts).toHaveLength(1);
+        if (recovery === "lookup") {
+          backend.resolveLookup();
+          await page.getByRole("button", { name: "Check outcome" }).click();
+        } else
+          await page
+            .getByRole("button", { name: "Retry original submission" })
+            .click();
+        await page.getByRole("link", { name: "Open Settlement" }).click();
+        await expect(
+          page.getByRole("region", { name: "Confirmed Settlement" }),
+        ).toContainText("Retained credit Liability");
+        expect(backend.posts).toHaveLength(recovery === "lookup" ? 1 : 2);
+        if (recovery === "retry")
+          expect(backend.posts[1]).toEqual(backend.posts[0]);
+        await axe(page);
+        expect(errors).toEqual([]);
+      });
+    });
   }
-  const source = page.getByRole("region", { name: "Confirmed Settlement" });
-  await expect(source).toContainText("102.00 CNY");
-  await expect(source).toContainText("Retained credit Liability");
-  await expect(
-    page.getByRole("list", { name: "Receipt-backed credit origins" }),
-  ).toContainText("Available 2.00 CNY");
-  await expect(
-    page.getByRole("table", { name: "Participant positions by currency" }),
-  ).toContainText("-2.00 CNY");
-  await expect(
-    page.getByRole("table", { name: "Participant receivable composition" }),
-  ).toBeVisible();
-  await expect
-    .poll(() =>
-      page.evaluate(
-        () => document.documentElement.scrollWidth <= window.innerWidth,
-      ),
-    )
-    .toBe(true);
-  await axe(page);
-  await testInfo.attach("retained-surplus-confirmed-1024", {
-    body: await page.screenshot({
-      path: ".tmp/t05/retained-surplus-confirmed-1024.png",
-      fullPage: true,
-    }),
-    contentType: "image/png",
-  });
-  expect(errors).toEqual([]);
 });
-
-test("no-debt receipt shows full receiving Liability reduction and credit without fictitious debt at 1280px", async ({
-  page,
-  context,
-}, testInfo) => {
-  const errors = captureErrors(page);
-  await api(context, { noDebt: true, liability: true });
-  await page.setViewportSize({ width: 1280, height: 1024 });
-  await page.goto(`/finance/repayments?ledger=${ledger.id}`);
-  const dialog = await draft(page, "50");
-  await expect(dialog).toContainText("Receiving Liability decreases");
-  await expect(dialog).toContainText("No eligible debt is paid");
-  await axe(page);
-  await testInfo.attach("no-debt-preview-1280", {
-    body: await page.screenshot({ path: ".tmp/t05/no-debt-preview-1280.png" }),
-    contentType: "image/png",
-  });
-  await page.keyboard.press("Enter");
-  await expect(
-    page.getByRole("region", { name: "Confirmed Settlement" }),
-  ).toContainText("50.00 CNY");
-  await expect(
-    page.getByText("No receivables for this Participant", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("list", { name: "Receipt-backed credit origins" }),
-  ).toContainText("Available 50.00 CNY");
-  await axe(page);
-  expect(errors).toEqual([]);
-});
-
-for (const recovery of ["lookup", "retry"] as const) {
-  test(`version 2 lost response survives reload and ${recovery} retains the original identity`, async ({
-    page,
-    context,
-  }) => {
-    const errors = captureErrors(page);
-    const backend = await api(context, { mode: "unknown" });
-    await page.goto(`/finance/repayments?ledger=${ledger.id}`);
-    const dialog = await draft(page);
-    await page.keyboard.press("Enter");
-    await expect(dialog).toContainText("outcome is unknown");
-    await dialog.getByRole("button", { name: "Close to recovery" }).click();
-    await page.reload();
-    await expect(
-      page.getByRole("button", { name: "Record repayment", exact: true }),
-    ).toBeDisabled();
-    await expect(
-      page.getByRole("button", { name: "Retry original submission" }),
-    ).toBeEnabled();
-    expect(backend.posts).toHaveLength(1);
-    if (recovery === "lookup") {
-      backend.resolveLookup();
-      await page.getByRole("button", { name: "Check outcome" }).click();
-    } else
-      await page
-        .getByRole("button", { name: "Retry original submission" })
-        .click();
-    await page.getByRole("link", { name: "Open Settlement" }).click();
-    await expect(
-      page.getByRole("region", { name: "Confirmed Settlement" }),
-    ).toContainText("Retained credit Liability");
-    expect(backend.posts).toHaveLength(recovery === "lookup" ? 1 : 2);
-    if (recovery === "retry")
-      expect(backend.posts[1]).toEqual(backend.posts[0]);
-    await axe(page);
-    expect(errors).toEqual([]);
-  });
-}
 
 test("stale credit preview retains choice and requires another reviewed confirmation with a fresh identity", async ({
   page,

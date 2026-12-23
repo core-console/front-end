@@ -1,7 +1,13 @@
 /// <reference lib="dom" />
 import { AxeBuilder } from "@axe-core/playwright";
-import { test, expect, type BrowserContext, type Page } from "@playwright/test";
-import { mkdir } from "node:fs/promises";
+import {
+  test,
+  expect,
+  type Browser,
+  type BrowserContext,
+  type TestInfo,
+  type Page,
+} from "@playwright/test";
 import {
   advanceLedger as ledger,
   advanceParticipant as person,
@@ -19,6 +25,20 @@ import {
 } from "../src/test/credit-return-fixtures.ts";
 import { submissionTestUser } from "../src/test/submission-fixtures.ts";
 
+async function freshContext(
+  browser: Browser,
+  testInfo: TestInfo,
+  run: (page: Page, context: BrowserContext) => Promise<void>,
+) {
+  const baseURL = testInfo.project.use.baseURL;
+  if (!baseURL) throw new Error("Playwright baseURL is required");
+  const context = await browser.newContext({ baseURL });
+  try {
+    await run(await context.newPage(), context);
+  } finally {
+    await context.close();
+  }
+}
 async function api(
   context: BrowserContext,
   mode: "created" | "loss" | "stale" = "created",
@@ -166,63 +186,140 @@ async function draft(page: Page) {
   return dialog;
 }
 
-test("T11 keyboard preview, origin provenance, confirmed gross composition and axe at 1024px", async ({
-  page,
-  context,
-}) => {
-  const errors = errorsOn(page);
-  const state = await api(context);
-  await page.setViewportSize({ width: 1024, height: 900 });
-  await page.goto(
-    `/finance/repayments?ledger=${ledger.id}&participant_id=${person.id}`,
-  );
-  await expect(
-    page.getByRole("button", { name: "Return credit", exact: true }),
-  ).toBeEnabled();
-  await mkdir(".agent/t11/screenshots", { recursive: true });
-  await page.screenshot({
-    path: ".agent/t11/screenshots/before.png",
-    fullPage: true,
+test("keyboard preview, origin provenance, confirmed gross composition, validation and pending lock at 1024px", async ({
+  browser,
+}, testInfo) => {
+  await test.step("rejects 501 emoji without preview or altering the note", async () => {
+    await freshContext(browser, testInfo, async (page, context) => {
+      const errors = errorsOn(page);
+      const state = await api(context);
+      const dialog = await draft(page);
+      const note = "\u0085" + "😀".repeat(501) + "\u0085";
+      await dialog.getByLabel("Note", { exact: true }).fill(note);
+      await dialog
+        .getByRole("button", { name: "Preview credit return" })
+        .click();
+      await expect(
+        dialog.getByText("Enter a note of at most 500 characters."),
+      ).toBeVisible();
+      await expect(dialog.getByLabel("Note", { exact: true })).toBeFocused();
+      await expect(dialog.getByLabel("Note", { exact: true })).toHaveValue(
+        note,
+      );
+      await expect(
+        dialog.getByRole("button", { name: "Confirm credit return" }),
+      ).toHaveCount(0);
+      expect(state.previewBodies).toEqual([]);
+      expect(state.posts).toEqual([]);
+      await axe(page);
+      expect(errors).toEqual([]);
+    });
   });
-  const dialog = await draft(page);
-  await axe(page);
-  await dialog.getByRole("button", { name: "Preview credit return" }).click();
-  await expect(
-    dialog.getByRole("button", { name: "Confirm credit return" }),
-  ).toBeFocused();
-  const origins = dialog.getByRole("list", { name: "Consumed credit origins" });
-  await expect(origins.getByRole("listitem").nth(0)).toContainText(
-    "Consumed 20 CNY",
-  );
-  await expect(origins.getByRole("listitem").nth(1)).toContainText(
-    "Available after 25 CNY",
-  );
-  await axe(page);
-  await page.screenshot({
-    path: ".agent/t11/screenshots/preview.png",
-    fullPage: true,
+
+  await test.step("keyboard preview and confirmation", async () => {
+    await freshContext(browser, testInfo, async (page, context) => {
+      const errors = errorsOn(page);
+      const state = await api(context);
+      await page.setViewportSize({ width: 1024, height: 900 });
+      await page.goto(
+        `/finance/repayments?ledger=${ledger.id}&participant_id=${person.id}`,
+      );
+      await expect(
+        page.getByRole("button", { name: "Return credit", exact: true }),
+      ).toBeEnabled();
+      const dialog = await draft(page);
+      await axe(page);
+      await dialog
+        .getByRole("button", { name: "Preview credit return" })
+        .click();
+      await expect(
+        dialog.getByRole("button", { name: "Confirm credit return" }),
+      ).toBeFocused();
+      const origins = dialog.getByRole("list", {
+        name: "Consumed credit origins",
+      });
+      await expect(origins.getByRole("listitem").nth(0)).toContainText(
+        "Consumed 20 CNY",
+      );
+      await expect(origins.getByRole("listitem").nth(1)).toContainText(
+        "Available after 25 CNY",
+      );
+      await axe(page);
+      await page.keyboard.press("Enter");
+      const detail = page.getByRole("region", { name: "Confirmed Settlement" });
+      await expect(
+        detail.getByRole("list", { name: "Consumed credit origins" }),
+      ).toBeVisible();
+      await expect(detail).toContainText(
+        "Credit returned / Account outflow25 CNY",
+      );
+      await expect(detail).not.toContainText("Cash received");
+      await expect(page.locator("#finance-title")).toBeFocused();
+      await axe(page);
+      expect(state.posts).toHaveLength(1);
+      expect(state.posts[0]).toMatchObject({
+        version: "8",
+        owner: submissionTestUser.id,
+      });
+      expect(errors).toEqual([]);
+    });
   });
-  await page.keyboard.press("Enter");
-  const detail = page.getByRole("region", { name: "Confirmed Settlement" });
-  await expect(
-    detail.getByRole("list", { name: "Consumed credit origins" }),
-  ).toBeVisible();
-  await expect(detail).toContainText("Credit returned / Account outflow25 CNY");
-  await expect(detail).not.toContainText("Cash received");
-  await expect(page.locator("#finance-title")).toBeFocused();
-  await axe(page);
-  await page.screenshot({
-    path: ".agent/t11/screenshots/confirmed.png",
-    fullPage: true,
+
+  await test.step("pending command locks its draft and closes safely to recovery", async () => {
+    await freshContext(browser, testInfo, async (page, context) => {
+      const errors = errorsOn(page);
+      await api(context);
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let entered = false;
+      await context.route(
+        `**/api/finance/ledgers/${ledger.id}/settlements`,
+        async (route) => {
+          if (route.request().method() !== "POST") {
+            await route.fallback();
+            return;
+          }
+          entered = true;
+          await held;
+          await route.fulfill({
+            status: 201,
+            json: returnReceipt(route.request().headers()["idempotency-key"]!),
+          });
+        },
+      );
+      const dialog = await draft(page);
+      await dialog
+        .getByRole("button", { name: "Preview credit return" })
+        .click();
+      await dialog
+        .getByRole("button", { name: "Confirm credit return" })
+        .click();
+      await expect.poll(() => entered).toBe(true);
+      await expect(dialog.getByLabel("Return amount")).toBeDisabled();
+      await expect(
+        dialog.getByRole("button", { name: "Preview credit return" }),
+      ).toBeDisabled();
+      await expect(
+        dialog.getByRole("button", { name: "Confirming…" }),
+      ).toBeDisabled();
+      await dialog.getByRole("button", { name: "Close to recovery" }).click();
+      await expect(page.locator("#finance-title")).toBeFocused();
+      await expect(
+        page.getByRole("button", { name: "Return credit", exact: true }),
+      ).toBeDisabled();
+      release();
+      await expect(
+        page
+          .getByRole("region", { name: "Finance submission recovery" })
+          .getByRole("link", { name: "Open Settlement" }),
+      ).toBeVisible();
+      expect(errors).toEqual([]);
+    });
   });
-  expect(state.posts).toHaveLength(1);
-  expect(state.posts[0]).toMatchObject({
-    version: "8",
-    owner: submissionTestUser.id,
-  });
-  expect(errors).toEqual([]);
 });
-test("T11 Unicode boundary survives preview, response loss, reload and original-key retry", async ({
+test("Unicode boundary survives preview, response loss, reload and original-key retry", async ({
   page,
   context,
 }) => {
@@ -306,31 +403,7 @@ test("T11 Unicode boundary survives preview, response loss, reload and original-
   expect(state.posts).toHaveLength(2);
   expect(errors).toEqual([]);
 });
-test("T11 rejects 501 emoji without preview or altering the note", async ({
-  page,
-  context,
-}) => {
-  const errors = errorsOn(page);
-  const state = await api(context);
-  const dialog = await draft(page);
-  const note = "\u0085" + "😀".repeat(501) + "\u0085";
-  await dialog.getByLabel("Note", { exact: true }).fill(note);
-  await dialog.getByRole("button", { name: "Preview credit return" }).click();
-  await expect(
-    dialog.getByText("Enter a note of at most 500 characters."),
-  ).toBeVisible();
-  await expect(dialog.getByLabel("Note", { exact: true })).toBeFocused();
-  await expect(dialog.getByLabel("Note", { exact: true })).toHaveValue(note);
-  await expect(
-    dialog.getByRole("button", { name: "Confirm credit return" }),
-  ).toHaveCount(0);
-  expect(state.previewBodies).toEqual([]);
-  expect(state.posts).toEqual([]);
-  await axe(page);
-  expect(errors).toEqual([]);
-});
-
-test("T11 stale preview preserves explicit intent and requires a new key and confirmation", async ({
+test("stale preview preserves explicit intent and requires a new key and confirmation", async ({
   page,
   context,
 }) => {
@@ -354,56 +427,5 @@ test("T11 stale preview preserves explicit intent and requires a new key and con
   ).toBeVisible();
   expect(state.posts).toHaveLength(2);
   expect(state.posts[1]!.key).not.toBe(state.posts[0]!.key);
-  expect(errors).toEqual([]);
-});
-
-test("T11 pending command locks its draft and closes safely to recovery", async ({
-  page,
-  context,
-}) => {
-  const errors = errorsOn(page);
-  await api(context);
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  let entered = false;
-  await context.route(
-    `**/api/finance/ledgers/${ledger.id}/settlements`,
-    async (route) => {
-      if (route.request().method() !== "POST") {
-        await route.fallback();
-        return;
-      }
-      entered = true;
-      await held;
-      await route.fulfill({
-        status: 201,
-        json: returnReceipt(route.request().headers()["idempotency-key"]!),
-      });
-    },
-  );
-  const dialog = await draft(page);
-  await dialog.getByRole("button", { name: "Preview credit return" }).click();
-  await dialog.getByRole("button", { name: "Confirm credit return" }).click();
-  await expect.poll(() => entered).toBe(true);
-  await expect(dialog.getByLabel("Return amount")).toBeDisabled();
-  await expect(
-    dialog.getByRole("button", { name: "Preview credit return" }),
-  ).toBeDisabled();
-  await expect(
-    dialog.getByRole("button", { name: "Confirming…" }),
-  ).toBeDisabled();
-  await dialog.getByRole("button", { name: "Close to recovery" }).click();
-  await expect(page.locator("#finance-title")).toBeFocused();
-  await expect(
-    page.getByRole("button", { name: "Return credit", exact: true }),
-  ).toBeDisabled();
-  release();
-  await expect(
-    page
-      .getByRole("region", { name: "Finance submission recovery" })
-      .getByRole("link", { name: "Open Settlement" }),
-  ).toBeVisible();
   expect(errors).toEqual([]);
 });
