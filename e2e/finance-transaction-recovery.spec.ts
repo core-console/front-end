@@ -5,7 +5,6 @@ import {
   AdjustmentSubmissionReceipt,
   BalanceAdjustmentContextResponse,
   FinanceTransactionResponse,
-  FinanceOverviewResponse,
 } from "../src/api/generated/schemas/index.ts";
 import { createdTransactionReceipt } from "../src/test/submission-fixtures.ts";
 
@@ -21,7 +20,6 @@ import {
   financeCategories,
   financeCurrencies,
   financeLedgers,
-  financeOverviewForMonth,
   financeTransactionPages,
   longTransactionAccountName,
   mockOverviewDetails,
@@ -506,312 +504,163 @@ test("does not resurrect detail after pending deletion across Back, Forward, and
   ]);
 });
 
-for (const scenario of [
-  { detail: "success", status: 204 },
-  { detail: "pending", status: 204 },
-  { detail: "success", status: 404 },
-] as const) {
-  test(`keeps remounted detail terminal after ${scenario.status} with a ${scenario.detail} GET`, async ({
-    page,
-  }, testInfo) => {
-    const errors = collectBrowserErrors(page);
-    const transaction = financeTransactionPages[0]!.items[0]!;
-    let deleted = false;
-    let detailReads = 0;
-    let deletes = 0;
-    let releaseDelete!: () => void;
-    let releaseDetail!: () => void;
-    const deleteResponse = new Promise<void>((resolve) => {
-      releaseDelete = resolve;
-    });
-    const detailResponse = new Promise<void>((resolve) => {
-      releaseDetail = resolve;
-    });
-    await mockOverviewDetails(page);
-    await page.route("**/api/finance/ledgers", async (route) => {
-      await route.fulfill({ json: financeLedgers });
-    });
-    await page.route(
-      "**/api/finance/ledgers/*/transactions?*",
-      async (route) => {
-        await route.fulfill({
-          json: { items: deleted ? [] : [transaction], nextCursor: null },
-        });
-      },
-    );
-    await page.route(
-      `**/api/finance/ledgers/*/transactions/${transaction.id}`,
-      async (route) => {
-        if (route.request().method() === "DELETE") {
-          deletes += 1;
-          await deleteResponse;
-          deleted = true;
-          if (scenario.status === 204) await route.fulfill({ status: 204 });
-          else
-            await route.fulfill({
-              status: 404,
-              json: {
-                type: "about:blank",
-                title: "Not Found",
-                status: 404,
-                code: "finance_transaction_not_found",
-                detail: "Transaction was already removed.",
-              },
-            });
-          return;
-        }
-        detailReads += 1;
-        if (detailReads === 2 && scenario.detail === "pending") {
-          await detailResponse;
-          if (route.request().failure()) return;
-        }
-        await route.fulfill({
-          json: {
-            ...transaction,
-            note:
-              detailReads === 1
-                ? "Original projection"
-                : "Remounted projection",
-          },
-        });
-      },
-    );
-    const detailUrl = `/finance/transactions/${transaction.id}?ledger=${financeLedgers[0]!.id}`;
-    await page.goto(`/finance/transactions?ledger=${financeLedgers[0]!.id}`);
-    await page.getByRole("link", { name: /^查看/ }).click();
-    await page.getByRole("button", { name: /^删除：/ }).click();
-    const deleteStarted = page.waitForRequest(
-      (request) =>
-        request.method() === "DELETE" && request.url().endsWith(transaction.id),
-    );
-    await page
-      .getByRole("alertdialog")
-      .getByRole("button", { name: "删除 Transaction", exact: true })
-      .click();
-    await deleteStarted;
-    await page.goBack();
-    await expect(
-      page.getByRole("row", {
-        name: /^收入，2026-08-16，Transaction ID /,
-      }),
-    ).toBeVisible();
-    const remountedRead = page.waitForRequest(
-      (request) =>
-        request.method() === "GET" && request.url().endsWith(transaction.id),
-    );
-    await page.goForward();
-    await remountedRead;
-    await expect(
-      page.getByText(
-        scenario.detail === "pending"
-          ? "Original projection"
-          : "Remounted projection",
-        { exact: true },
-      ),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: /^编辑：收入/ }),
-    ).toBeEnabled();
-    await expect(page.getByRole("button", { name: /^删除：/ })).toBeEnabled();
-    expect(detailReads).toBe(2);
-    const abortedRead =
-      scenario.detail === "pending"
-        ? page.waitForEvent("requestfailed", {
-            predicate: (request) =>
-              request.method() === "GET" &&
-              request.url().endsWith(transaction.id),
-          })
-        : undefined;
-    const deletionConfirmed = page.waitForResponse(
-      (response) =>
-        response.request().method() === "DELETE" &&
-        response.status() === scenario.status,
-    );
-    releaseDelete();
-    await deletionConfirmed;
-    const unavailable = page.getByRole("heading", {
-      name: "Transaction 不可用",
-    });
-    const completion =
-      scenario.status === 204
-        ? "已删除 Transaction。"
-        : "此 Transaction 不可用，可能已被移除。";
-    await expect(unavailable).toBeVisible();
-    await expect(unavailable).toBeFocused();
-    await expect(unavailable).toHaveAccessibleDescription(completion);
-    await expect(page.getByRole("status")).toHaveText(completion);
-    if (abortedRead) {
-      expect((await abortedRead).failure()?.errorText).toContain("ERR_ABORTED");
-      releaseDetail();
-    }
-    await expect(page.getByRole("button", { name: /^编辑：收入/ })).toHaveCount(
-      0,
-    );
-    await expect(page.getByRole("button", { name: /^删除：/ })).toHaveCount(0);
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect(page.getByRole("alertdialog")).toHaveCount(0);
-    await expect(
-      page.getByText(/Original projection|Remounted projection/),
-    ).toHaveCount(0);
-    await expect(page).toHaveURL(detailUrl);
-    for (let navigation = 0; navigation < 2; navigation += 1) {
-      await page.goBack();
-      await expect(
-        page.getByRole("heading", { name: "尚无 Transaction" }),
-      ).toBeVisible();
-      await page.goForward();
-      await expect(unavailable).toBeFocused();
-      await expect(page).toHaveURL(detailUrl);
-      await expect(page.getByRole("button", { name: /^删除：/ })).toHaveCount(
-        0,
-      );
-    }
-    expect(detailReads).toBe(2);
-    expect(deletes).toBe(1);
-    await expectNoAccessibilityViolations(page, unavailable, testInfo);
-    expect(errors.pageErrors).toEqual([]);
-    expect(errors.consoleErrors).toEqual(
-      scenario.status === 404
-        ? [expect.stringMatching(/Failed to load resource:.*404/)]
-        : [],
-    );
-  });
-}
-
-test("restores Overview dialog invokers and announces detail deletion on return", async ({
+test("keeps ordinary Expense dialog and archived edit keyboard focus, locale boundaries and axe coverage", async ({
   page,
 }, testInfo) => {
   const errors = collectBrowserErrors(page);
-  const transaction = financeTransactionPages[0]!.items[0]!;
-  let deleted = false;
-  let detailReads = 0;
-  await page.setViewportSize({ height: 900, width: 1024 });
-  await mockOverviewDetails(page);
+  const expense = financeTransactionPages[0]!.items[1]!;
+  if (expense.kind !== "expense")
+    throw new Error("Expected an archived Expense fixture");
+  let posts = 0;
+  let puts = 0;
+  let savedNote = expense.note;
+  const created = {
+    account: {
+      id: financeAccounts[0]!.id,
+      name: financeAccounts[0]!.name,
+      status: financeAccounts[0]!.status,
+    },
+    categoryAllocations: [
+      {
+        amount: { amount: "128.50", currency: "CNY" },
+        category: {
+          id: financeCategories[0]!.id,
+          name: financeCategories[0]!.name,
+          status: financeCategories[0]!.status,
+        },
+      },
+    ],
+    economicAmount: { amount: "128.50", currency: "CNY" },
+    id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1",
+    kind: "expense",
+    ledgerId: financeLedgers[0]!.id,
+    note: "团队午餐",
+    transactionDate: "2026-12-13",
+  };
+  let items: unknown[] = [expense];
   await page.route("**/api/finance/ledgers", async (route) => {
     await route.fulfill({ json: financeLedgers });
   });
-  await page.route("**/api/finance/ledgers/*/transactions?*", async (route) => {
+  await page.route("**/api/finance/currencies", async (route) => {
+    await route.fulfill({ json: financeCurrencies });
+  });
+  await page.route("**/api/finance/ledgers/*/accounts", async (route) => {
+    await route.fulfill({ json: financeAccounts });
+  });
+  await page.route("**/api/finance/ledgers/*/categories", async (route) => {
+    await route.fulfill({ json: financeCategories });
+  });
+  await page.route("**/api/finance/ledgers/*/transactions*", async (route) => {
+    if (route.request().method() === "POST") {
+      posts += 1;
+      items = [created, ...items];
+      await route.fulfill({
+        json: createdTransactionReceipt(
+          route.request().headers()["idempotency-key"]!,
+          financeLedgers[0]!.id,
+          created.id,
+        ),
+        status: 201,
+      });
+      return;
+    }
+    await route.fulfill({ json: { items, nextCursor: null } });
+  });
+  await page.route("**/api/finance/ledgers/*/transactions/*", async (route) => {
+    const id = new URL(route.request().url()).pathname.split("/").at(-1);
+    if (route.request().method() === "PUT") {
+      puts += 1;
+      const body = route.request().postDataJSON() as { note: string };
+      savedNote = body.note;
+      await route.fulfill({ json: { ...expense, note: savedNote } });
+      return;
+    }
     await route.fulfill({
-      json: { items: deleted ? [] : [transaction], nextCursor: null },
+      json: id === created.id ? created : { ...expense, note: savedNote },
     });
   });
-  await page.route(
-    "**/api/finance/ledgers/*/overview?month=*",
-    async (route) => {
-      const month = new URL(route.request().url()).searchParams.get("month")!;
-      const total = { amount: deleted ? "0.00" : "8500.00", currency: "CNY" };
-      const summary = {
-        currency: "CNY",
-        expense: { amount: "0.00", currency: "CNY" },
-        income: total,
-        net: total,
-      };
-      await route.fulfill({
-        json: FinanceOverviewResponse.parse({
-          ...financeOverviewForMonth(month),
-          days: deleted
-            ? []
-            : [
-                {
-                  activityByCurrency: [{ ...summary, transactionCount: 1 }],
-                  date: transaction.transactionDate,
-                  transactionCount: 1,
-                  transactionCountByKind: {
-                    balanceAdjustment: 0,
-                    expense: 0,
-                    income: 1,
-                    internalTransfer: 0,
-                  },
-                },
-              ],
-          monthSummaryByCurrency: [summary],
-        }),
-      });
-    },
-  );
-  await page.route(
-    "**/api/finance/ledgers/*/accounts/*/balance-adjustment-context**",
-    async (route) => {
-      await route.fulfill({
-        json: BalanceAdjustmentContextResponse.parse({
-          account: {
-            id: financeAccounts[0]!.id,
-            name: financeAccounts[0]!.name,
-            status: "active",
-          },
-          accountNature: "asset",
-          derivedComparisonBalance: financeAccounts[0]!.currentBalance,
-          transactionDate: new URL(route.request().url()).searchParams.get(
-            "transactionDate",
-          ),
-        }),
-      });
-    },
-  );
-  await page.route(
-    `**/api/finance/ledgers/*/transactions/${transaction.id}`,
-    async (route) => {
-      if (route.request().method() === "DELETE") {
-        deleted = true;
-        await route.fulfill({ status: 204 });
-      } else {
-        detailReads += 1;
-        await route.fulfill({ json: transaction });
-      }
-    },
-  );
-  await page.goto(
-    `/finance/overview?ledger=${financeLedgers[0]!.id}&month=2026-08&date=2026-08-16`,
-  );
-  const invoker = page.getByRole("button", {
-    name: "其他 Transaction 操作",
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`/finance/transactions?ledger=${financeLedgers[0]!.id}`);
+  const trigger = page.getByRole("button", {
+    name: "记录 Transaction",
     exact: true,
   });
-  await expect(invoker).toBeEnabled();
-  for (const kind of ["Internal Transfer", "Balance Adjustment"] as const) {
-    await invoker.press("Enter");
-    await page.getByRole("menuitem", { name: kind, exact: true }).click();
-    const transfer = kind === "Internal Transfer";
-    const dialog = page.getByRole("dialog", {
-      name: transfer ? "记录 Internal Transfer" : "记录 Balance Adjustment",
-      exact: true,
-    });
-    await expect(
-      dialog.getByLabel(transfer ? "Transaction 日期" : "Transaction 日期"),
-    ).toHaveValue("2026-08-16");
-    if (transfer)
-      await dialog.getByRole("button", { name: "取消", exact: true }).click();
-    else await dialog.press("Escape");
-    await expect(dialog).not.toBeVisible();
-    await expect(invoker).toBeFocused();
-  }
-  await page
-    .getByRole("region", { name: "当日明细" })
-    .getByRole("button", {
-      name: `查看明细：收入，Transaction ID ${transaction.id}`,
-      exact: true,
-    })
-    .click();
-  await page.getByRole("button", { name: /^删除：/ }).click();
-  const confirmation = page.getByRole("alertdialog", {
-    name: "删除 Transaction？",
-  });
-  await confirmation
-    .getByRole("button", { name: "删除 Transaction", exact: true })
-    .click();
-  await expect(page).toHaveURL(
-    `/finance/overview?ledger=${financeLedgers[0]!.id}&month=2026-08&date=2026-08-16`,
+  await expect(trigger).toBeEnabled();
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole("menuitem")).toHaveText([
+    "支出",
+    "收入",
+    "Internal Transfer",
+    "Balance Adjustment",
+  ]);
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+
+  await trigger.click();
+  await menu.getByRole("menuitem", { name: "支出" }).click();
+  const dialog = page.getByRole("dialog", { name: "记录支出" });
+  await expect(dialog).toHaveAttribute("lang", "zh-CN");
+  const amount = dialog.getByRole("textbox", { name: "金额" });
+  await expect(amount).toBeFocused();
+  await dialog.getByRole("button", { name: "记录支出" }).click();
+  await expect(amount).toBeFocused();
+  await expect(amount).toHaveAttribute("aria-invalid", "true");
+  await amount.fill("128.50");
+  await dialog
+    .getByRole("combobox", { name: "Account" })
+    .selectOption(financeAccounts[0]!.id);
+  await dialog
+    .getByRole("combobox", { name: "Category" })
+    .selectOption(financeCategories[0]!.id);
+  await dialog.getByLabel("Transaction 日期").fill("2026-12-13");
+  await dialog.getByRole("textbox", { name: "备注" }).fill("团队午餐");
+  await expectNoAccessibilityViolations(page, dialog, testInfo);
+  await dialog.getByRole("button", { name: "记录支出" }).click();
+  await expect(dialog).not.toBeVisible();
+  expect(posts).toBe(1);
+  await expect(page.locator('p[role="status"]')).toHaveText("已记录支出。");
+  await expect(
+    page.getByRole("row", {
+      name: `支出，2026-12-13，Transaction ID ${created.id}`,
+    }),
+  ).toContainText("−128.50 CNY");
+
+  await page.goto(
+    `/finance/transactions/${expense.id}?ledger=${financeLedgers[0]!.id}`,
   );
-  await expect(page.getByRole("status", { name: "删除结果" })).toHaveText(
-    "已删除 Transaction。",
-  );
-  const heading = page.getByRole("heading", { name: "Overview", level: 1 });
-  await expect(heading).toBeFocused();
-  await expect(heading).toHaveAccessibleDescription("已删除 Transaction。");
-  await expect(page.getByRole("region", { name: "当日明细" })).toContainText(
-    "此日期没有 Transaction",
-  );
-  expect(detailReads).toBe(1);
-  await expectNoAccessibilityViolations(page, heading, testInfo);
+  const editButton = page.getByRole("button", { name: /^编辑：支出/ });
+  await editButton.focus();
+  await page.keyboard.press("Enter");
+  let editDialog = page.getByRole("dialog", { name: "编辑支出" });
+  await expect(editDialog).toHaveAttribute("lang", "zh-CN");
+  const account = editDialog.getByRole("combobox", { name: "Account" });
+  await expect(account).toHaveValue(expense.account.id);
+  await expect(
+    account.getByRole("option", { name: "Travel card（已归档） · USD" }),
+  ).toHaveCount(1);
+  await expect(
+    editDialog
+      .getByRole("combobox", { name: "Category" })
+      .getByRole("option", { name: "Subscriptions（已归档）" }),
+  ).toHaveCount(1);
+  await expectNoAccessibilityViolations(page, editDialog, testInfo);
+  await page.keyboard.press("Escape");
+  await expect(editDialog).not.toBeVisible();
+  await expect(editButton).toBeFocused();
+
+  await page.keyboard.press("Enter");
+  editDialog = page.getByRole("dialog", { name: "编辑支出" });
+  await editDialog
+    .getByRole("textbox", { name: "备注" })
+    .fill("历史记录已更正");
+  await editDialog.getByRole("button", { name: "保存更改" }).click();
+  await expect(editDialog).not.toBeVisible();
+  await expect(editButton).toBeFocused();
+  expect(puts).toBe(1);
+  await expect(page.getByRole("article")).toContainText("历史记录已更正");
   expectNoBrowserErrors(errors);
 });

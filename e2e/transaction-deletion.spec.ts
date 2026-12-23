@@ -894,11 +894,6 @@ test("keeps the localized delete confirmation contained at every desktop width a
         ),
       ).toBe(true);
       await expectNoAccessibilityViolations(page, confirmation, testInfo);
-      await page.screenshot({
-        path: testInfo.outputPath(
-          `delete-confirmation-${width}-${collapsed ? "56" : "240"}.png`,
-        ),
-      });
       await page.keyboard.press("Escape");
       await expect(confirmation).not.toBeVisible();
       await expect(deleteButton).toBeFocused();
