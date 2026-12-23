@@ -2,6 +2,10 @@ import { IDBFactory } from "fake-indexeddb";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import {
+  AccountValidationProblem,
+  SubmissionNonterminalProblem,
+} from "@/api/generated/schemas";
+import {
   prepareLedgerSubmission,
   prepareSubmission,
   readSubmissions,
@@ -11,6 +15,7 @@ import {
   blockConflictingSubmission,
   normalizedApiBaseUrl,
 } from "./submission-journal";
+import { errorResolution, nonterminalProblem } from "./submission-evidence";
 import { createdLedgerReceipt } from "@/test/submission-fixtures";
 import {
   combinedSettlement,
@@ -335,4 +340,176 @@ describe("durable Finance submissions", () => {
     await acknowledgeSubmission(category);
     expect(await readSubmissions(namespace)).toEqual([ledger]);
   });
+});
+
+async function openSubmissionsDatabase() {
+  return new Promise<IDBDatabase>((resolve, reject) => {
+    const open = indexedDB.open("core-console.finance.submissions");
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => resolve(open.result);
+  });
+}
+
+async function overwriteStoredRecord(value: unknown) {
+  const db = await openSubmissionsDatabase();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction("submissions", "readwrite");
+      tx.objectStore("submissions").put(value);
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+async function rawStoredRecords() {
+  const db = await openSubmissionsDatabase();
+  try {
+    return await new Promise<unknown[]>((resolve, reject) => {
+      const tx = db.transaction("submissions", "readonly");
+      const get = tx.objectStore("submissions").getAll();
+      tx.oncomplete = () => resolve(get.result);
+      tx.onabort = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+describe("stored Finance submission validation", () => {
+  beforeEach(() => {
+    globalThis.indexedDB = new IDBFactory();
+  });
+
+  for (const damage of [
+    { localSchemaVersion: 99 },
+    { commandVersion: "99" },
+    { operation: "unknownCreate" },
+    { endpoint: "https://unsafe.example/create" },
+    { body: { name: 42 } },
+    { unexpected: "field" },
+  ]) {
+    it(`retains incompatible evidence ${JSON.stringify(damage)} without accepting it`, async () => {
+      const record = await prepareLedgerSubmission(
+        namespace,
+        { name: "Retained Ledger" },
+        "additional",
+      );
+      const damaged = { ...record, ...damage };
+      await overwriteStoredRecord(damaged);
+      await expect(readSubmissions(namespace)).rejects.toThrow(
+        /incompatible or damaged/,
+      );
+      await expect(readSubmission(record)).rejects.toThrow(
+        /incompatible or damaged/,
+      );
+      expect(await rawStoredRecords()).toEqual([damaged]);
+    });
+  }
+});
+
+describe("controlled HTTP evidence classification", () => {
+  beforeEach(() => {
+    globalThis.indexedDB = new IDBFactory();
+  });
+
+  const accountBody = {
+    name: "Retained Account",
+    currency: "USD" as const,
+    nature: "liability" as const,
+    openingBalance: { amount: "invalid-money", currency: "USD" as const },
+    trackingStartDate: "2026-10-05",
+  };
+
+  for (const proof of [
+    "valid",
+    "bodyMismatch",
+    "ownerMismatch",
+    "generic",
+    "closedVersion",
+    "unsupportedVersion",
+  ] as const) {
+    it(`preserves version and only exact Q29 resolves for ${proof}`, async () => {
+      const record = await prepareSubmission(namespace, {
+        operation: "createFinanceAccount",
+        targetLedgerId: "11111111-1111-4111-8111-111111111111",
+        body: accountBody,
+        workflow: "account",
+      });
+      const problem =
+        proof === "closedVersion" || proof === "unsupportedVersion"
+          ? SubmissionNonterminalProblem.parse({
+              type: "about:blank",
+              title: "Update required",
+              status: 409,
+              code:
+                proof === "closedVersion"
+                  ? "finance_command_version_closed"
+                  : "finance_command_version_unsupported",
+            })
+          : proof === "generic"
+            ? {
+                type: "about:blank",
+                title: "Validation Error",
+                status: 422,
+                code: "validation_error",
+                errors: [],
+              }
+            : AccountValidationProblem.parse({
+                type: "about:blank",
+                title: "Validation Error",
+                status: 422,
+                code: "validation_error",
+                errors: [],
+                commandValidationRejection: {
+                  kind: "definitivelyNotAdmitted",
+                  submissionId: record.submissionId,
+                  ownerId:
+                    proof === "ownerMismatch"
+                      ? "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
+                      : record.ownerId,
+                  commandVersion: "1",
+                  operation: "createFinanceAccount",
+                  targetLedgerId: record.targetLedgerId,
+                  attemptedBody:
+                    proof === "bodyMismatch"
+                      ? { ...record.body, note: null }
+                      : record.body,
+                },
+              });
+      expect(record.commandVersion).toBe("1");
+      if (proof === "valid") {
+        const resolution = errorResolution(record, problem);
+        expect(resolution).toEqual({ kind: "notAdmitted", problem });
+        await resolveSubmission(record, resolution!);
+        expect(await readSubmission(record)).toMatchObject({
+          state: "resolved",
+          resolution: { kind: "notAdmitted", problem },
+        });
+        await acknowledgeSubmission(record);
+        expect(await readSubmission(record)).toBeNull();
+      } else if (proof === "closedVersion" || proof === "unsupportedVersion") {
+        expect(errorResolution(record, problem)).toBeNull();
+        const nonterminal = nonterminalProblem({ info: problem });
+        expect(nonterminal.success).toBe(true);
+        expect(nonterminal.success && nonterminal.data.code).toBe(
+          proof === "closedVersion"
+            ? "finance_command_version_closed"
+            : "finance_command_version_unsupported",
+        );
+        expect(await readSubmission(record)).toMatchObject({
+          commandVersion: "1",
+          state: "unresolved",
+        });
+      } else {
+        expect(errorResolution(record, problem)).toBeNull();
+        expect(await readSubmission(record)).toMatchObject({
+          commandVersion: "1",
+          state: "unresolved",
+        });
+      }
+    });
+  }
 });
