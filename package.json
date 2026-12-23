@@ -25,7 +25,8 @@
     "test": "vitest",
     "test:run": "vitest run",
     "check": "pnpm toolchain:check && pnpm api:check && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test:run && pnpm build && pnpm build:check",
-    "e2e": "playwright test",
+    "e2e": "playwright test --project=chromium",
+    "e2e:real-backend": "playwright test --project=real-backend",
     "e2e:install": "playwright install chromium",
     "preview": "vite preview"
   },
