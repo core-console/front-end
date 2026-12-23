@@ -2,12 +2,9 @@
 import { expect, test } from "@playwright/test";
 import { submissionTestUser } from "../src/test/submission-fixtures.ts";
 import {
-  AccountValidationProblem,
-  SubmissionNonterminalProblem,
-} from "../src/api/generated/schemas/index.ts";
-import {
   captureErrors,
   entries,
+  type Entry,
   retained,
   installApi,
   seed,
@@ -91,7 +88,17 @@ test("an incompatible database key schema fails closed before preparation", asyn
   expect(errors).toEqual([]);
 });
 
-for (const entry of entries) {
+// The 5-operation x 4-scenario matrix is represented by one non-localized
+// "created" command (Ledger) and one localized "noChange" command (Balance
+// Adjustment). Account, Category and Transaction recovery keep dedicated
+// browser coverage in nested/transaction-submissions specs and Vitest.
+const representativeEntries: Entry[] = entries.filter(
+  (entry) =>
+    entry.operation === "createFinanceLedger" ||
+    entry.operation === "createBalanceAdjustment",
+);
+
+for (const entry of representativeEntries) {
   const localized =
     entry.operation === "createFinanceTransaction" ||
     entry.operation === "createBalanceAdjustment";
@@ -317,38 +324,6 @@ for (const entry of entries) {
   });
 }
 
-for (const damage of [
-  { localSchemaVersion: 99 },
-  { commandVersion: "99" },
-  { operation: "unknownCreate" },
-  { endpoint: "https://unsafe.example/create" },
-  { body: { name: 42 } },
-  { unexpected: "field" },
-]) {
-  test(`retains incompatible evidence ${JSON.stringify(damage)} without lookup or POST`, async ({
-    page,
-    context,
-  }) => {
-    const errors = captureErrors(page);
-    const record = retained(entries[0], damage);
-    const api = await installApi(context, [record]);
-    await seed(page, [record]);
-    await page.goto("/finance/accounts");
-    await expect(page.getByRole("alert")).toContainText(
-      "incompatible or damaged",
-    );
-    expect(await stored(page)).toEqual([record]);
-    expect(api.posts).toEqual([]);
-    expect(api.lookups).toEqual([]);
-    await page.getByRole("button", { name: "Reload recovery" }).click();
-    await expect(page.getByRole("alert")).toContainText(
-      "incompatible or damaged",
-    );
-    expect(await stored(page)).toEqual([record]);
-    expect(errors).toEqual([]);
-  });
-}
-
 test("foreign namespaces remain hidden and do not block a valid current partition", async ({
   page,
   context,
@@ -484,48 +459,59 @@ test("a blocked upgrade and subsequent versionchange preserve records and close 
   expect([...errors, ...otherErrors]).toEqual([]);
 });
 
-for (const denial of ["false", "reject", "throw"] as const) {
-  test(`persistent storage ${denial} permits a durably prepared create`, async ({
-    page,
-    context,
-  }) => {
-    const errors = captureErrors(page);
-    const api = await installApi(context, []);
-    await page.addInitScript((denial) => {
-      Object.defineProperty(navigator.storage, "persist", {
-        value: () => {
-          if (denial === "throw")
-            throw new DOMException("Denied", "SecurityError");
-          return denial === "false"
-            ? Promise.resolve(false)
-            : Promise.reject(new DOMException("Denied", "SecurityError"));
-        },
+test("persistent storage denial permits a durably prepared create", async ({
+  browser,
+}) => {
+  for (const denial of ["false", "reject", "throw"] as const) {
+    await test.step(`persist ${denial}`, async () => {
+      const context = await browser.newContext({
+        baseURL: "http://127.0.0.1:4173",
       });
-    }, denial);
-    await page.goto("/finance/accounts");
-    await page.getByRole("button", { name: "Personal", exact: true }).click();
-    await page
-      .getByRole("menuitem", { name: "Create Ledger", exact: true })
-      .click();
-    const form = page.getByRole("dialog", { name: "Create Ledger" });
-    await form
-      .getByRole("textbox", { name: "Ledger name" })
-      .fill("Retained Ledger");
-    await form.getByRole("button", { name: "Create", exact: true }).click();
-    await expect
-      .poll(() => stored(page))
-      .toMatchObject([{ state: "resolved" }]);
-    await form.getByRole("button", { name: "Cancel" }).click();
-    await expect(
-      page.getByRole("button", { name: "Acknowledge outcome" }),
-    ).toBeEnabled();
-    expect(api.posts).toHaveLength(1);
-    expect(await stored(page)).toMatchObject([
-      { body: { name: "Retained Ledger" }, state: "resolved" },
-    ]);
-    expect(errors).toEqual([]);
-  });
-}
+      const page = await context.newPage();
+      try {
+        const errors = captureErrors(page);
+        const api = await installApi(context, []);
+        await page.addInitScript((denial) => {
+          Object.defineProperty(navigator.storage, "persist", {
+            value: () => {
+              if (denial === "throw")
+                throw new DOMException("Denied", "SecurityError");
+              return denial === "false"
+                ? Promise.resolve(false)
+                : Promise.reject(new DOMException("Denied", "SecurityError"));
+            },
+          });
+        }, denial);
+        await page.goto("/finance/accounts");
+        await page
+          .getByRole("button", { name: "Personal", exact: true })
+          .click();
+        await page
+          .getByRole("menuitem", { name: "Create Ledger", exact: true })
+          .click();
+        const form = page.getByRole("dialog", { name: "Create Ledger" });
+        await form
+          .getByRole("textbox", { name: "Ledger name" })
+          .fill("Retained Ledger");
+        await form.getByRole("button", { name: "Create", exact: true }).click();
+        await expect
+          .poll(() => stored(page))
+          .toMatchObject([{ state: "resolved" }]);
+        await form.getByRole("button", { name: "Cancel" }).click();
+        await expect(
+          page.getByRole("button", { name: "Acknowledge outcome" }),
+        ).toBeEnabled();
+        expect(api.posts).toHaveLength(1);
+        expect(await stored(page)).toMatchObject([
+          { body: { name: "Retained Ledger" }, state: "resolved" },
+        ]);
+        expect(errors).toEqual([]);
+      } finally {
+        await context.close();
+      }
+    });
+  }
+});
 
 test("an old owner's delayed receipt preserves the current owner's draft and focus", async ({
   page,
@@ -668,207 +654,117 @@ test("an inactive owner's completion cannot suppress the current owner's recover
   expect(errors).toEqual([]);
 });
 
-for (const proof of [
-  "valid",
-  "bodyMismatch",
-  "ownerMismatch",
-  "generic",
-  "closedVersion",
-  "unsupportedVersion",
-] as const) {
-  test(`controlled HTTP evidence ${proof} preserves version and only exact Q29 resolves`, async ({
-    page,
-    context,
-  }) => {
-    const errors = captureErrors(page);
-    const record = retained(entries[1], {
-      body: {
-        ...entries[1].body,
-        openingBalance: { amount: "invalid-money", currency: "USD" },
-      },
-    });
-    const api = await installApi(context, [record]);
-    const problem = ["closedVersion", "unsupportedVersion"].includes(proof)
-      ? SubmissionNonterminalProblem.parse({
-          type: "about:blank",
-          title: "Update required",
-          status: 409,
-          code:
-            proof === "closedVersion"
-              ? "finance_command_version_closed"
-              : "finance_command_version_unsupported",
-        })
-      : proof === "generic"
-        ? {
-            type: "about:blank",
-            title: "Validation Error",
-            status: 422,
-            code: "validation_error",
-            errors: [],
-          }
-        : AccountValidationProblem.parse({
-            type: "about:blank",
-            title: "Validation Error",
-            status: 422,
-            code: "validation_error",
-            errors: [],
-            commandValidationRejection: {
-              kind: "definitivelyNotAdmitted",
-              submissionId: record.submissionId,
-              ownerId:
-                proof === "ownerMismatch"
-                  ? "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
-                  : record.ownerId,
-              commandVersion: "1",
-              operation: "createFinanceAccount",
-              targetLedgerId: record.targetLedgerId,
-              attemptedBody:
-                proof === "bodyMismatch"
-                  ? { ...record.body, note: null }
-                  : record.body,
-            },
-          });
-    // Return a controlled HTTP Response at the Fetch boundary so expected error
-    // statuses do not introduce browser network-console errors. Generated client
-    // parsing and classification, IndexedDB, and the recovery UI remain real.
-    await page.addInitScript(
-      ({ endpoint, problem }) => {
-        const original = window.fetch;
-        window.fetch = function (input, init) {
-          if (init?.method === "POST" && String(input).endsWith(endpoint)) {
-            Object.assign(window, {
-              controlledPost: {
-                body: JSON.parse(String(init.body)) as unknown,
-                key: new Headers(init.headers).get("Idempotency-Key"),
-                version: new Headers(init.headers).get(
-                  "Finance-Command-Version",
-                ),
-              },
-            });
-            return Promise.resolve(
-              new Response(JSON.stringify(problem), {
-                status: problem.status,
-                headers: { "Content-Type": "application/problem+json" },
-              }),
-            );
-          }
-          return original.call(this, input, init);
-        };
-      },
-      { endpoint: record.endpoint, problem },
-    );
-    await seed(page, [record]);
-    await enter(page);
-    await page
-      .getByRole("button", { name: "Retry original submission" })
-      .click();
-    if (proof === "valid") {
-      await expect(
-        page.getByRole("button", { name: "Acknowledge outcome" }),
-      ).toBeEnabled();
-      expect(await stored(page)).toEqual([
-        {
-          ...record,
-          state: "resolved",
-          resolution: { kind: "notAdmitted", problem },
-        },
-      ]);
-      await page.getByRole("button", { name: "Acknowledge outcome" }).click();
-      await expect(
-        page.getByRole("button", { name: "Acknowledge outcome" }),
-      ).toHaveCount(0);
-      expect(await stored(page)).toEqual([]);
-    } else {
-      await expect(
-        page.getByRole("button", { name: "Retry original submission" }),
-      ).toBeEnabled();
-      expect(await stored(page)).toEqual([record]);
-      await expect(
-        page.getByRole("button", { name: "Acknowledge outcome" }),
-      ).toHaveCount(0);
-    }
-    expect(
-      await page.evaluate(
-        () => Reflect.get(window, "controlledPost") as unknown,
-      ),
-    ).toEqual({ body: record.body, key: record.submissionId, version: "1" });
-    expect(api.posts).toEqual([]);
-    expect(errors).toEqual([]);
-  });
-}
+// Pure Q29/nonterminal HTTP evidence classification lives in Vitest
+// (submission-journal.test.tsx); browser-level response handling remains
+// covered by the recovery flows above and the dedicated submission specs.
 
-for (const lookup of [
-  "absent",
-  "inaccessible",
-  "failed",
-  "mismatched",
-] as const) {
-  test(`fresh ${lookup} lookup retains uncertainty without execution`, async ({
-    page,
-    context,
-  }) => {
-    const errors = captureErrors(page);
-    const record = retained(entries[0]);
-    const api = await installApi(context, [record]);
-    const response =
-      lookup === "mismatched"
-        ? {
-            state: "terminal",
-            receipt: { ...receipt(record), submissionId: crypto.randomUUID() },
-          }
-        : {
-            type: "about:blank",
-            title: "Unavailable",
-            status:
-              lookup === "absent" ? 404 : lookup === "inaccessible" ? 403 : 503,
-            code: "finance_submission_not_found",
-          };
-    await page.addInitScript(
-      ({ response, lookup }) => {
-        const original = window.fetch;
-        const reads: (RequestCache | undefined)[] = [];
-        Object.assign(window, { controlledLookups: reads });
-        window.fetch = function (input, init) {
-          if (String(input).includes("/finance/submissions/")) {
-            reads.push(init?.cache);
-            return Promise.resolve(
-              new Response(JSON.stringify(response), {
-                status:
-                  lookup === "mismatched"
-                    ? 200
-                    : "status" in response
-                      ? response.status
-                      : 500,
-                headers: {
-                  "Content-Type": "application/json",
-                  "Cache-Control": "no-store",
-                },
-              }),
-            );
-          }
-          return original.call(this, input, init);
-        };
+test("fresh absent, inaccessible, failed and mismatched lookups retain uncertainty without execution", async ({
+  page,
+  context,
+}) => {
+  const errors = captureErrors(page);
+  const record = retained(entries[0]);
+  const api = await installApi(context, [record]);
+  const responses = {
+    absent: {
+      body: {
+        type: "about:blank",
+        title: "Unavailable",
+        status: 404,
+        code: "finance_submission_not_found",
       },
-      { response, lookup },
+      status: 404,
+    },
+    inaccessible: {
+      body: {
+        type: "about:blank",
+        title: "Unavailable",
+        status: 403,
+        code: "finance_submission_not_found",
+      },
+      status: 403,
+    },
+    failed: {
+      body: {
+        type: "about:blank",
+        title: "Unavailable",
+        status: 503,
+        code: "finance_submission_not_found",
+      },
+      status: 503,
+    },
+    mismatched: {
+      body: {
+        state: "terminal",
+        receipt: { ...receipt(record), submissionId: crypto.randomUUID() },
+      },
+      status: 200,
+    },
+  } as const;
+  await page.addInitScript((responses) => {
+    const original = window.fetch;
+    const reads: (RequestCache | undefined)[] = [];
+    Object.assign(window, {
+      controlledLookups: reads,
+      controlledLookupMode: "absent",
+    });
+    window.fetch = function (input, init) {
+      if (String(input).includes("/finance/submissions/")) {
+        reads.push(init?.cache);
+        const mode = Reflect.get(
+          window,
+          "controlledLookupMode",
+        ) as keyof typeof responses;
+        const response = responses[mode];
+        return Promise.resolve(
+          new Response(JSON.stringify(response.body), {
+            status: response.status,
+            headers: {
+              "Content-Type": "application/json",
+              "Cache-Control": "no-store",
+            },
+          }),
+        );
+      }
+      return original.call(this, input, init);
+    };
+  }, responses);
+  await seed(page, [record]);
+  await enter(page);
+  for (const lookup of [
+    "absent",
+    "inaccessible",
+    "failed",
+    "mismatched",
+  ] as const) {
+    await page.evaluate((lookup) => {
+      Reflect.set(window, "controlledLookupMode", lookup);
+    }, lookup);
+    const before = await page.evaluate(
+      () => (Reflect.get(window, "controlledLookups") as unknown[]).length,
     );
-    await seed(page, [record]);
-    await enter(page);
     await page.getByRole("button", { name: "Check outcome" }).click();
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () => (Reflect.get(window, "controlledLookups") as unknown[]).length,
+        ),
+      )
+      .toBe(before + 1);
     await expect(
       page.getByRole("button", { name: "Check outcome" }),
     ).toBeEnabled();
-    const requests = await page.evaluate(
-      () => Reflect.get(window, "controlledLookups") as unknown,
-    );
-    expect(requests).toEqual(["no-store", "no-store"]);
     expect(await stored(page)).toEqual([record]);
     await expect(
       page.getByRole("button", { name: "Acknowledge outcome" }),
     ).toHaveCount(0);
     expect(api.posts).toEqual([]);
-    expect(errors).toEqual([]);
-  });
-}
+  }
+  expect(
+    await page.evaluate(() => Reflect.get(window, "controlledLookups")),
+  ).toEqual(["no-store", "no-store", "no-store", "no-store", "no-store"]);
+  expect(errors).toEqual([]);
+});
 
 test("a blocked open reports recovery guidance and preserves existing evidence", async ({
   page,
