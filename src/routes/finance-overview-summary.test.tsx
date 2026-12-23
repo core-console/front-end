@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
@@ -79,7 +79,7 @@ describe("Finance Overview", () => {
     const position = await screen.findByRole("region", {
       name: "当前资产与负债",
     });
-    const positionTable = within(position).getByRole("table", {
+    const positionTable = await within(position).findByRole("table", {
       name: "当前资产与负债，按币种",
     });
     expect(
@@ -208,7 +208,7 @@ describe("Finance Overview", () => {
     const position = await screen.findByRole("region", {
       name: "当前资产与负债",
     });
-    const positionTable = within(position).getByRole("table", {
+    const positionTable = await within(position).findByRole("table", {
       name: "当前资产与负债，按币种",
     });
     expect(
@@ -281,7 +281,7 @@ describe("Finance Overview", () => {
       name: "当前资产与负债",
     });
     expect(
-      within(position).getByRole("cell", {
+      await within(position).findByRole("cell", {
         name: "123,456,789,012,345.67 CNY",
       }),
     ).toBeVisible();
@@ -297,14 +297,16 @@ describe("Finance Overview", () => {
     const historicPosition = screen.getByRole("region", {
       name: "当前资产与负债",
     });
+    await waitFor(() =>
+      expect(
+        within(historicPosition).getByRole("cell", {
+          name: "123,456,789,012,100.67 CNY",
+        }),
+      ).toBeVisible(),
+    );
     expect(
       within(historicPosition).getByRole("cell", {
         name: "123,456,789,012,345.67 CNY",
-      }),
-    ).toBeVisible();
-    expect(
-      within(historicPosition).getByRole("cell", {
-        name: "123,456,789,012,100.67 CNY",
       }),
     ).toBeVisible();
     const historicMonth = screen.getByRole("region", { name: "月度收支" });
@@ -332,7 +334,9 @@ describe("Finance Overview", () => {
     const position = await screen.findByRole("region", {
       name: "当前资产与负债",
     });
-    expect(within(position).getByText("尚无 Account 余额")).toBeVisible();
+    expect(
+      await within(position).findByText("尚无 Account 余额"),
+    ).toBeVisible();
     expect(
       within(position).getByRole("link", { name: "前往 Accounts" }),
     ).toHaveAttribute("href", `/finance/accounts?ledger=${ledger.id}`);

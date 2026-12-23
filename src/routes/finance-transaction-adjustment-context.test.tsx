@@ -1762,8 +1762,10 @@ describe("Finance Transaction detail", () => {
       transactionId,
       "编辑",
     );
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "此 Transaction 不可用，可能已被移除。",
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "此 Transaction 不可用，可能已被移除。",
+      ),
     );
     await waitFor(() =>
       expect(

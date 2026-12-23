@@ -330,9 +330,12 @@ describe("Finance Overview", () => {
     const { router } = renderRoute(
       `/finance/overview?ledger=${ledger.id}&month=2026-08&date=2026-08-16`,
     );
-    expect(
-      await screen.findByRole("region", { name: "当前资产与负债" }),
-    ).toHaveTextContent("123,456,789,012,345.67");
+    const position = await screen.findByRole("region", {
+      name: "当前资产与负债",
+    });
+    await waitFor(() =>
+      expect(position).toHaveTextContent("123,456,789,012,345.67"),
+    );
     await user.click(screen.getByRole("button", { name: "Personal" }));
     await user.click(
       await screen.findByRole("menuitem", { name: "Team fund" }),
@@ -340,9 +343,12 @@ describe("Finance Overview", () => {
     expect(router.state.location.search).toBe(
       `?ledger=${otherLedger.id}&month=2026-08&date=2026-08-16`,
     );
-    expect(
-      await screen.findByRole("region", { name: "当前资产与负债" }),
-    ).toHaveTextContent("尚无 Account 余额");
+    const switchedPosition = await screen.findByRole("region", {
+      name: "当前资产与负债",
+    });
+    await waitFor(() =>
+      expect(switchedPosition).toHaveTextContent("尚无 Account 余额"),
+    );
     expect(
       screen.queryByRole("cell", {
         name: "123,456,789,012,345.67 CNY",

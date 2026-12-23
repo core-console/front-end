@@ -121,7 +121,9 @@ describe("Finance Transaction detail", () => {
         transactionDate: "2026-08-16",
       }),
     );
-    expect(await screen.findByRole("status")).toHaveTextContent("已更新支出。");
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent("已更新支出。"),
+    );
     await waitFor(() =>
       expect(screen.getByRole("button", { name: /^编辑：支出/ })).toHaveFocus(),
     );

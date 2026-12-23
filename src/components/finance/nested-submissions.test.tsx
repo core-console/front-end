@@ -538,11 +538,12 @@ describe.each(cases)("$label durable form creates", (value) => {
     await act(() =>
       router.navigate(`/finance/${value.slug}?ledger=${otherLedger.id}`),
     );
-    expect(
-      await screen.findByRole("status", {
-        name: `${value.label} created: Reserve`,
-      }),
-    ).toHaveTextContent("creation is confirmed");
+    const status = await screen.findByRole("status", {
+      name: `${value.label} created: Reserve`,
+    });
+    await waitFor(() =>
+      expect(status).toHaveTextContent("creation is confirmed"),
+    );
   });
 
   it("keeps the submitted command resolved during list failure, without clearing later edits or stealing focus", async () => {

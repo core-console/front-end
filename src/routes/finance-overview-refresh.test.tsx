@@ -549,9 +549,13 @@ describe("Finance Overview", () => {
     const { queryClient, router } = renderRoute(
       `/finance/overview?ledger=${ledger.id}&month=2026-08&date=2026-08-16`,
     );
-    expect(
-      await screen.findByRole("region", { name: "当前资产与负债" }),
-    ).toBeVisible();
+    const position = await screen.findByRole("region", {
+      name: "当前资产与负债",
+    });
+    expect(position).toBeVisible();
+    await waitFor(() =>
+      expect(position).toHaveTextContent("123,456,789,012,345.67"),
+    );
     const focusedDay = screen.getByRole("button", {
       name: /2026-08-16.*已选/,
     });
