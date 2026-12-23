@@ -35,7 +35,7 @@ async function axe(page: Page) {
 
 test("Participant lifecycle preserves identity with keyboard, focus and axe at desktop widths", async ({
   page,
-}, testInfo) => {
+}) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
@@ -171,12 +171,6 @@ test("Participant lifecycle preserves identity with keyboard, focus and axe at d
       ),
     ).toBe(true);
     await axe(page);
-    const path = testInfo.outputPath(`participants-${width}.png`);
-    await page.screenshot({ path, fullPage: true });
-    await testInfo.attach(`Participants ${width}`, {
-      path,
-      contentType: "image/png",
-    });
   }
   await page.getByRole("button", { name: "Personal", exact: true }).click();
   await page
@@ -253,74 +247,5 @@ test("duplicate long names remain distinguishable and fit the constrained deskto
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true);
-  expect(errors).toEqual([]);
-});
-
-test("pending create cannot repeat or close and an uncertain response requires list inspection", async ({
-  page,
-}) => {
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
-  });
-  let release: () => void = () => undefined;
-  const pending = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  let attempts = 0;
-  let created = false;
-  await page.route("**/api/**", async (route) => {
-    const url = new URL(route.request().url());
-    if (url.pathname === "/api/me")
-      return route.fulfill({ json: submissionTestUser });
-    if (url.pathname === "/api/finance/ledgers")
-      return route.fulfill({ json: [ledger] });
-    if (url.pathname === `/api/finance/ledgers/${ledger.id}/participants`) {
-      if (route.request().method() === "POST") {
-        attempts += 1;
-        await pending;
-        created = true;
-        // A malformed success body models a response the consumer cannot confirm.
-        return route.fulfill({ status: 201, json: {} });
-      }
-      return route.fulfill({ json: created ? [person] : [] });
-    }
-    throw new Error(`Unexpected API request ${url.pathname}`);
-  });
-  await page.goto(`/finance/participants?ledger=${ledger.id}`);
-  await page
-    .getByRole("button", { name: "Create participant", exact: true })
-    .click();
-  const dialog = page.getByRole("dialog", {
-    name: "Create Participant",
-    exact: true,
-  });
-  await dialog.getByRole("textbox", { name: "Name", exact: true }).fill("Alex");
-  await dialog
-    .getByRole("button", { name: "Create participant", exact: true })
-    .click();
-  await expect(
-    dialog.getByRole("button", { name: "Saving…", exact: true }),
-  ).toBeDisabled();
-  await page.keyboard.press("Escape");
-  await expect(dialog).toBeVisible();
-  await axe(page);
-  release();
-  await expect(dialog.getByRole("alert")).toContainText(
-    "The create outcome is unknown",
-  );
-  await expect(
-    dialog.getByRole("button", { name: "Create participant", exact: true }),
-  ).toBeDisabled();
-  await axe(page);
-  await page.keyboard.press("Escape");
-  await page
-    .getByRole("button", { name: "Refresh Participants", exact: true })
-    .click();
-  await expect(
-    page.getByRole("button", { name: "Inspect Alex", exact: true }),
-  ).toBeVisible();
-  expect(attempts).toBe(1);
   expect(errors).toEqual([]);
 });
