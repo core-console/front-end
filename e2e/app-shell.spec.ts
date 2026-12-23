@@ -7,6 +7,7 @@ import {
   expectNoBrowserErrors,
 } from "./support/browser-assertions.ts";
 import { managedUsers, mockCurrentUser } from "./support/console-fixtures.ts";
+import { enableFastQueryRetries } from "./support/fast-retry.ts";
 
 test.beforeEach(async ({ page }) => {
   await mockCurrentUser(page);
@@ -239,6 +240,7 @@ for (const state of ["empty", "database failure", "generic failure"] as const) {
   }, testInfo) => {
     const errors = collectBrowserErrors(page);
     await page.setViewportSize({ width: 1024, height: 1024 });
+    if (state !== "empty") await enableFastQueryRetries(page);
     let releaseUsers!: () => void;
     const usersReady = new Promise<void>((resolve) => {
       releaseUsers = resolve;

@@ -14,6 +14,7 @@ import {
   expectNoBrowserErrors,
 } from "./support/browser-assertions.ts";
 import { mockCurrentUser } from "./support/console-fixtures.ts";
+import { enableFastQueryRetries } from "./support/fast-retry.ts";
 import {
   financeAccounts,
   financeCategories,
@@ -202,6 +203,7 @@ test("isolates selected-day retry and restores edit and delete focus", async ({
   const transaction = FinanceTransactionResponse.parse(
     financeTransactionPages[0]!.items[0]!,
   );
+  await enableFastQueryRetries(page);
   let selectedDayFails = true;
   let selectedDayFailures = 0;
   const selectedDayRequestUrls: string[] = [];

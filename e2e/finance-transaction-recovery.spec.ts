@@ -15,6 +15,7 @@ import {
   expectNoBrowserErrors,
 } from "./support/browser-assertions.ts";
 import { mockCurrentUser } from "./support/console-fixtures.ts";
+import { enableFastQueryRetries } from "./support/fast-retry.ts";
 import {
   financeAccounts,
   financeCategories,
@@ -292,6 +293,7 @@ test("keeps history usable after a database error and handles a removed detail",
 }, testInfo) => {
   test.setTimeout(75_000);
   const errors = collectBrowserErrors(page);
+  await enableFastQueryRetries(page);
   let allowNextPage = false;
   let failedPageRequests = 0;
   await page.setViewportSize({ height: 900, width: 1024 });

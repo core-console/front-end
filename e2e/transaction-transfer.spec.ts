@@ -11,6 +11,7 @@ import {
   rejectedTransactionReceipt,
   submissionTestUser,
 } from "../src/test/submission-fixtures.ts";
+import { enableFastQueryRetries } from "./support/fast-retry.ts";
 
 const accessibilityTags = [
   "wcag2a",
@@ -661,6 +662,7 @@ test("recovers stale destination currency and failed Account refresh without sub
   page,
   context,
 }) => {
+  await enableFastQueryRetries(page);
   const sourceId = "22222222-2222-4222-8222-222222222251";
   const destinationId = "22222222-2222-4222-8222-222222222252";
   const alternateDestinationId = "22222222-2222-4222-8222-222222222253";
@@ -1000,6 +1002,7 @@ test("auto-recovers a failed conflict refresh on window focus without retrying m
   page,
   context,
 }) => {
+  await enableFastQueryRetries(page);
   const sourceId = "22222222-2222-4222-8222-2222222222a1";
   const destinationId = "22222222-2222-4222-8222-2222222222a2";
   const alternateDestinationId = "22222222-2222-4222-8222-2222222222a3";
@@ -1100,6 +1103,7 @@ test("auto-recovers from Overview on window focus and keeps Account retry focus"
   page,
   context,
 }) => {
+  await enableFastQueryRetries(page);
   const sourceId = "22222222-2222-4222-8222-2222222222d1";
   const destinationId = "22222222-2222-4222-8222-2222222222d2";
   const alternateDestinationId = "22222222-2222-4222-8222-2222222222d3";
@@ -1189,6 +1193,7 @@ test("restores keyboard focus to the Account retry after a failed conflict refre
   page,
   context,
 }) => {
+  await enableFastQueryRetries(page);
   const sourceId = "22222222-2222-4222-8222-2222222222b1";
   const destinationId = "22222222-2222-4222-8222-2222222222b2";
   const alternateDestinationId = "22222222-2222-4222-8222-2222222222b3";
@@ -1293,6 +1298,7 @@ test("does not steal focus for an ordinary background Accounts refresh failure",
   page,
   context,
 }) => {
+  await enableFastQueryRetries(page);
   const sourceId = "22222222-2222-4222-8222-2222222222c1";
   const destinationId = "22222222-2222-4222-8222-2222222222c2";
   const accounts = [
