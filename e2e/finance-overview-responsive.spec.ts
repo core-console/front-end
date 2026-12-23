@@ -1075,6 +1075,12 @@ test("contains a maximum-length Ledger name across Finance destinations and supp
         await expect(
           page.getByRole("heading", { name: "尚无 Transaction" }),
         ).toBeVisible();
+      else if (destination === "Accounts")
+        await expect(
+          surface.getByText(`${ledger.name} Ledger 中的 Accounts`, {
+            exact: true,
+          }),
+        ).toBeVisible();
       else
         await expect(
           surface.getByText(`${destination} in ${ledger.name}`, {

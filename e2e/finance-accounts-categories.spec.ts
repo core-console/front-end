@@ -42,10 +42,10 @@ test("renders accessible responsive Finance Accounts and Categories", async ({
     await page.goto(`/finance/accounts?ledger=${financeLedgers[0]!.id}`);
 
     await expect(
-      accounts.getByRole("heading", { name: "Active Accounts" }),
+      accounts.getByRole("heading", { name: "启用的 Account" }),
     ).toBeVisible();
     await expect(
-      accounts.getByRole("heading", { name: "Archived Accounts" }),
+      accounts.getByRole("heading", { name: "已归档的 Account" }),
     ).toBeVisible();
     await expect(accounts.getByText("18,420.35 CNY")).toBeVisible();
     expect(
@@ -56,12 +56,12 @@ test("renders accessible responsive Finance Accounts and Categories", async ({
     await expectNoAccessibilityViolations(page, accounts, testInfo);
 
     const accountActions = accounts.getByRole("button", {
-      name: "Actions for Operating cash",
+      name: "Account 操作：Operating cash",
     });
     await accountActions.click();
     await page
       .getByRole("menuitem", {
-        name: "Correct nature or currency for Operating cash",
+        name: "更正 Account 性质或币种：Operating cash",
       })
       .click();
     const correction = page.getByRole("dialog", {
@@ -76,7 +76,7 @@ test("renders accessible responsive Finance Accounts and Categories", async ({
 
     await accountActions.click();
     await page
-      .getByRole("menuitem", { name: "Archive Operating cash" })
+      .getByRole("menuitem", { name: "归档 Account：Operating cash" })
       .click();
     const archiveConfirmation = page.getByRole("alertdialog", {
       name: "Archive Operating cash?",
@@ -89,14 +89,14 @@ test("renders accessible responsive Finance Accounts and Categories", async ({
     await expect(archiveConfirmation).not.toBeVisible();
     await expect(accountActions).toBeFocused();
 
-    await accounts.getByRole("button", { name: "Create account" }).click();
+    await accounts.getByRole("button", { name: "新建 Account" }).click();
     const dialog = page.getByRole("dialog", { name: "Create account" });
     await expect(dialog.getByLabel("Account name")).toBeEditable();
     await expectNoAccessibilityViolations(page, dialog, testInfo);
     await dialog.press("Escape");
     await expect(dialog).not.toBeVisible();
     await expect(
-      accounts.getByRole("button", { name: "Create account" }),
+      accounts.getByRole("button", { name: "新建 Account" }),
     ).toBeFocused();
   });
 
@@ -372,12 +372,12 @@ test("recovers Category lifecycle conflicts and preserves locked Account semanti
   await page.getByRole("link", { name: "Accounts", exact: true }).click();
   const accounts = page.getByRole("region", { exact: true, name: "Accounts" });
   const accountActions = accounts.getByRole("button", {
-    name: "Actions for Operating cash",
+    name: "Account 操作：Operating cash",
   });
   await accountActions.click();
   await page
     .getByRole("menuitem", {
-      name: "Correct nature or currency for Operating cash",
+      name: "更正 Account 性质或币种：Operating cash",
     })
     .click();
   const correction = page.getByRole("dialog", {

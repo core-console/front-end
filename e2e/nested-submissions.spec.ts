@@ -162,13 +162,16 @@ async function installApi(context: BrowserContext, entry: Entry) {
   };
 }
 
+const createTriggerName = (entry: Entry) =>
+  entry.operation === "createFinanceAccount"
+    ? "新建 Account"
+    : `Create ${entry.label.toLowerCase()}`;
+
 async function create(page: Page, entry: Entry) {
   await page.goto(
     `http://127.0.0.1:4173/finance/${entry.slug}?ledger=${ledger.id}`,
   );
-  await page
-    .getByRole("button", { name: `Create ${entry.label.toLowerCase()}` })
-    .click();
+  await page.getByRole("button", { name: createTriggerName(entry) }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel(`${entry.label} name`).fill("Reserve");
   if (entry.operation === "createFinanceAccount") {
@@ -343,7 +346,7 @@ test("Account and Category preparation abort and concurrent tabs preserve submis
         });
         await page.goto(`/finance/${entry.slug}?ledger=${ledger.id}`);
         await page
-          .getByRole("button", { name: `Create ${entry.label.toLowerCase()}` })
+          .getByRole("button", { name: createTriggerName(entry) })
           .click();
         const dialog = page.getByRole("dialog");
         await dialog.getByLabel(`${entry.label} name`).fill("Reserve");

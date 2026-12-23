@@ -22,6 +22,7 @@ import {
   ListFinanceTransactionsParams,
 } from "@/api/generated/schemas";
 import type { FinanceTransactionResponseOutput } from "@/api/generated/schemas";
+import { consumeAccountHistoryJump } from "@/components/finance/account-history-jump";
 import { BalanceAdjustmentFormDialog } from "@/components/finance/balance-adjustment-form-dialog";
 import {
   buildFinanceSearch,
@@ -601,6 +602,13 @@ export function TransactionsDestination({
     ),
   );
   const transferAvailable = recordAvailable && hasCompatibleTransferPair;
+
+  useEffect(() => {
+    // The Accounts "View transactions" jump focuses the stable route heading;
+    // detail-return focus still goes to the transaction's View link.
+    if (!consumeAccountHistoryJump(resource.accountId)) return;
+    document.getElementById("finance-title")?.focus();
+  }, [resource.accountId]);
 
   useEffect(() => {
     if (!focusRestorePending.current || dialogKind || workflowPending) return;

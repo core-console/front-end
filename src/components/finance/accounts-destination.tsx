@@ -1,6 +1,6 @@
 import { useMutationState, useQueryClient } from "@tanstack/react-query";
 import { EllipsisIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 
 import {
@@ -15,7 +15,12 @@ import {
   CurrencyResponse,
   type AccountResponse as Account,
 } from "@/api/generated/schemas";
-import { buildAccountWorkflowLabels } from "@/components/finance/account-identity";
+import { rememberAccountHistoryJump } from "@/components/finance/account-history-jump";
+import {
+  accountIdentityFor,
+  buildAccountIdentities,
+  type AccountIdentity,
+} from "@/components/finance/account-identity";
 import { AccountFormDialog } from "@/components/finance/account-form-dialog";
 import {
   reconcileAccountList,
@@ -25,6 +30,7 @@ import { getAccountProblemFeedback } from "@/components/finance/account-problem"
 import { AccountSemanticsDialog } from "@/components/finance/account-semantics-dialog";
 import { buildFinanceSearch } from "@/components/finance/finance-route-state";
 import { formatFinanceMoney } from "@/components/finance/finance-money";
+import { formatOverviewDateWithoutWeekday } from "@/components/finance/overview-date";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -41,6 +47,7 @@ import {
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -50,6 +57,7 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
+import { locale, localizeTerms, localizeTermsText, messages } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 type AccountsDestinationProps = {
@@ -65,15 +73,10 @@ type AccountWorkflowTarget = {
 type Lifecycle = Account["status"];
 type Nature = Account["nature"];
 
-const lifecycleLabels: Record<Lifecycle, string> = {
-  active: "Active Accounts",
-  archived: "Archived Accounts",
-};
-
-const natureLabels: Record<Nature, string> = {
-  asset: "Assets",
-  liability: "Liabilities",
-};
+const accountsCopy = messages.finance.accounts;
+const actionsCopy = accountsCopy.actions;
+const columnsCopy = accountsCopy.columns;
+const detailsCopy = accountsCopy.details;
 
 function accountMutationIdentity(value: unknown) {
   if (typeof value !== "object" || value === null) return null;
@@ -87,19 +90,26 @@ function accountMutationIdentity(value: unknown) {
   return { accountId: value.accountId, ledgerId: value.ledgerId };
 }
 
-function formatFinanceDate(value: string) {
-  const [year, month, day] = value.split("-").map(Number);
-  return new Intl.DateTimeFormat(undefined, {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  }).format(new Date(year!, month! - 1, day));
+type AccountsFeedbackKind = keyof typeof accountsCopy.feedback;
+
+function accountFeedbackNode(
+  accounts: ReadonlyArray<Account>,
+  kind: AccountsFeedbackKind,
+  account: Account,
+) {
+  const identity = accountIdentityFor(accounts, account, locale);
+  return localizeTerms(
+    accountsCopy.feedback[kind](
+      account.name,
+      identity.ambiguous ? account.id : undefined,
+    ),
+  );
 }
 
 function AccountRow({
   account,
-  actionLabel,
   changesAvailable,
+  identity,
   mutationPending,
   onArchive,
   onCorrect,
@@ -108,8 +118,8 @@ function AccountRow({
   onViewTransactions,
 }: {
   account: Account;
-  actionLabel: string;
   changesAvailable: boolean;
+  identity: AccountIdentity;
   mutationPending: boolean;
   onArchive: (account: Account, invoker: HTMLButtonElement) => void;
   onCorrect: (account: Account, invoker: HTMLButtonElement) => void;
@@ -117,38 +127,67 @@ function AccountRow({
   onUnarchive: (account: Account, invoker: HTMLButtonElement) => void;
   onViewTransactions: (account: Account) => void;
 }) {
-  const details = [
+  const fullIdentityTitle = localizeTermsText(
+    accountsCopy.identityId(account.id),
+  );
+  const details: Array<{
+    label: string;
+    primary?: boolean;
+    value: ReactNode;
+  }> = [
     {
-      label: "Current balance",
-      value: formatFinanceMoney(account.currentBalance),
+      label: detailsCopy.currentBalance,
       primary: true,
+      value: formatFinanceMoney(account.currentBalance),
     },
     {
-      label: "Opening balance",
+      label: detailsCopy.openingBalance,
       value: formatFinanceMoney(account.openingBalance),
     },
     {
-      label: "Tracking start",
-      value: formatFinanceDate(account.trackingStartDate),
+      label: detailsCopy.trackingStart,
+      value: (
+        <time dateTime={account.trackingStartDate}>
+          {formatOverviewDateWithoutWeekday(account.trackingStartDate, locale)}
+        </time>
+      ),
     },
     {
-      label: "Status",
-      value: account.status === "active" ? "Active" : "Archived",
+      label: detailsCopy.status,
+      value:
+        account.status === "active" ? detailsCopy.active : detailsCopy.archived,
     },
   ];
+  const menuTrigger = (handler: (invoker: HTMLButtonElement) => void) => () => {
+    const invoker = document.getElementById(`account-actions-${account.id}`);
+    if (invoker instanceof HTMLButtonElement) handler(invoker);
+  };
 
   return (
     <article
       aria-busy={mutationPending}
-      aria-label={account.name}
-      className="grid gap-x-4 gap-y-3 border-b border-border px-4 py-3 last:border-b-0 @4xl/accounts:grid-cols-[minmax(10rem,1.4fr)_minmax(9rem,1fr)_minmax(9rem,1fr)_minmax(8rem,0.9fr)_minmax(5rem,0.6fr)_auto] @4xl/accounts:items-center"
+      aria-label={identity.label}
+      className="grid gap-x-4 gap-y-3 border-b border-border px-4 py-3 last:border-b-0 @4xl/accounts:col-span-full @4xl/accounts:grid-cols-subgrid @4xl/accounts:items-center @4xl/accounts:px-0"
     >
       <div className="flex min-w-0 flex-col gap-0.5">
-        <h4 className="truncate text-sm font-medium">{account.name}</h4>
+        <h4
+          className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]"
+          title={fullIdentityTitle}
+        >
+          {account.name}
+        </h4>
         <p className="text-xs text-muted-foreground @4xl/accounts:hidden">
-          {account.nature === "asset" ? "Asset" : "Liability"} ·{" "}
-          {account.currency}
+          {localizeTerms(accountsCopy.nature[account.nature])} ·{" "}
+          <span lang="en">{account.currency}</span>
         </p>
+        {identity.ambiguous ? (
+          <p
+            className="text-xs [overflow-wrap:anywhere] text-muted-foreground"
+            title={fullIdentityTitle}
+          >
+            {localizeTerms(accountsCopy.identityId(identity.shortId))}
+          </p>
+        ) : null}
       </div>
       {details.map(({ label, primary, value }) => (
         <div
@@ -160,7 +199,7 @@ function AccountRow({
           </span>
           <span
             className={cn(
-              "text-sm tabular-nums",
+              "text-sm whitespace-nowrap tabular-nums",
               primary ? "font-medium text-foreground" : "text-muted-foreground",
             )}
           >
@@ -170,74 +209,80 @@ function AccountRow({
       ))}
       <div className="flex items-center justify-end gap-2">
         <Button
-          aria-label={`Edit ${actionLabel}`}
+          aria-label={localizeTermsText(actionsCopy.editFor(identity.label))}
           disabled={!changesAvailable || mutationPending}
           id={`account-edit-${account.id}`}
           onClick={(event) => onEdit(account, event.currentTarget)}
           size="sm"
           variant="outline"
         >
-          Edit
+          {actionsCopy.edit}
         </Button>
         <DropdownMenu>
           <DropdownMenuTrigger
-            aria-label={`Actions for ${actionLabel}`}
+            aria-label={localizeTermsText(
+              actionsCopy.actionsFor(identity.label),
+            )}
             disabled={mutationPending}
             id={`account-actions-${account.id}`}
             render={<Button size="icon-sm" variant="ghost" />}
           >
             <EllipsisIcon />
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
+          <DropdownMenuContent
+            align="end"
+            aria-label={localizeTermsText(actionsCopy.menuLabel)}
+            className="w-72 max-w-(--available-width)"
+            lang={locale}
+          >
             <DropdownMenuGroup>
+              <DropdownMenuLabel className="flex min-w-0 flex-col gap-0.5 px-1.5 py-1 text-xs font-medium text-muted-foreground">
+                <span className="[overflow-wrap:anywhere] text-foreground">
+                  {account.name}
+                </span>
+                <span className="font-normal [overflow-wrap:anywhere]">
+                  {localizeTerms(accountsCopy.identityId(account.id))}
+                </span>
+              </DropdownMenuLabel>
               <DropdownMenuItem
-                aria-label={`Correct nature or currency for ${actionLabel}`}
+                aria-label={localizeTermsText(
+                  actionsCopy.correctFor(identity.label),
+                )}
                 disabled={!changesAvailable}
-                onClick={() => {
-                  const invoker = document.getElementById(
-                    `account-actions-${account.id}`,
-                  );
-                  if (invoker instanceof HTMLButtonElement) {
-                    onCorrect(account, invoker);
-                  }
-                }}
+                onClick={menuTrigger((invoker) => onCorrect(account, invoker))}
               >
-                Correct nature or currency
+                {localizeTerms(actionsCopy.correct)}
               </DropdownMenuItem>
               <DropdownMenuItem
-                aria-label={`View transactions for ${actionLabel}`}
+                aria-label={localizeTermsText(
+                  actionsCopy.viewTransactionsFor(identity.label),
+                )}
                 onClick={() => onViewTransactions(account)}
               >
-                View transactions
+                {localizeTerms(actionsCopy.viewTransactions)}
               </DropdownMenuItem>
               {account.status === "active" ? (
                 <DropdownMenuItem
-                  aria-label={`Archive ${actionLabel}`}
-                  onClick={() => {
-                    const invoker = document.getElementById(
-                      `account-actions-${account.id}`,
-                    );
-                    if (invoker instanceof HTMLButtonElement) {
-                      onArchive(account, invoker);
-                    }
-                  }}
+                  aria-label={localizeTermsText(
+                    actionsCopy.archiveFor(identity.label),
+                  )}
+                  onClick={menuTrigger((invoker) =>
+                    onArchive(account, invoker),
+                  )}
                   variant="destructive"
                 >
-                  Archive
+                  {localizeTerms(actionsCopy.archive)}
                 </DropdownMenuItem>
               ) : (
                 <DropdownMenuItem
-                  aria-label={`Unarchive ${actionLabel}`}
-                  onClick={() => {
-                    const invoker = document.getElementById(
-                      `account-actions-${account.id}`,
-                    );
-                    if (invoker instanceof HTMLButtonElement) {
-                      onUnarchive(account, invoker);
-                    }
-                  }}
+                  aria-label={localizeTermsText(
+                    actionsCopy.unarchiveFor(identity.label),
+                  )}
+                  onClick={menuTrigger((invoker) =>
+                    onUnarchive(account, invoker),
+                  )}
                 >
-                  Unarchive
+                  {localizeTerms(actionsCopy.unarchive)}
                 </DropdownMenuItem>
               )}
             </DropdownMenuGroup>
@@ -249,9 +294,9 @@ function AccountRow({
 }
 
 function AccountNatureGroup({
-  accountActionLabels,
   accounts,
   changesAvailable,
+  identities,
   pendingAccountIds,
   nature,
   onArchive,
@@ -260,9 +305,9 @@ function AccountNatureGroup({
   onUnarchive,
   onViewTransactions,
 }: {
-  accountActionLabels: ReadonlyMap<string, string>;
   accounts: Account[];
   changesAvailable: boolean;
+  identities: ReadonlyMap<string, AccountIdentity>;
   pendingAccountIds: ReadonlySet<string>;
   nature: Nature;
   onArchive: (account: Account, invoker: HTMLButtonElement) => void;
@@ -285,25 +330,25 @@ function AccountNatureGroup({
         className="text-sm font-medium text-muted-foreground"
         id={`${accounts[0]!.status}-${nature}-accounts`}
       >
-        {natureLabels[nature]}
+        {localizeTerms(accountsCopy.nature[nature])}
       </h3>
-      <div className="overflow-hidden rounded-lg border border-border bg-card">
+      <div className="overflow-hidden rounded-lg border border-border bg-card @4xl/accounts:grid @4xl/accounts:grid-cols-[minmax(0,1fr)_max-content_max-content_max-content_max-content_max-content] @4xl/accounts:gap-x-4 @4xl/accounts:px-4">
         <div
           aria-hidden="true"
-          className="hidden grid-cols-[minmax(10rem,1.4fr)_minmax(9rem,1fr)_minmax(9rem,1fr)_minmax(8rem,0.9fr)_minmax(5rem,0.6fr)_auto] gap-4 border-b border-border bg-muted/40 px-4 py-2 text-xs font-medium text-muted-foreground @4xl/accounts:grid"
+          className="hidden border-b border-border bg-muted/40 py-2 text-xs font-medium text-muted-foreground @4xl/accounts:col-span-full @4xl/accounts:grid @4xl/accounts:grid-cols-subgrid @4xl/accounts:gap-4"
         >
-          <span>Account</span>
-          <span>Current balance</span>
-          <span>Opening balance</span>
-          <span>Tracking start</span>
-          <span>Status</span>
-          <span>Actions</span>
+          <span>{localizeTerms(columnsCopy.account)}</span>
+          <span>{columnsCopy.currentBalance}</span>
+          <span>{columnsCopy.openingBalance}</span>
+          <span>{columnsCopy.trackingStart}</span>
+          <span>{columnsCopy.status}</span>
+          <span>{columnsCopy.actions}</span>
         </div>
         {matchingAccounts.map((account) => (
           <AccountRow
             account={account}
-            actionLabel={accountActionLabels.get(account.id)!}
             changesAvailable={changesAvailable}
+            identity={identities.get(account.id)!}
             key={account.id}
             mutationPending={pendingAccountIds.has(account.id)}
             onArchive={onArchive}
@@ -319,22 +364,22 @@ function AccountNatureGroup({
 }
 
 function LifecycleGroup({
-  accountActionLabels,
   accounts,
   changesAvailable,
-  pendingAccountIds,
+  identities,
   lifecycle,
+  pendingAccountIds,
   onArchive,
   onCorrect,
   onEdit,
   onUnarchive,
   onViewTransactions,
 }: {
-  accountActionLabels: ReadonlyMap<string, string>;
   accounts: Account[];
   changesAvailable: boolean;
-  pendingAccountIds: ReadonlySet<string>;
+  identities: ReadonlyMap<string, AccountIdentity>;
   lifecycle: Lifecycle;
+  pendingAccountIds: ReadonlySet<string>;
   onArchive: (account: Account, invoker: HTMLButtonElement) => void;
   onCorrect: (account: Account, invoker: HTMLButtonElement) => void;
   onEdit: (account: Account, invoker: HTMLButtonElement) => void;
@@ -350,13 +395,13 @@ function LifecycleGroup({
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-4">
       <h2 className="text-base font-semibold" id={headingId}>
-        {lifecycleLabels[lifecycle]}
+        {localizeTerms(accountsCopy.lifecycle[lifecycle])}
       </h2>
       {(["asset", "liability"] as const).map((nature) => (
         <AccountNatureGroup
-          accountActionLabels={accountActionLabels}
           accounts={matchingAccounts}
           changesAvailable={changesAvailable}
+          identities={identities}
           key={nature}
           nature={nature}
           onArchive={onArchive}
@@ -383,7 +428,7 @@ export function AccountsDestination({
     useState<AccountWorkflowTarget | null>(null);
   const [archiveTarget, setArchiveTarget] =
     useState<AccountWorkflowTarget | null>(null);
-  const [feedback, setFeedback] = useState("");
+  const [feedback, setFeedback] = useState<ReactNode>("");
   const [actionError, setActionError] = useState("");
   const [focusAccountActionId, setFocusAccountActionId] = useState("");
   const dialogInvoker = useRef<HTMLButtonElement | null>(null);
@@ -453,7 +498,9 @@ export function AccountsDestination({
       onSuccess: (response) => {
         const archived = AccountResponse.parse(response.data);
         reconcileAccountList(queryClient, ledgerId, archived);
-        setFeedback(`${archived.name} archived.`);
+        setFeedback(
+          accountFeedbackNode(accountsQuery.data ?? [], "archived", archived),
+        );
         setActionError("");
         setArchiveTarget(null);
         void queryClient.invalidateQueries({
@@ -485,7 +532,9 @@ export function AccountsDestination({
       onSuccess: (response) => {
         const active = AccountResponse.parse(response.data);
         reconcileAccountList(queryClient, ledgerId, active);
-        setFeedback(`${active.name} unarchived.`);
+        setFeedback(
+          accountFeedbackNode(accountsQuery.data ?? [], "unarchived", active),
+        );
         setActionError("");
         void queryClient.invalidateQueries({
           queryKey: getListFinanceAccountsQueryKey(ledgerId),
@@ -515,11 +564,14 @@ export function AccountsDestination({
   if (accountsQuery.isPending || currenciesQuery.isPending) {
     return (
       <div
-        aria-label="Loading Accounts"
+        aria-label={localizeTermsText(accountsCopy.loading.label)}
         className="@container/accounts flex flex-col gap-7"
+        lang={locale}
         role="status"
       >
-        <span className="sr-only">Loading Accounts…</span>
+        <span className="sr-only">
+          {localizeTerms(accountsCopy.loading.text)}
+        </span>
         <div className="flex items-center justify-between gap-3">
           <Skeleton className="h-4 w-40" />
           <Skeleton className="h-8 w-28" />
@@ -545,9 +597,10 @@ export function AccountsDestination({
     return (
       <div
         className="flex max-w-2xl items-center justify-between gap-4 rounded-lg border border-border bg-card p-6"
+        lang={locale}
         role="alert"
       >
-        <p className="text-sm">Accounts could not be loaded. Try again.</p>
+        <p className="text-sm">{localizeTerms(accountsCopy.loadError)}</p>
         <Button
           disabled={accountsQuery.isFetching || currenciesQuery.isFetching}
           onClick={() =>
@@ -559,22 +612,27 @@ export function AccountsDestination({
           size="sm"
           variant="outline"
         >
-          Retry
+          {accountsCopy.retry}
         </Button>
       </div>
     );
   }
 
-  const accountActionLabels = buildAccountWorkflowLabels(accountsQuery.data);
+  const identities = buildAccountIdentities(accountsQuery.data, locale);
+  // Deferred English dialogs keep the English identity label until UI-03B
+  // localizes them, so their copy never mixes zh-CN punctuation.
+  const dialogLabelFor = (account: Account) =>
+    accountIdentityFor(accountsQuery.data, account).label;
 
   return (
     <div
       className="@container/accounts flex min-w-0 flex-col gap-7"
       key={ledgerId}
+      lang={locale}
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="min-w-0 text-sm [overflow-wrap:anywhere] text-muted-foreground">
-          Accounts in {ledgerName}
+          {localizeTerms(accountsCopy.ledgerAccounts(ledgerName))}
         </p>
         <Button
           disabled={currenciesQuery.data.length === 0}
@@ -585,18 +643,17 @@ export function AccountsDestination({
             setCreateOpen(true);
           }}
         >
-          Create account
+          {localizeTerms(accountsCopy.create)}
         </Button>
       </div>
       {currenciesQuery.data.length === 0 ? (
         <Empty className="border bg-card py-8">
           <EmptyHeader>
             <EmptyTitle>
-              <h2>Account changes unavailable</h2>
+              <h2>{localizeTerms(accountsCopy.unavailable.title)}</h2>
             </EmptyTitle>
             <EmptyDescription>
-              No supported currencies are available for creating or editing an
-              Account.
+              {localizeTerms(accountsCopy.unavailable.description)}
             </EmptyDescription>
           </EmptyHeader>
         </Empty>
@@ -605,10 +662,10 @@ export function AccountsDestination({
         <Empty className="border bg-card py-12">
           <EmptyHeader>
             <EmptyTitle>
-              <h2>No Accounts yet</h2>
+              <h2>{localizeTerms(accountsCopy.empty.title)}</h2>
             </EmptyTitle>
             <EmptyDescription>
-              Create an Account to start tracking a position in this Ledger.
+              {localizeTerms(accountsCopy.empty.description)}
             </EmptyDescription>
           </EmptyHeader>
         </Empty>
@@ -620,19 +677,19 @@ export function AccountsDestination({
             <Empty className="border bg-card py-8">
               <EmptyHeader>
                 <EmptyTitle>
-                  <h2>No active Accounts</h2>
+                  <h2>{localizeTerms(accountsCopy.noActive.title)}</h2>
                 </EmptyTitle>
                 <EmptyDescription>
-                  Archived positions remain part of this Ledger.
+                  {localizeTerms(accountsCopy.noActive.description)}
                 </EmptyDescription>
               </EmptyHeader>
             </Empty>
           ) : null}
           {(["active", "archived"] as const).map((lifecycle) => (
             <LifecycleGroup
-              accountActionLabels={accountActionLabels}
               accounts={accountsQuery.data}
               changesAvailable={changesAvailable}
+              identities={identities}
               key={lifecycle}
               lifecycle={lifecycle}
               onArchive={(account, invoker) => {
@@ -643,7 +700,7 @@ export function AccountsDestination({
                 archiveMutation.reset();
                 setArchiveTarget({
                   account,
-                  label: accountActionLabels.get(account.id)!,
+                  label: dialogLabelFor(account),
                 });
               }}
               onCorrect={(account, invoker) => {
@@ -652,7 +709,7 @@ export function AccountsDestination({
                 setFeedback("");
                 setSemanticTarget({
                   account,
-                  label: accountActionLabels.get(account.id)!,
+                  label: dialogLabelFor(account),
                 });
               }}
               onEdit={(account, invoker) => {
@@ -670,25 +727,27 @@ export function AccountsDestination({
                   ledgerId,
                 });
               }}
-              onViewTransactions={(account) =>
+              onViewTransactions={(account) => {
+                rememberAccountHistoryJump(account.id);
                 navigate(
                   `/finance/transactions${buildFinanceSearch(
                     ledgerId,
                     {},
                     { accountId: account.id },
                   )}`,
-                )
-              }
+                );
+              }}
               pendingAccountIds={pendingAccountIds}
             />
           ))}
         </>
       )}
-      <p className="sr-only" role="status">
+      <p className="sr-only" lang={locale} role="status">
         {feedback}
       </p>
       {actionError ? (
-        <p className="text-sm text-destructive" role="alert">
+        // Problem copy is still English until UI-03B localizes it.
+        <p className="text-sm text-destructive" lang="en" role="alert">
           {actionError}
         </p>
       ) : null}
@@ -699,7 +758,11 @@ export function AccountsDestination({
           onOpenChange={(open) => {
             if (!open) closeDialog();
           }}
-          onSaved={(account) => setFeedback(`${account.name} created.`)}
+          onSaved={(account) =>
+            setFeedback(
+              accountFeedbackNode(accountsQuery.data, "created", account),
+            )
+          }
           open={createOpen}
         />
       ) : null}
@@ -711,7 +774,11 @@ export function AccountsDestination({
           onOpenChange={(open) => {
             if (!open) closeDialog();
           }}
-          onSaved={(account) => setFeedback(`${account.name} updated.`)}
+          onSaved={(account) =>
+            setFeedback(
+              accountFeedbackNode(accountsQuery.data, "updated", account),
+            )
+          }
           open
         />
       ) : null}
@@ -724,7 +791,11 @@ export function AccountsDestination({
           onOpenChange={(open) => {
             if (!open) setSemanticTarget(null);
           }}
-          onSaved={(account) => setFeedback(`${account.name} corrected.`)}
+          onSaved={(account) =>
+            setFeedback(
+              accountFeedbackNode(accountsQuery.data, "corrected", account),
+            )
+          }
           onUnavailable={setActionError}
           open
         />

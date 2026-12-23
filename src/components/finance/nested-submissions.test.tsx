@@ -116,7 +116,10 @@ async function openForm(value: (typeof cases)[number]) {
     await screen.findByRole(
       "button",
       {
-        name: `Create ${value.label.toLowerCase()}`,
+        name:
+          value.operation === "createFinanceAccount"
+            ? "新建 Account"
+            : `Create ${value.label.toLowerCase()}`,
       },
       { timeout: 5000 },
     ),
@@ -272,7 +275,10 @@ describe.each(cases)("$label durable form creates", (value) => {
     );
     await user.click(
       await screen.findByRole("button", {
-        name: `Create ${value.label.toLowerCase()}`,
+        name:
+          value.operation === "createFinanceAccount"
+            ? "新建 Account"
+            : `Create ${value.label.toLowerCase()}`,
       }),
     );
     const laterDialog = screen.getByRole("dialog");

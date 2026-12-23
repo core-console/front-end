@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { localizeTerms, localizeTermsText } from "./i18n";
+import { localizeTerms, localizeTermsText, messages } from "./i18n";
 
 describe("localizeTerms", () => {
   it("returns a message without placeholders unchanged", () => {
@@ -31,6 +31,57 @@ describe("localizeTerms", () => {
     expect(localizeTermsText(message)).toBe(
       "所选 Account 现金{account} 已归档。",
     );
+  });
+});
+
+describe("Accounts messages", () => {
+  it("keeps glossary terms marked and user values literal", () => {
+    expect(
+      renderToStaticMarkup(
+        <>{localizeTerms(messages.finance.accounts.lifecycle.active)}</>,
+      ),
+    ).toBe('启用的 <span lang="en">Account</span>');
+    expect(
+      renderToStaticMarkup(
+        <>
+          {localizeTerms(
+            messages.finance.accounts.identity(
+              "现金{account}",
+              "20000000-0000-4000-8000-000000000001",
+            ),
+          )}
+        </>,
+      ),
+    ).toBe(
+      '现金{account}（<span lang="en">Account</span> ID 20000000-0000-4000-8000-000000000001）',
+    );
+    expect(
+      localizeTermsText(messages.finance.accounts.ledgerAccounts("Personal")),
+    ).toBe("Personal Ledger 中的 Accounts");
+    expect(
+      localizeTermsText(messages.finance.accounts.actions.archiveFor("Shared")),
+    ).toBe("归档 Account：Shared");
+    const id = "20000000-0000-4000-8000-000000000001";
+    for (const [kind, prefix] of [
+      ["archived", "已归档"],
+      ["unarchived", "已取消归档"],
+      ["created", "已创建"],
+      ["updated", "已更新"],
+      ["corrected", "已更正"],
+    ] as const) {
+      expect(
+        renderToStaticMarkup(
+          <>
+            {localizeTerms(
+              messages.finance.accounts.feedback[kind]("Shared", id),
+            )}
+          </>,
+        ),
+      ).toBe(`${prefix} Shared（<span lang="en">Account</span> ID ${id}）。`);
+      expect(
+        localizeTermsText(messages.finance.accounts.feedback[kind]("Shared")),
+      ).toBe(`${prefix} Shared。`);
+    }
   });
 });
 
