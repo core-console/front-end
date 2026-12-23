@@ -82,6 +82,9 @@ export function localizeTermsText(message: LocalizedMessage): string {
   );
 }
 
+export type AccountProblemAction =
+  "archive" | "unarchive" | "update" | "correct";
+
 function accountFeedbackMessage(
   prefix: string,
   name: string,
@@ -93,6 +96,41 @@ function accountFeedbackMessage(
         name,
       })
     : localizedValue(`${prefix} {{name}}。`, { name });
+}
+
+function accountScopedMessage(
+  before: string,
+  after: string,
+  name: string,
+  id?: string,
+): LocalizedMessage {
+  return id
+    ? localizedValue(`${before}{{name}}（{account} ID {{id}}）${after}`, {
+        id,
+        name,
+      })
+    : localizedValue(`${before}{{name}}${after}`, { name });
+}
+
+const accountProblemVerbs: Record<AccountProblemAction, string> = {
+  archive: "归档",
+  correct: "更正",
+  unarchive: "取消归档",
+  update: "更新",
+};
+
+function accountProblemMessage(
+  action: AccountProblemAction,
+  after: string,
+  name: string,
+  id?: string,
+): LocalizedMessage {
+  return accountScopedMessage(
+    `无法${accountProblemVerbs[action]} `,
+    after,
+    name,
+    id,
+  );
 }
 
 // The first locale is a typed catalog; no provider or locale state is needed.
@@ -942,6 +980,159 @@ export const messages = {
           accountFeedbackMessage("已更新", name, id),
         corrected: (name: string, id?: string): LocalizedMessage =>
           accountFeedbackMessage("已更正", name, id),
+      },
+      fields: {
+        name: "{account} 名称",
+        nature: "性质",
+        currency: "币种",
+        currentBalance: "当前余额",
+        openingBalance: "期初余额",
+        trackingStartDate: "跟踪起始日期",
+        asset: "资产",
+        liability: "负债",
+        openingBalanceHint: (currency: string): LocalizedMessage =>
+          localizedValue("以 {{currency}} 计的精确金额。", { currency }),
+      },
+      close: "关闭",
+      cancel: "取消",
+      validation: {
+        nameRequired: "请输入 {account} 名称。",
+        nameTooLong: "{account} 名称不能超过 100 个字符。",
+        decimal: "请输入普通十进制金额。",
+        fractionZero: (currency: string): LocalizedMessage =>
+          localizedValue("{{currency}} 金额不能包含小数。", { currency }),
+        fractionMax: (currency: string, digits: number): LocalizedMessage =>
+          localizedValue("{{currency}} 金额最多支持 {{digits}} 位小数。", {
+            currency,
+            digits: String(digits),
+          }),
+        trackingDate: "请输入有效的跟踪起始日期。",
+      },
+      createDialog: {
+        title: "新建 {account}",
+        description: "在当前 {ledger} 中添加一个头寸。创建前可编辑所有值。",
+        submit: "新建 {account}",
+        submitting: "正在创建…",
+        startAnother: "另建一个 {account}",
+        rejected: "无法创建此 {account}：命令被拒绝。请检查草稿后再新建提交。",
+        notAdmitted: "此 {account} 的创建未被接收。请修正草稿后新建提交。",
+        unknown:
+          "此 {account} 的创建结果未知。请检查结果或重试原始提交，不要再次提交草稿。",
+        refreshFailed:
+          "已确认创建此 {account}，但无法刷新 {accounts} 列表。请重试刷新，不要再次创建。",
+        failed:
+          "无法准备此 {account} 的创建，未发送任何请求。请重新加载恢复记录后重试。",
+      },
+      editDialog: {
+        title: (name: string, shortId?: string): LocalizedMessage =>
+          shortId
+            ? localizedValue("编辑 {{name}}（{account} ID {{shortId}}）", {
+                name,
+                shortId,
+              })
+            : localizedValue("编辑 {{name}}", { name }),
+        description: (name?: string, id?: string): LocalizedMessage =>
+          name && id
+            ? localizedValue(
+                "当前 {account}：{{name}}（{account} ID {{id}}）。更改常规 {account} 信息，不改变其财务语义。",
+                { id, name },
+              )
+            : "更改常规 {account} 信息，不改变其财务语义。",
+        submit: "保存更改",
+        submitting: "正在保存…",
+      },
+      archiveDialog: {
+        title: (name: string, id?: string): LocalizedMessage =>
+          accountScopedMessage("归档 ", "？", name, id),
+        description: (name: string, id?: string): LocalizedMessage =>
+          accountScopedMessage(
+            "目标 {account}：",
+            "。归档不会删除此 {account}，会保留其历史 {transactions}，仍计入当前财务状况的计算，并会将其排除在普通新建 {transaction} 的引用之外。",
+            name,
+            id,
+          ),
+        confirm: "归档 {account}",
+        confirming: "正在归档…",
+      },
+      correctDialog: {
+        title: "更正 {account} 性质或币种",
+        description: (name: string, id?: string): LocalizedMessage =>
+          accountScopedMessage(
+            "目标 {account}：",
+            "。请单独更正其语义分类，不影响常规 {account} 编辑。",
+            name,
+            id,
+          ),
+        eligibility:
+          "仅当 {account} 的期初余额为零且不存在 {finance} {transaction} 历史时，才允许更正。最终是否可更正由后端决定。",
+        denomination:
+          "对于零头寸，币种更正只改变其计价币种；这不属于外汇兑换或换算。",
+        currentNature: "当前性质",
+        currentCurrency: "当前币种",
+        newNature: "新性质",
+        newCurrency: "新币种",
+        apply: "应用更正",
+        applying: "正在应用…",
+        returnToAccounts: "返回 Accounts",
+      },
+      problems: {
+        trackingStartDate: (name: string, id?: string): LocalizedMessage =>
+          accountScopedMessage(
+            "请为 ",
+            " 选择不晚于最早 {transaction} 的跟踪起始日期。",
+            name,
+            id,
+          ),
+        failed: (
+          action: AccountProblemAction,
+          name: string,
+          id?: string,
+        ): LocalizedMessage =>
+          accountProblemMessage(action, "，请重试。", name, id),
+        validation: (
+          action: AccountProblemAction,
+          name: string,
+          id?: string,
+        ): LocalizedMessage =>
+          accountProblemMessage(
+            action,
+            "：请检查 {account} 字段后重试。",
+            name,
+            id,
+          ),
+        notFound: (
+          action: AccountProblemAction,
+          name: string,
+          id?: string,
+        ): LocalizedMessage =>
+          accountProblemMessage(
+            action,
+            "：此 {account} 已不可用。请刷新列表后重试。",
+            name,
+            id,
+          ),
+        semanticsLocked: (
+          action: AccountProblemAction,
+          name: string,
+          id?: string,
+        ): LocalizedMessage =>
+          accountProblemMessage(
+            action,
+            "：已确立的财务头寸或 {transaction} 历史记录不允许重新解释。你尝试提交的值已保留。",
+            name,
+            id,
+          ),
+        unavailable: (
+          action: AccountProblemAction,
+          name: string,
+          id?: string,
+        ): LocalizedMessage =>
+          accountProblemMessage(
+            action,
+            "：{accounts} 暂时不可用，请稍后重试。",
+            name,
+            id,
+          ),
       },
     },
     quickEntry: {

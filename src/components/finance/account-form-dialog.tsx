@@ -13,8 +13,15 @@ import {
   type AccountResponse as Account,
   type CurrencyResponse,
 } from "@/api/generated/schemas";
+import {
+  accountIdentityFor,
+  type AccountIdentity,
+} from "@/components/finance/account-identity";
 import { reconcileAccountList } from "@/components/finance/account-list-cache";
-import { getAccountProblemFeedback } from "@/components/finance/account-problem";
+import {
+  accountProblemSubject,
+  getAccountProblemFeedback,
+} from "@/components/finance/account-problem";
 import { signedDecimalPattern } from "@/components/finance/finance-validation";
 import { formatFinanceMoney } from "@/components/finance/finance-money";
 import { localFinanceDate } from "@/components/finance/overview-date";
@@ -35,6 +42,13 @@ import {
   FieldLabel,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import {
+  locale,
+  localizeTerms,
+  localizeTermsText,
+  messages,
+  type LocalizedMessage,
+} from "@/lib/i18n";
 import { useFinanceCreate } from "./use-finance-create";
 import {
   NativeSelect,
@@ -44,6 +58,8 @@ import {
 type AccountFormDialogProps = {
   account?: Account;
   currencies: CurrencyResponse[];
+  finalFocus?: () => HTMLElement | null;
+  identity?: AccountIdentity;
   ledgerId: string;
   onOpenChange: (open: boolean) => void;
   onSaved: (account: Account) => void;
@@ -51,7 +67,7 @@ type AccountFormDialogProps = {
 };
 
 type FormErrors = Partial<
-  Record<"name" | "openingBalance" | "trackingStartDate", string>
+  Record<"name" | "openingBalance" | "trackingStartDate", LocalizedMessage>
 >;
 
 const CreateAccountRequestWithoutName = CreateFinanceAccountBody.omit({
@@ -60,6 +76,12 @@ const CreateAccountRequestWithoutName = CreateFinanceAccountBody.omit({
 const UpdateAccountRequestWithoutName = UpdateAccountRequest.omit({
   name: true,
 });
+
+const accountsCopy = messages.finance.accounts;
+const fieldsCopy = accountsCopy.fields;
+const createCopy = accountsCopy.createDialog;
+const editCopy = accountsCopy.editDialog;
+const validationCopy = accountsCopy.validation;
 
 function withoutError(errors: FormErrors, key: keyof FormErrors) {
   const nextErrors = { ...errors };
@@ -72,6 +94,8 @@ const zeroAmount = "0";
 export function AccountFormDialog({
   account,
   currencies,
+  finalFocus,
+  identity,
   ledgerId,
   onOpenChange,
   onSaved,
@@ -96,6 +120,15 @@ export function AccountFormDialog({
   const nameRef = useRef<HTMLInputElement>(null);
   const openingBalanceRef = useRef<HTMLInputElement>(null);
   const trackingStartRef = useRef<HTMLInputElement>(null);
+  const submitRef = useRef<HTMLButtonElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const editIdentity = account
+    ? (identity ?? accountIdentityFor([account], account))
+    : undefined;
+  const problemSubject = accountProblemSubject(
+    account ?? { id: "", name: "" },
+    { ambiguous: editIdentity?.ambiguous ?? false },
+  );
 
   const finish = async (response: { data: unknown }) => {
     const savedAccount = AccountResponse.parse(response.data);
@@ -120,7 +153,8 @@ export function AccountFormDialog({
       onError: (error) => {
         const feedback = getAccountProblemFeedback(
           error,
-          "The Account could not be updated. Try again.",
+          "update",
+          problemSubject,
         );
         if (feedback.field !== "trackingStartDate") return;
         setErrors((current) => ({
@@ -134,19 +168,44 @@ export function AccountFormDialog({
   });
   const mutation = updateMutation;
   const pending = account ? mutation.isPending : create.pending;
-  const problemFeedback =
+  const updateProblem =
     account && mutation.isError
-      ? getAccountProblemFeedback(
-          mutation.error,
-          `The Account could not be ${account ? "updated" : "created"}. Try again.`,
-        )
+      ? getAccountProblemFeedback(mutation.error, "update", problemSubject)
       : null;
-  const serverError = !account
-    ? create.error
-    : problemFeedback?.field
+  const createProblem: LocalizedMessage | null =
+    !account && create.error
+      ? create.succeeded
+        ? createCopy.refreshFailed
+        : create.rejected
+          ? createCopy.rejected
+          : create.notAdmitted
+            ? createCopy.notAdmitted
+            : create.unresolved
+              ? createCopy.unknown
+              : createCopy.failed
+      : null;
+  const serverError: LocalizedMessage | null = !account
+    ? createProblem
+    : updateProblem?.field
       ? null
-      : (problemFeedback?.message ?? null);
+      : (updateProblem?.message ?? null);
+  const serverErrorKey = serverError ? localizeTermsText(serverError) : null;
   const resetUpdateMutation = updateMutation.reset;
+
+  useEffect(() => {
+    if (!serverErrorKey || pending) return;
+    const active = document.activeElement;
+    if (
+      active instanceof HTMLElement &&
+      active !== document.body &&
+      active.closest('[role="dialog"],[role="alertdialog"]')
+    )
+      return;
+    const target = submitRef.current?.disabled
+      ? cancelRef.current
+      : submitRef.current;
+    target?.focus();
+  }, [pending, serverErrorKey]);
 
   useEffect(() => {
     if (!open) return;
@@ -163,6 +222,22 @@ export function AccountFormDialog({
     currencies.find((currency) => currency.code === currencyCode) ??
     initialCurrency;
   const formId = account ? "edit-account" : "create-account";
+  const dialogTitle = account
+    ? localizeTerms(
+        editCopy.title(
+          account.name,
+          editIdentity?.ambiguous ? editIdentity.shortId : undefined,
+        ),
+      )
+    : localizeTerms(createCopy.title);
+  const dialogDescription = account
+    ? localizeTerms(
+        editCopy.description(
+          account.name,
+          editIdentity?.ambiguous ? account.id : undefined,
+        ),
+      )
+    : localizeTerms(createCopy.description);
 
   const clearFieldError = (key: keyof FormErrors) => {
     create.edited();
@@ -189,20 +264,23 @@ export function AccountFormDialog({
     const fractionLength = openingBalance.split(".")[1]?.length ?? 0;
     const nextErrors: FormErrors = {};
     if (!normalizedName) {
-      nextErrors.name = "Enter an Account name.";
+      nextErrors.name = validationCopy.nameRequired;
     } else if ([...normalizedName].length > 100) {
-      nextErrors.name = "Account name must be 100 characters or fewer.";
+      nextErrors.name = validationCopy.nameTooLong;
     }
     if (!signedDecimalPattern.test(openingBalance)) {
-      nextErrors.openingBalance = "Enter a plain decimal amount.";
+      nextErrors.openingBalance = validationCopy.decimal;
     } else if (fractionLength > selectedCurrency.minorUnit) {
       nextErrors.openingBalance =
         selectedCurrency.minorUnit === 0
-          ? `${currencyCode} amounts cannot include fractional digits.`
-          : `${currencyCode} amounts support at most ${selectedCurrency.minorUnit} fractional digits.`;
+          ? validationCopy.fractionZero(currencyCode)
+          : validationCopy.fractionMax(
+              currencyCode,
+              selectedCurrency.minorUnit,
+            );
     }
     if (!FinanceRequestDate.safeParse(trackingStartDate).success) {
-      nextErrors.trackingStartDate = "Enter a valid tracking start date.";
+      nextErrors.trackingStartDate = validationCopy.trackingDate;
     }
 
     setErrors(nextErrors);
@@ -251,25 +329,34 @@ export function AccountFormDialog({
 
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>
-            {account ? `Edit ${account.name}` : "Create account"}
+      <DialogContent
+        className="max-h-[calc(100svh-2rem)] overflow-x-hidden overflow-y-auto sm:max-w-md"
+        closeLabel={localizeTermsText(accountsCopy.close)}
+        finalFocus={finalFocus}
+        lang={locale}
+      >
+        <DialogHeader className="min-w-0 pr-8">
+          <DialogTitle
+            title={
+              account
+                ? localizeTermsText(accountsCopy.identityId(account.id))
+                : undefined
+            }
+          >
+            {dialogTitle}
           </DialogTitle>
-          <DialogDescription>
-            {account
-              ? "Change ordinary Account details without changing its financial semantics."
-              : "Add a position to the current Ledger. Every value can be edited before creation."}
-          </DialogDescription>
+          <DialogDescription>{dialogDescription}</DialogDescription>
         </DialogHeader>
         <form
-          className="flex flex-col gap-4"
+          className="flex min-w-0 flex-col gap-4"
           noValidate
           onSubmit={handleSubmit}
         >
           <FieldGroup>
             <Field data-invalid={Boolean(errors.name)}>
-              <FieldLabel htmlFor={`${formId}-name`}>Account name</FieldLabel>
+              <FieldLabel htmlFor={`${formId}-name`}>
+                {localizeTerms(fieldsCopy.name)}
+              </FieldLabel>
               <Input
                 aria-describedby={
                   errors.name ? `${formId}-name-error` : undefined
@@ -289,28 +376,36 @@ export function AccountFormDialog({
               />
               {errors.name ? (
                 <FieldError id={`${formId}-name-error`}>
-                  {errors.name}
+                  {localizeTerms(errors.name)}
                 </FieldError>
               ) : null}
             </Field>
 
             {account ? (
-              <dl className="grid grid-cols-3 gap-3 rounded-lg border border-border bg-muted/40 p-3">
-                <div className="flex flex-col gap-1">
-                  <dt className="text-xs text-muted-foreground">Nature</dt>
-                  <dd className="text-sm font-medium">
-                    {account.nature === "asset" ? "Asset" : "Liability"}
+              <dl className="grid min-w-0 grid-cols-3 gap-3 rounded-lg border border-border bg-muted/40 p-3">
+                <div className="flex min-w-0 flex-col gap-1">
+                  <dt className="text-xs text-muted-foreground">
+                    {localizeTerms(fieldsCopy.nature)}
+                  </dt>
+                  <dd className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">
+                    {account.nature === "asset"
+                      ? fieldsCopy.asset
+                      : fieldsCopy.liability}
                   </dd>
                 </div>
-                <div className="flex flex-col gap-1">
-                  <dt className="text-xs text-muted-foreground">Currency</dt>
-                  <dd className="text-sm font-medium">{account.currency}</dd>
-                </div>
-                <div className="flex flex-col gap-1">
+                <div className="flex min-w-0 flex-col gap-1">
                   <dt className="text-xs text-muted-foreground">
-                    Current balance
+                    {localizeTerms(fieldsCopy.currency)}
                   </dt>
-                  <dd className="text-sm font-medium tabular-nums">
+                  <dd className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">
+                    <span lang="en">{account.currency}</span>
+                  </dd>
+                </div>
+                <div className="flex min-w-0 flex-col gap-1">
+                  <dt className="text-xs text-muted-foreground">
+                    {localizeTerms(fieldsCopy.currentBalance)}
+                  </dt>
+                  <dd className="min-w-0 text-sm font-medium [overflow-wrap:anywhere] tabular-nums">
                     {formatFinanceMoney(account.currentBalance)}
                   </dd>
                 </div>
@@ -319,7 +414,7 @@ export function AccountFormDialog({
               <>
                 <Field>
                   <FieldLabel htmlFor="create-account-nature">
-                    Nature
+                    {localizeTerms(fieldsCopy.nature)}
                   </FieldLabel>
                   <NativeSelect
                     id="create-account-nature"
@@ -329,15 +424,17 @@ export function AccountFormDialog({
                     }}
                     value={nature}
                   >
-                    <NativeSelectOption value="asset">Asset</NativeSelectOption>
+                    <NativeSelectOption value="asset">
+                      {fieldsCopy.asset}
+                    </NativeSelectOption>
                     <NativeSelectOption value="liability">
-                      Liability
+                      {fieldsCopy.liability}
                     </NativeSelectOption>
                   </NativeSelect>
                 </Field>
                 <Field>
                   <FieldLabel htmlFor="create-account-currency">
-                    Currency
+                    {localizeTerms(fieldsCopy.currency)}
                   </FieldLabel>
                   <NativeSelect
                     id="create-account-currency"
@@ -363,7 +460,7 @@ export function AccountFormDialog({
 
             <Field data-invalid={Boolean(errors.openingBalance)}>
               <FieldLabel htmlFor={`${formId}-opening-balance`}>
-                Opening balance
+                {localizeTerms(fieldsCopy.openingBalance)}
               </FieldLabel>
               <Input
                 aria-describedby={
@@ -385,17 +482,17 @@ export function AccountFormDialog({
                 value={openingBalance}
               />
               <FieldDescription id={`${formId}-opening-description`}>
-                Exact amount in {currencyCode}.
+                {localizeTerms(fieldsCopy.openingBalanceHint(currencyCode))}
               </FieldDescription>
               {errors.openingBalance ? (
                 <FieldError id={`${formId}-opening-error`}>
-                  {errors.openingBalance}
+                  {localizeTerms(errors.openingBalance)}
                 </FieldError>
               ) : null}
             </Field>
             <Field data-invalid={Boolean(errors.trackingStartDate)}>
               <FieldLabel htmlFor={`${formId}-tracking-start`}>
-                Tracking start date
+                {localizeTerms(fieldsCopy.trackingStartDate)}
               </FieldLabel>
               <Input
                 aria-describedby={
@@ -420,14 +517,17 @@ export function AccountFormDialog({
               />
               {errors.trackingStartDate ? (
                 <FieldError id={`${formId}-tracking-start-error`}>
-                  {errors.trackingStartDate}
+                  {localizeTerms(errors.trackingStartDate)}
                 </FieldError>
               ) : null}
             </Field>
           </FieldGroup>
           {serverError ? (
-            <p className="text-sm text-destructive" role="alert">
-              {serverError}
+            <p
+              className="text-sm [overflow-wrap:anywhere] text-destructive"
+              role="alert"
+            >
+              {localizeTerms(serverError)}
             </p>
           ) : null}
           {!account &&
@@ -439,31 +539,35 @@ export function AccountFormDialog({
               variant="outline"
               onClick={create.startAnother}
             >
-              Start a separate Account create
+              {localizeTerms(createCopy.startAnother)}
             </Button>
           ) : null}
           <DialogFooter>
             <Button
               disabled={pending}
               onClick={() => onOpenChange(false)}
+              ref={cancelRef}
               type="button"
               variant="outline"
             >
-              Cancel
+              {accountsCopy.cancel}
             </Button>
             <Button
               disabled={
                 pending || (!account && (create.unresolved || !create.ready))
               }
+              ref={submitRef}
               type="submit"
             >
-              {pending
-                ? account
-                  ? "Saving…"
-                  : "Creating…"
-                : account
-                  ? "Save changes"
-                  : "Create account"}
+              {localizeTerms(
+                pending
+                  ? account
+                    ? editCopy.submitting
+                    : createCopy.submitting
+                  : account
+                    ? editCopy.submit
+                    : createCopy.submit,
+              )}
             </Button>
           </DialogFooter>
         </form>

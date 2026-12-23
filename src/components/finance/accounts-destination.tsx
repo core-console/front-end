@@ -1,5 +1,5 @@
 import { useMutationState, useQueryClient } from "@tanstack/react-query";
-import { EllipsisIcon } from "lucide-react";
+import { CheckCircle2Icon, CircleAlertIcon, EllipsisIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 
@@ -26,11 +26,15 @@ import {
   reconcileAccountList,
   removeAccountFromList,
 } from "@/components/finance/account-list-cache";
-import { getAccountProblemFeedback } from "@/components/finance/account-problem";
+import {
+  accountProblemSubject,
+  getAccountProblemFeedback,
+} from "@/components/finance/account-problem";
 import { AccountSemanticsDialog } from "@/components/finance/account-semantics-dialog";
 import { buildFinanceSearch } from "@/components/finance/finance-route-state";
 import { formatFinanceMoney } from "@/components/finance/finance-money";
 import { formatOverviewDateWithoutWeekday } from "@/components/finance/overview-date";
+import { Alert, AlertTitle } from "@/components/ui/alert";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -57,7 +61,13 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
-import { locale, localizeTerms, localizeTermsText, messages } from "@/lib/i18n";
+import {
+  locale,
+  localizeTerms,
+  localizeTermsText,
+  messages,
+  type LocalizedMessage,
+} from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 type AccountsDestinationProps = {
@@ -67,8 +77,11 @@ type AccountsDestinationProps = {
 
 type AccountWorkflowTarget = {
   account: Account;
-  label: string;
+  identity: AccountIdentity;
 };
+
+type AccountsFocusRequest =
+  { target: "error" } | { accountId: string; target: "account" };
 
 type Lifecycle = Account["status"];
 type Nature = Account["nature"];
@@ -77,6 +90,7 @@ const accountsCopy = messages.finance.accounts;
 const actionsCopy = accountsCopy.actions;
 const columnsCopy = accountsCopy.columns;
 const detailsCopy = accountsCopy.details;
+const archiveCopy = accountsCopy.archiveDialog;
 
 function accountMutationIdentity(value: unknown) {
   if (typeof value !== "object" || value === null) return null;
@@ -423,18 +437,25 @@ export function AccountsDestination({
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [createOpen, setCreateOpen] = useState(false);
-  const [editingAccount, setEditingAccount] = useState<Account | null>(null);
+  const [editingTarget, setEditingTarget] =
+    useState<AccountWorkflowTarget | null>(null);
   const [semanticTarget, setSemanticTarget] =
     useState<AccountWorkflowTarget | null>(null);
   const [archiveTarget, setArchiveTarget] =
     useState<AccountWorkflowTarget | null>(null);
   const [feedback, setFeedback] = useState<ReactNode>("");
-  const [actionError, setActionError] = useState("");
-  const [focusAccountActionId, setFocusAccountActionId] = useState("");
+  const [actionError, setActionError] = useState<LocalizedMessage | null>(null);
+  const [focusRequest, setFocusRequest] = useState<AccountsFocusRequest | null>(
+    null,
+  );
   const dialogInvoker = useRef<HTMLButtonElement | null>(null);
   const restoreDialogFocus = useRef(false);
   const archiveCancelRef = useRef<HTMLButtonElement | null>(null);
+  const archiveConfirmRef = useRef<HTMLButtonElement | null>(null);
   const archiveAccountIdRef = useRef("");
+  const archiveTargetRef = useRef<AccountWorkflowTarget | null>(null);
+  const unarchiveAccountRef = useRef<Account | null>(null);
+  const actionErrorRef = useRef<HTMLDivElement | null>(null);
   const accountsQuery = useListFinanceAccounts(ledgerId, {
     query: {
       select: (response) => AccountResponse.array().parse(response.data),
@@ -470,27 +491,60 @@ export function AccountsDestination({
     }),
   );
 
+  const reportActionError = (
+    message: LocalizedMessage,
+    focus: AccountsFocusRequest,
+  ) => {
+    setFeedback("");
+    setActionError(message);
+    setFocusRequest(focus);
+  };
+
+  const focusTargetPending =
+    focusRequest?.target === "account" &&
+    pendingAccountIds.has(focusRequest.accountId);
   useEffect(() => {
-    if (!focusAccountActionId) return;
+    if (!focusRequest) return;
+    if (focusRequest.target === "error") {
+      const alert = actionErrorRef.current;
+      if (!alert) return;
+      alert.focus();
+      setFocusRequest(null);
+      return;
+    }
+    if (focusTargetPending) return;
     const action = document.getElementById(
-      `account-actions-${focusAccountActionId}`,
+      `account-actions-${focusRequest.accountId}`,
     );
-    if (!action) return;
+    if (!(action instanceof HTMLButtonElement) || action.disabled) return;
     action.focus();
-    setFocusAccountActionId("");
-  }, [accountsQuery.data, focusAccountActionId]);
+    setFocusRequest(null);
+  }, [accountsQuery.data, focusRequest, focusTargetPending]);
 
   const archiveMutation = useArchiveFinanceAccount({
     mutation: {
       onError: (error, variables) => {
+        const target = archiveTargetRef.current;
+        const account =
+          target?.account.id === variables.accountId
+            ? target.account
+            : accountsQuery.data?.find(
+                (item) => item.id === variables.accountId,
+              );
+        if (!account) return;
+        const identity =
+          target?.account.id === account.id
+            ? target.identity
+            : accountIdentityFor(accountsQuery.data ?? [], account, locale);
         const problem = getAccountProblemFeedback(
           error,
-          "The Account could not be archived. Try again.",
+          "archive",
+          accountProblemSubject(account, identity),
         );
         if (problem.kind !== "accountNotFound") return;
         removeAccountFromList(queryClient, ledgerId, variables.accountId);
-        setActionError(problem.message);
         setArchiveTarget(null);
+        reportActionError(problem.message, { target: "error" });
         void queryClient.invalidateQueries({
           queryKey: getListFinanceAccountsQueryKey(ledgerId),
         });
@@ -501,7 +555,7 @@ export function AccountsDestination({
         setFeedback(
           accountFeedbackNode(accountsQuery.data ?? [], "archived", archived),
         );
-        setActionError("");
+        setActionError(null);
         setArchiveTarget(null);
         void queryClient.invalidateQueries({
           queryKey: getListFinanceAccountsQueryKey(ledgerId),
@@ -509,25 +563,59 @@ export function AccountsDestination({
       },
     },
   });
-  const archiveError = archiveMutation.isError
-    ? getAccountProblemFeedback(
-        archiveMutation.error,
-        "The Account could not be archived. Try again.",
-      ).message
+  const archiveProblem =
+    archiveTarget && archiveMutation.isError
+      ? getAccountProblemFeedback(
+          archiveMutation.error,
+          "archive",
+          accountProblemSubject(archiveTarget.account, archiveTarget.identity),
+        )
+      : null;
+  const archiveProblemKey = archiveProblem
+    ? localizeTermsText(archiveProblem.message)
     : null;
+  useEffect(() => {
+    if (!archiveProblemKey || archiveMutation.isPending) return;
+    const active = document.activeElement;
+    if (
+      active instanceof HTMLElement &&
+      active !== document.body &&
+      active.closest('[role="dialog"],[role="alertdialog"]')
+    )
+      return;
+    const target = archiveConfirmRef.current?.disabled
+      ? archiveCancelRef.current
+      : archiveConfirmRef.current;
+    target?.focus();
+  }, [archiveMutation.isPending, archiveProblemKey]);
   const unarchiveMutation = useUnarchiveFinanceAccount({
     mutation: {
       onError: (error, variables) => {
+        const account =
+          accountsQuery.data?.find((item) => item.id === variables.accountId) ??
+          (unarchiveAccountRef.current?.id === variables.accountId
+            ? unarchiveAccountRef.current
+            : undefined);
+        if (!account) return;
+        const identity = accountIdentityFor(
+          accountsQuery.data ?? [],
+          account,
+          locale,
+        );
         const problem = getAccountProblemFeedback(
           error,
-          "The Account could not be unarchived. Try again.",
+          "unarchive",
+          accountProblemSubject(account, identity),
         );
-        setActionError(problem.message);
-        if (problem.kind !== "accountNotFound") return;
-        removeAccountFromList(queryClient, ledgerId, variables.accountId);
-        void queryClient.invalidateQueries({
-          queryKey: getListFinanceAccountsQueryKey(ledgerId),
-        });
+        if (problem.kind === "accountNotFound") {
+          removeAccountFromList(queryClient, ledgerId, variables.accountId);
+          reportActionError(problem.message, { target: "error" });
+          void queryClient.invalidateQueries({
+            queryKey: getListFinanceAccountsQueryKey(ledgerId),
+          });
+          return;
+        }
+        reportActionError(problem.message, { target: "error" });
       },
       onSuccess: (response) => {
         const active = AccountResponse.parse(response.data);
@@ -535,17 +623,17 @@ export function AccountsDestination({
         setFeedback(
           accountFeedbackNode(accountsQuery.data ?? [], "unarchived", active),
         );
-        setActionError("");
+        setActionError(null);
         void queryClient.invalidateQueries({
           queryKey: getListFinanceAccountsQueryKey(ledgerId),
         });
-        setFocusAccountActionId(active.id);
+        setFocusRequest({ accountId: active.id, target: "account" });
       },
     },
   });
 
   useEffect(() => {
-    if (createOpen || editingAccount || !restoreDialogFocus.current) return;
+    if (createOpen || editingTarget || !restoreDialogFocus.current) return;
     const invoker = dialogInvoker.current;
     const target =
       invoker?.isConnected && !invoker.disabled
@@ -553,12 +641,19 @@ export function AccountsDestination({
         : document.getElementById("finance-title");
     target?.focus();
     restoreDialogFocus.current = false;
-  }, [createOpen, editingAccount]);
+  }, [createOpen, editingTarget]);
 
   const closeDialog = () => {
     restoreDialogFocus.current = true;
     setCreateOpen(false);
-    setEditingAccount(null);
+    setEditingTarget(null);
+  };
+
+  const finalDialogFocus = () => {
+    const invoker = dialogInvoker.current;
+    return invoker?.isConnected && !invoker.disabled
+      ? invoker
+      : document.getElementById("finance-title");
   };
 
   if (accountsQuery.isPending || currenciesQuery.isPending) {
@@ -619,10 +714,12 @@ export function AccountsDestination({
   }
 
   const identities = buildAccountIdentities(accountsQuery.data, locale);
-  // Deferred English dialogs keep the English identity label until UI-03B
-  // localizes them, so their copy never mixes zh-CN punctuation.
-  const dialogLabelFor = (account: Account) =>
-    accountIdentityFor(accountsQuery.data, account).label;
+  const workflowTargetFor = (account: Account): AccountWorkflowTarget => ({
+    account,
+    identity:
+      identities.get(account.id) ??
+      accountIdentityFor(accountsQuery.data, account, locale),
+  });
 
   return (
     <div
@@ -638,13 +735,42 @@ export function AccountsDestination({
           disabled={currenciesQuery.data.length === 0}
           onClick={(event) => {
             dialogInvoker.current = event.currentTarget;
-            setActionError("");
+            setActionError(null);
             setFeedback("");
+            setFocusRequest(null);
             setCreateOpen(true);
           }}
         >
           {localizeTerms(accountsCopy.create)}
         </Button>
+      </div>
+      {actionError ? (
+        <Alert
+          className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          id="accounts-action-error"
+          ref={actionErrorRef}
+          tabIndex={-1}
+          variant="destructive"
+        >
+          <CircleAlertIcon aria-hidden="true" />
+          <AlertTitle className="min-w-0 [overflow-wrap:anywhere]">
+            {localizeTerms(actionError)}
+          </AlertTitle>
+        </Alert>
+      ) : null}
+      <div
+        aria-atomic="true"
+        className={cn(!feedback && "sr-only")}
+        role="status"
+      >
+        {feedback ? (
+          <Alert role="presentation">
+            <CheckCircle2Icon aria-hidden="true" />
+            <AlertTitle className="min-w-0 [overflow-wrap:anywhere]">
+              {feedback}
+            </AlertTitle>
+          </Alert>
+        ) : null}
       </div>
       {currenciesQuery.data.length === 0 ? (
         <Empty className="border bg-card py-8">
@@ -695,33 +821,34 @@ export function AccountsDestination({
               onArchive={(account, invoker) => {
                 dialogInvoker.current = invoker;
                 archiveAccountIdRef.current = account.id;
-                setActionError("");
+                setActionError(null);
                 setFeedback("");
+                setFocusRequest(null);
                 archiveMutation.reset();
-                setArchiveTarget({
-                  account,
-                  label: dialogLabelFor(account),
-                });
+                const target = workflowTargetFor(account);
+                archiveTargetRef.current = target;
+                setArchiveTarget(target);
               }}
               onCorrect={(account, invoker) => {
                 dialogInvoker.current = invoker;
-                setActionError("");
+                setActionError(null);
                 setFeedback("");
-                setSemanticTarget({
-                  account,
-                  label: dialogLabelFor(account),
-                });
+                setFocusRequest(null);
+                setSemanticTarget(workflowTargetFor(account));
               }}
               onEdit={(account, invoker) => {
                 dialogInvoker.current = invoker;
-                setActionError("");
+                setActionError(null);
                 setFeedback("");
-                setEditingAccount(account);
+                setFocusRequest(null);
+                setEditingTarget(workflowTargetFor(account));
               }}
               onUnarchive={(account, invoker) => {
                 dialogInvoker.current = invoker;
-                setActionError("");
+                unarchiveAccountRef.current = account;
+                setActionError(null);
                 setFeedback("");
+                setFocusRequest(null);
                 unarchiveMutation.mutate({
                   accountId: account.id,
                   ledgerId,
@@ -742,67 +869,71 @@ export function AccountsDestination({
           ))}
         </>
       )}
-      <p className="sr-only" lang={locale} role="status">
-        {feedback}
-      </p>
-      {actionError ? (
-        // Problem copy is still English until UI-03B localizes it.
-        <p className="text-sm text-destructive" lang="en" role="alert">
-          {actionError}
-        </p>
-      ) : null}
       {currenciesQuery.data.length > 0 ? (
         <AccountFormDialog
           currencies={currenciesQuery.data}
+          finalFocus={finalDialogFocus}
           ledgerId={ledgerId}
           onOpenChange={(open) => {
             if (!open) closeDialog();
           }}
-          onSaved={(account) =>
+          onSaved={(account) => {
+            setActionError(null);
             setFeedback(
               accountFeedbackNode(accountsQuery.data, "created", account),
-            )
-          }
+            );
+          }}
           open={createOpen}
         />
       ) : null}
-      {editingAccount && currenciesQuery.data.length > 0 ? (
+      {editingTarget && currenciesQuery.data.length > 0 ? (
         <AccountFormDialog
-          account={editingAccount}
+          account={editingTarget.account}
           currencies={currenciesQuery.data}
+          finalFocus={finalDialogFocus}
+          identity={editingTarget.identity}
           ledgerId={ledgerId}
           onOpenChange={(open) => {
             if (!open) closeDialog();
           }}
-          onSaved={(account) =>
+          onSaved={(account) => {
+            setActionError(null);
             setFeedback(
               accountFeedbackNode(accountsQuery.data, "updated", account),
-            )
-          }
+            );
+          }}
           open
         />
       ) : null}
       {semanticTarget && currenciesQuery.data.length > 0 ? (
         <AccountSemanticsDialog
           account={semanticTarget.account}
-          accountLabel={semanticTarget.label}
           currencies={currenciesQuery.data}
+          identity={semanticTarget.identity}
           ledgerId={ledgerId}
           onOpenChange={(open) => {
             if (!open) setSemanticTarget(null);
           }}
-          onSaved={(account) =>
+          onSaved={(account) => {
+            setActionError(null);
             setFeedback(
               accountFeedbackNode(accountsQuery.data, "corrected", account),
-            )
-          }
-          onUnavailable={setActionError}
+            );
+          }}
+          onUnavailable={(message) => {
+            setFeedback("");
+            setActionError(message);
+            setFocusRequest({ target: "error" });
+          }}
           open
         />
       ) : null}
       <AlertDialog
         onOpenChange={(open) => {
-          if (!open && !archiveMutation.isPending) setArchiveTarget(null);
+          if (!open && !archiveMutation.isPending) {
+            archiveTargetRef.current = null;
+            setArchiveTarget(null);
+          }
         }}
         open={archiveTarget !== null}
       >
@@ -814,22 +945,45 @@ export function AccountsDestination({
             ) ??
             document.getElementById(
               `account-edit-${archiveAccountIdRef.current}`,
-            )
+            ) ??
+            document.getElementById("accounts-action-error") ??
+            document.getElementById("finance-title")
           }
           initialFocus={archiveCancelRef}
+          lang={locale}
         >
           <AlertDialogHeader>
-            <AlertDialogTitle>Archive {archiveTarget?.label}?</AlertDialogTitle>
+            <AlertDialogTitle>
+              {archiveTarget
+                ? localizeTerms(
+                    archiveCopy.title(
+                      archiveTarget.account.name,
+                      archiveTarget.identity.ambiguous
+                        ? archiveTarget.account.id
+                        : undefined,
+                    ),
+                  )
+                : null}
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              Target Account: {archiveTarget?.label}. Archiving does not delete
-              this Account, keeps its historical Transactions, keeps it in
-              current financial-position calculations, and excludes it from
-              ordinary new Transaction references.
+              {archiveTarget
+                ? localizeTerms(
+                    archiveCopy.description(
+                      archiveTarget.account.name,
+                      archiveTarget.identity.ambiguous
+                        ? archiveTarget.account.id
+                        : undefined,
+                    ),
+                  )
+                : null}
             </AlertDialogDescription>
           </AlertDialogHeader>
-          {archiveError ? (
-            <p className="text-sm text-destructive" role="alert">
-              {archiveError}
+          {archiveProblem ? (
+            <p
+              className="text-sm [overflow-wrap:anywhere] text-destructive"
+              role="alert"
+            >
+              {localizeTerms(archiveProblem.message)}
             </p>
           ) : null}
           <AlertDialogFooter>
@@ -837,7 +991,7 @@ export function AccountsDestination({
               disabled={archiveMutation.isPending}
               ref={archiveCancelRef}
             >
-              Cancel
+              {accountsCopy.cancel}
             </AlertDialogCancel>
             <AlertDialogAction
               disabled={archiveMutation.isPending}
@@ -848,9 +1002,14 @@ export function AccountsDestination({
                   ledgerId,
                 });
               }}
+              ref={archiveConfirmRef}
               variant="destructive"
             >
-              {archiveMutation.isPending ? "Archiving…" : "Archive Account"}
+              {localizeTerms(
+                archiveMutation.isPending
+                  ? archiveCopy.confirming
+                  : archiveCopy.confirm,
+              )}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

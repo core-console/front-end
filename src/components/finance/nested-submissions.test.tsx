@@ -90,6 +90,24 @@ const problem = {
   status: 422,
   code: "validation_error",
 };
+type Case = (typeof cases)[number];
+const isAccount = (value: Case) => value.operation === "createFinanceAccount";
+const nameFieldLabel = (value: Case) =>
+  isAccount(value) ? "Account 名称" : `${value.label} name`;
+const submitButtonName = (value: Case) =>
+  isAccount(value) ? "新建 Account" : `Create ${value.label.toLowerCase()}`;
+const cancelButtonName = (value: Case) =>
+  isAccount(value) ? "取消" : "Cancel";
+const unknownAlertText = (value: Case) =>
+  isAccount(value) ? "创建结果未知" : "outcome is unknown";
+const notAdmittedAlertText = (value: Case) =>
+  isAccount(value) ? "未被接收" : "not admitted";
+const preparationFailedAlertText = (value: Case) =>
+  isAccount(value) ? "无法准备此" : "storage write failed";
+const unknownOutcomeAlertText = (value: Case) =>
+  isAccount(value) ? "创建结果未知" : "storage write failed";
+const confirmedAlertText = (value: Case) =>
+  isAccount(value) ? "已确认创建" : "creation is confirmed";
 
 beforeEach(() => {
   localStorage.clear();
@@ -115,36 +133,29 @@ async function openForm(value: (typeof cases)[number]) {
   await user.click(
     await screen.findByRole(
       "button",
-      {
-        name:
-          value.operation === "createFinanceAccount"
-            ? "新建 Account"
-            : `Create ${value.label.toLowerCase()}`,
-      },
+      { name: submitButtonName(value) },
       { timeout: 5000 },
     ),
   );
   const dialog = screen.getByRole("dialog");
   await user.type(
-    within(dialog).getByLabelText(`${value.label} name`),
+    within(dialog).getByLabelText(nameFieldLabel(value)),
     "Reserve",
   );
   if (value.operation === "createFinanceAccount") {
     await user.selectOptions(
-      within(dialog).getByLabelText("Nature"),
+      within(dialog).getByLabelText("性质"),
       "liability",
     );
-    const amount = within(dialog).getByLabelText("Opening balance");
+    const amount = within(dialog).getByLabelText("期初余额");
     await user.clear(amount);
     await user.type(amount, accountBody.openingBalance.amount);
-    const date = within(dialog).getByLabelText("Tracking start date");
+    const date = within(dialog).getByLabelText("跟踪起始日期");
     await user.clear(date);
     await user.type(date, accountBody.trackingStartDate);
   }
   await user.click(
-    within(dialog).getByRole("button", {
-      name: `Create ${value.label.toLowerCase()}`,
-    }),
+    within(dialog).getByRole("button", { name: submitButtonName(value) }),
   );
   return { user, dialog, ...rendered };
 }
@@ -274,16 +285,11 @@ describe.each(cases)("$label durable form creates", (value) => {
       router.navigate(`/finance/${value.slug}?ledger=${otherLedger.id}`),
     );
     await user.click(
-      await screen.findByRole("button", {
-        name:
-          value.operation === "createFinanceAccount"
-            ? "新建 Account"
-            : `Create ${value.label.toLowerCase()}`,
-      }),
+      await screen.findByRole("button", { name: submitButtonName(value) }),
     );
     const laterDialog = screen.getByRole("dialog");
     const laterDraft = within(laterDialog).getByLabelText(
-      `${value.label} name`,
+      nameFieldLabel(value),
     );
     await user.type(laterDraft, "Separate work");
     release();
@@ -326,17 +332,17 @@ describe.each(cases)("$label durable form creates", (value) => {
     );
     const { user, dialog, router, queryClient } = await openForm(value);
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      "outcome is unknown",
+      unknownAlertText(value),
     );
-    const draft = within(dialog).getByLabelText(`${value.label} name`);
+    const draft = within(dialog).getByLabelText(nameFieldLabel(value));
     await user.clear(draft);
     await user.type(draft, "Edited draft");
     expect(
-      within(dialog).getByRole("button", {
-        name: `Create ${value.label.toLowerCase()}`,
-      }),
+      within(dialog).getByRole("button", { name: submitButtonName(value) }),
     ).toBeDisabled();
-    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await user.click(
+      within(dialog).getByRole("button", { name: cancelButtonName(value) }),
+    );
     await act(() =>
       router.navigate(`/finance/${value.slug}?ledger=${otherLedger.id}`),
     );
@@ -407,19 +413,17 @@ describe.each(cases)("$label durable form creates", (value) => {
     );
     const { user, dialog } = await openForm(value);
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      "not admitted",
+      notAdmittedAlertText(value),
     );
     expect((await readSubmissions(namespace))[0]).toMatchObject({
       state: "resolved",
       resolution: { kind: "notAdmitted" },
     });
-    const draft = within(dialog).getByLabelText(`${value.label} name`);
+    const draft = within(dialog).getByLabelText(nameFieldLabel(value));
     await user.clear(draft);
     await user.type(draft, "Corrected draft");
     await user.click(
-      within(dialog).getByRole("button", {
-        name: `Create ${value.label.toLowerCase()}`,
-      }),
+      within(dialog).getByRole("button", { name: submitButtonName(value) }),
     );
     await waitFor(() => expect(posts).toHaveLength(2));
     expect(posts[1]).not.toBe(posts[0]);
@@ -437,13 +441,11 @@ describe.each(cases)("$label durable form creates", (value) => {
     );
     const { dialog } = await openForm(value);
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      "outcome is unknown",
+      unknownAlertText(value),
     );
     expect(dialog).not.toHaveTextContent("private persistence detail");
     expect(
-      within(dialog).getByRole("button", {
-        name: `Create ${value.label.toLowerCase()}`,
-      }),
+      within(dialog).getByRole("button", { name: submitButtonName(value) }),
     ).toBeDisabled();
     expect((await readSubmissions(namespace))[0]?.state).toBe("unresolved");
   });
@@ -502,7 +504,7 @@ describe.each(cases)("$label durable form creates", (value) => {
     );
     const { dialog } = await openForm(value);
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      "storage write failed",
+      preparationFailedAlertText(value),
     );
     expect(posts).toBe(0);
     expect(await readSubmissions(namespace)).toEqual([]);
@@ -528,7 +530,7 @@ describe.each(cases)("$label durable form creates", (value) => {
       });
     const { user, dialog, router } = await openForm(value);
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      "storage write failed",
+      unknownOutcomeAlertText(value),
     );
     expect((await readSubmissions(namespace))[0]?.state).toBe("unresolved");
     failure.mockRestore();
@@ -540,7 +542,9 @@ describe.each(cases)("$label durable form creates", (value) => {
         }),
       ),
     );
-    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await user.click(
+      within(dialog).getByRole("button", { name: cancelButtonName(value) }),
+    );
     await act(() =>
       router.navigate(`/finance/${value.slug}?ledger=${otherLedger.id}`),
     );
@@ -574,7 +578,7 @@ describe.each(cases)("$label durable form creates", (value) => {
       ),
     );
     const { user, dialog } = await openForm(value);
-    const draft = within(dialog).getByLabelText(`${value.label} name`);
+    const draft = within(dialog).getByLabelText(nameFieldLabel(value));
     await user.clear(draft);
     await user.type(draft, "Later edit");
     server.use(
@@ -584,15 +588,13 @@ describe.each(cases)("$label durable form creates", (value) => {
     );
     release();
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      "creation is confirmed",
+      confirmedAlertText(value),
     );
     expect(draft).toHaveValue("Later edit");
     expect(draft).toHaveFocus();
     expect((await readSubmissions(namespace))[0]?.state).toBe("resolved");
     expect(
-      within(dialog).getByRole("button", {
-        name: `Create ${value.label.toLowerCase()}`,
-      }),
+      within(dialog).getByRole("button", { name: submitButtonName(value) }),
     ).toBeDisabled();
   });
 
@@ -669,12 +671,10 @@ it("creates an intentionally identical Account with a fresh key through an expli
   const { user, dialog } = await openForm(value);
   await within(dialog).findByRole("alert");
   await user.click(
-    within(dialog).getByRole("button", {
-      name: "Start a separate Account create",
-    }),
+    within(dialog).getByRole("button", { name: "另建一个 Account" }),
   );
   await user.click(
-    within(dialog).getByRole("button", { name: "Create account" }),
+    within(dialog).getByRole("button", { name: "新建 Account" }),
   );
   await waitFor(() => expect(keys).toHaveLength(2));
   expect(keys[0]).not.toBe(keys[1]);
