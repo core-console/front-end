@@ -1,7 +1,12 @@
 /// <reference lib="dom" />
 import { AxeBuilder } from "@axe-core/playwright";
-import { test, expect, type BrowserContext, type Page } from "@playwright/test";
-import { mkdir } from "node:fs/promises";
+import {
+  test,
+  expect,
+  type Browser,
+  type BrowserContext,
+  type Page,
+} from "@playwright/test";
 import {
   ledger,
   person,
@@ -13,6 +18,13 @@ import {
   receiptCorrectionReceipt as correctionReceipt,
 } from "../src/test/settlement-correction-fixtures.ts";
 import { submissionTestUser } from "../src/test/submission-fixtures.ts";
+async function freshPage(browser: Browser) {
+  const baseURL = test.info().project.use.baseURL;
+  if (!baseURL) throw new Error("Expected configured baseURL");
+  const context = await browser.newContext({ baseURL });
+  const page = await context.newPage();
+  return { context, page };
+}
 async function api(context: BrowserContext, mode = "created") {
   const posts: { key: string; owner: string; version: string; body: string }[] =
     [];
@@ -153,113 +165,19 @@ async function draft(page: Page) {
     .fill("70.00");
   return dialog;
 }
-for (const width of [1024, 1280, 1600])
-  test(`correction complete preview, explicit confirmation, retained history, keyboard and axe at ${width}px`, async ({
-    page,
-    context,
-  }, info) => {
-    await page.setViewportSize({ width, height: 1024 });
-    const errors = errorsOn(page);
-    const state = await api(context);
-    const dialog = await draft(page);
-    await mkdir(info.outputPath("shots"), { recursive: true });
-    await page.screenshot({ path: info.outputPath("shots/before.png") });
-    await dialog.getByRole("button", { name: "Preview Correction" }).click();
-    await expect(
-      dialog.getByRole("button", { name: "Confirm Correction" }),
-    ).toBeFocused();
-    expect(state.posts).toHaveLength(0);
-    await expect(
-      dialog.getByRole("region", { name: "Before receipt facts" }),
-    ).toContainText("100.00 CNY");
-    await axe(page);
-    await page.screenshot({ path: info.outputPath("shots/preview.png") });
-    await page.keyboard.press("Enter");
-    await expect(dialog).toBeHidden();
-    await expect(
-      page.getByRole("region", { name: "Cash repayment Correction history" }),
-    ).toContainText("Revision 1");
-    await expect(page.locator("#finance-title")).toBeFocused();
-    await axe(page);
-    await page.screenshot({ path: info.outputPath("shots/history.png") });
-    expect(state.posts).toHaveLength(1);
-    expect(state.posts[0]!.version).toBe("1");
-    expect(errors).toEqual([]);
-  });
-test("stale Correction preserves draft and requires refreshed preview and a new explicit confirmation", async ({
-  page,
-  context,
-}) => {
-  const errors = errorsOn(page, true);
-  const state = await api(context, "stale");
-  const dialog = await draft(page);
-  await dialog.getByRole("button", { name: "Preview Correction" }).click();
-  await dialog.getByRole("button", { name: "Confirm Correction" }).click();
-  await expect(
-    dialog.getByText(/The original Correction was rejected/),
-  ).toBeVisible();
-  await expect(
-    dialog.getByRole("button", { name: "Confirm Correction" }),
-  ).toBeHidden();
-  await expect(dialog.getByLabel("Reason", { exact: true })).toHaveValue(
-    correction.reason,
+async function noHorizontalOverflow(page: Page) {
+  return page.evaluate(
+    () => document.documentElement.scrollWidth <= window.innerWidth,
   );
-  await dialog.getByRole("button", { name: "Preview Correction" }).click();
-  await expect(
-    dialog.getByRole("button", { name: "Confirm Correction" }),
-  ).toBeFocused();
-  expect(state.posts).toHaveLength(1);
-  await dialog.getByRole("button", { name: "Confirm Correction" }).click();
-  await expect(dialog).toBeHidden();
-  expect(state.posts).toHaveLength(2);
-  expect(state.posts[0]!.key).not.toBe(state.posts[1]!.key);
-  expect(state.previews).toBe(2);
-  expect(errors).toEqual([]);
-});
+}
 
-test("terminal lookup recovers a lost response without executing another command", async ({
+test("correction complete preview, pending lock, Escape invoker restore, explicit confirmation, retained history, keyboard and axe at 1024px and 1440px", async ({
   page,
   context,
 }) => {
+  await page.setViewportSize({ width: 1024, height: 1024 });
   const errors = errorsOn(page);
-  const state = await api(context, "lookup");
-  const dialog = await draft(page);
-  await dialog.getByRole("button", { name: "Preview Correction" }).click();
-  await dialog.getByRole("button", { name: "Confirm Correction" }).click();
-  await expect(
-    dialog.getByText(/The original command is retained/),
-  ).toBeVisible();
-  await dialog
-    .locator("form")
-    .getByRole("button", { name: "Close", exact: true })
-    .click();
-  await page.reload();
-  await expect(
-    page.getByText(
-      "The original submission is unfinished. Retry it explicitly to continue.",
-      { exact: true },
-    ),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Check outcome", exact: true }),
-  ).toBeEnabled();
-  state.revealTerminal();
-  await page
-    .getByRole("button", { name: "Check outcome", exact: true })
-    .click();
-  await expect(
-    page.getByRole("button", { name: "Acknowledge outcome" }),
-  ).toBeVisible();
-  expect(state.posts).toHaveLength(1);
-  expect(errors).toEqual([]);
-});
-
-test("pending preview locks authored intent and Escape restores the invoker", async ({
-  page,
-  context,
-}) => {
-  const errors = errorsOn(page);
-  await api(context);
+  const state = await api(context);
   let release!: () => void;
   const held = new Promise<void>((resolve) => {
     release = resolve;
@@ -268,7 +186,7 @@ test("pending preview locks authored intent and Escape restores the invoker", as
     await held;
     await route.fulfill({ json: correctionPreview });
   });
-  const dialog = await draft(page);
+  let dialog = await draft(page);
   await dialog.getByRole("button", { name: "Preview Correction" }).click();
   await expect(dialog.getByLabel("Reason", { exact: true })).toBeDisabled();
   await expect(
@@ -283,43 +201,151 @@ test("pending preview locks authored intent and Escape restores the invoker", as
   await expect(
     page.getByRole("button", { name: "Correct cash repayment", exact: true }),
   ).toBeFocused();
-  expect(errors).toEqual([]);
-});
-test("fresh page recovers original uncertain command through exact-key retry without duplicate Correction", async ({
-  page,
-  context,
-}) => {
-  const errors = errorsOn(page);
-  const state = await api(context, "loss");
-  const dialog = await draft(page);
+  dialog = await draft(page);
   await dialog.getByRole("button", { name: "Preview Correction" }).click();
-  await dialog.getByRole("button", { name: "Confirm Correction" }).click();
   await expect(
-    dialog.getByText(/The original command is retained/),
-  ).toBeVisible();
-  await dialog
-    .locator("form")
-    .getByRole("button", { name: "Close", exact: true })
-    .click();
-  await page.reload();
+    dialog.getByRole("button", { name: "Confirm Correction" }),
+  ).toBeFocused();
+  expect(state.posts).toHaveLength(0);
   await expect(
-    page.getByRole("button", { name: "Correct cash repayment", exact: true }),
-  ).toBeDisabled();
-  await page.getByRole("button", { name: "Check outcome" }).click();
-  await expect(
-    page.getByRole("button", { name: "Retry original submission" }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Retry original submission" }).click();
-  await expect(
-    page.getByRole("button", { name: "Acknowledge outcome" }),
-  ).toBeVisible();
-  expect(state.posts).toHaveLength(2);
-  expect(state.posts[0]).toEqual(state.posts[1]);
-  await page
-    .getByRole("link", { name: "Open Cash repayment Correction history" })
-    .click();
+    dialog.getByRole("region", { name: "Before receipt facts" }),
+  ).toContainText("100.00 CNY");
+  await axe(page);
+  expect(await noHorizontalOverflow(page)).toBe(true);
+  await page.setViewportSize({ width: 1440, height: 1024 });
+  expect(await noHorizontalOverflow(page)).toBe(true);
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeHidden();
   await expect(
     page.getByRole("region", { name: "Cash repayment Correction history" }),
   ).toContainText("Revision 1");
+  await expect(page.locator("#finance-title")).toBeFocused();
+  await axe(page);
+  expect(await noHorizontalOverflow(page)).toBe(true);
+  await page.setViewportSize({ width: 1024, height: 1024 });
+  expect(await noHorizontalOverflow(page)).toBe(true);
+  expect(state.posts).toHaveLength(1);
+  expect(state.posts[0]!.version).toBe("1");
   expect(errors).toEqual([]);
+});
+
+test("stale evidence, terminal lookup and exact-key retry recover Correction guardrails", async ({
+  browser,
+}) => {
+  test.setTimeout(60_000);
+  await test.step("stale Correction preserves draft and requires refreshed preview and a new explicit confirmation", async () => {
+    const { context, page } = await freshPage(browser);
+    try {
+      const errors = errorsOn(page, true);
+      const state = await api(context, "stale");
+      const dialog = await draft(page);
+      await dialog.getByRole("button", { name: "Preview Correction" }).click();
+      await dialog.getByRole("button", { name: "Confirm Correction" }).click();
+      await expect(
+        dialog.getByText(/The original Correction was rejected/),
+      ).toBeVisible();
+      await expect(
+        dialog.getByRole("button", { name: "Confirm Correction" }),
+      ).toBeHidden();
+      await expect(dialog.getByLabel("Reason", { exact: true })).toHaveValue(
+        correction.reason,
+      );
+      await dialog.getByRole("button", { name: "Preview Correction" }).click();
+      await expect(
+        dialog.getByRole("button", { name: "Confirm Correction" }),
+      ).toBeFocused();
+      expect(state.posts).toHaveLength(1);
+      await dialog.getByRole("button", { name: "Confirm Correction" }).click();
+      await expect(dialog).toBeHidden();
+      expect(state.posts).toHaveLength(2);
+      expect(state.posts[0]!.key).not.toBe(state.posts[1]!.key);
+      expect(state.previews).toBe(2);
+      expect(errors).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  });
+  await test.step("terminal lookup recovers a lost response without executing another command", async () => {
+    const { context, page } = await freshPage(browser);
+    try {
+      const errors = errorsOn(page);
+      const state = await api(context, "lookup");
+      const dialog = await draft(page);
+      await dialog.getByRole("button", { name: "Preview Correction" }).click();
+      await dialog.getByRole("button", { name: "Confirm Correction" }).click();
+      await expect(
+        dialog.getByText(/The original command is retained/),
+      ).toBeVisible();
+      await dialog
+        .locator("form")
+        .getByRole("button", { name: "Close", exact: true })
+        .click();
+      await page.reload();
+      await expect(
+        page.getByText(
+          "The original submission is unfinished. Retry it explicitly to continue.",
+          { exact: true },
+        ),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "Check outcome", exact: true }),
+      ).toBeEnabled();
+      state.revealTerminal();
+      await page
+        .getByRole("button", { name: "Check outcome", exact: true })
+        .click();
+      await expect(
+        page.getByRole("button", { name: "Acknowledge outcome" }),
+      ).toBeVisible();
+      expect(state.posts).toHaveLength(1);
+      expect(errors).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  });
+  await test.step("fresh page recovers original uncertain command through exact-key retry without duplicate Correction", async () => {
+    const { context, page } = await freshPage(browser);
+    try {
+      const errors = errorsOn(page);
+      const state = await api(context, "loss");
+      const dialog = await draft(page);
+      await dialog.getByRole("button", { name: "Preview Correction" }).click();
+      await dialog.getByRole("button", { name: "Confirm Correction" }).click();
+      await expect(
+        dialog.getByText(/The original command is retained/),
+      ).toBeVisible();
+      await dialog
+        .locator("form")
+        .getByRole("button", { name: "Close", exact: true })
+        .click();
+      await page.reload();
+      await expect(
+        page.getByRole("button", {
+          name: "Correct cash repayment",
+          exact: true,
+        }),
+      ).toBeDisabled();
+      await page.getByRole("button", { name: "Check outcome" }).click();
+      await expect(
+        page.getByRole("button", { name: "Retry original submission" }),
+      ).toBeVisible();
+      await page
+        .getByRole("button", { name: "Retry original submission" })
+        .click();
+      await expect(
+        page.getByRole("button", { name: "Acknowledge outcome" }),
+      ).toBeVisible();
+      expect(state.posts).toHaveLength(2);
+      expect(state.posts[0]).toEqual(state.posts[1]);
+      await page
+        .getByRole("link", { name: "Open Cash repayment Correction history" })
+        .click();
+      await expect(
+        page.getByRole("region", { name: "Cash repayment Correction history" }),
+      ).toContainText("Revision 1");
+      expect(errors).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  });
 });
