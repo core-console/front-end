@@ -1,6 +1,12 @@
 /// <reference lib="dom" />
 import { AxeBuilder } from "@axe-core/playwright";
-import { test, expect, type Page, type BrowserContext } from "@playwright/test";
+import {
+  test,
+  expect,
+  type Browser,
+  type Page,
+  type BrowserContext,
+} from "@playwright/test";
 import { CreateFinanceSettlementBody } from "../src/api/generated/schemas/index.ts";
 import {
   advanceLedger as ledger,
@@ -27,6 +33,13 @@ function captureErrors(page: Page) {
     if (message.type() === "error") errors.push(message.text());
   });
   return errors;
+}
+async function freshPage(browser: Browser) {
+  const baseURL = test.info().project.use.baseURL;
+  if (!baseURL) throw new Error("Expected configured baseURL");
+  const context = await browser.newContext({ baseURL });
+  const page = await context.newPage();
+  return { context, page };
 }
 async function axe(page: Page) {
   await page.locator("body").evaluate(async (body) => {
@@ -233,7 +246,6 @@ test("keyboard preview, discard, pending guard and Income result at 1024px", asy
   let dialog = await draft(page);
   await expect(dialog).toContainText("No Participant credit is created");
   await axe(page);
-  await dialog.screenshot({ path: ".tmp/t06-preview-1024.png" });
   await page.keyboard.press("Escape");
   await expect(
     page.getByRole("button", { name: "Record repayment", exact: true }),
@@ -258,7 +270,6 @@ test("keyboard preview, discard, pending guard and Income result at 1024px", asy
     page.getByRole("heading", { name: "Repayments", exact: true }),
   ).toBeFocused();
   await axe(page);
-  await page.screenshot({ path: ".tmp/t06-result-1024.png", fullPage: true });
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
@@ -267,95 +278,107 @@ test("keyboard preview, discard, pending guard and Income result at 1024px", asy
   expect(errors).toEqual([]);
 });
 
-test("stale regeneration failure preserves explicit Income until the user adjusts and reconfirms", async ({
-  page,
-  context,
+test("stale regeneration, lost-response retry and terminal lookup preserve explicit Income", async ({
+  browser,
 }) => {
-  const errors = captureErrors(page);
-  const backend = await api(context, "stale");
-  await page.goto(`/finance/repayments?ledger=${ledger.id}`);
-  const dialog = await draft(page);
-  await page.keyboard.press("Enter");
-  await expect(
-    dialog.getByRole("button", { name: "Confirm repayment" }),
-  ).toHaveCount(0);
-  await dialog.getByRole("button", { name: "Refresh preview" }).click();
-  await expect(dialog).toContainText("Your Income intent is preserved");
-  await expect(dialog.getByLabel("Accepted Income amount")).toHaveValue("2");
-  await expect(dialog.getByLabel("Amount", { exact: true })).toHaveValue("102");
-  await expect(dialog.getByLabel("Income Category")).toHaveValue(
-    incomeCategory.id,
-  );
-  await expect(dialog.getByLabel("Surplus handling")).toHaveValue(
-    "acceptIncome",
-  );
-  await expect(
-    dialog.getByRole("button", { name: "Confirm repayment" }),
-  ).toHaveCount(0);
-  expect(backend.posts).toHaveLength(1);
-  await axe(page);
-  await dialog.getByLabel("Accepted Income amount").fill("22");
-  await dialog.getByRole("button", { name: "Preview repayment" }).click();
-  await expect(
-    dialog.getByRole("button", { name: "Confirm repayment" }),
-  ).toBeFocused();
-  expect(backend.posts).toHaveLength(1);
-  await page.keyboard.press("Enter");
-  await expect(
-    page.getByRole("region", { name: "Confirmed Settlement" }),
-  ).toContainText("22.00 CNY");
-  expect(backend.posts[1]!.key).not.toBe(backend.posts[0]!.key);
-  expect(JSON.parse(backend.posts[1]!.body)).toMatchObject({
-    excessDisposition: "acceptIncome",
-    categoryAllocations: [{ amount: money("22") }],
-    previewToken: "b".repeat(64),
+  test.setTimeout(60_000);
+  await test.step("stale regeneration failure preserves explicit Income until the user adjusts and reconfirms", async () => {
+    const { context, page } = await freshPage(browser);
+    try {
+      const errors = captureErrors(page);
+      const backend = await api(context, "stale");
+      await page.goto(`/finance/repayments?ledger=${ledger.id}`);
+      const dialog = await draft(page);
+      await page.keyboard.press("Enter");
+      await expect(
+        dialog.getByRole("button", { name: "Confirm repayment" }),
+      ).toHaveCount(0);
+      await dialog.getByRole("button", { name: "Refresh preview" }).click();
+      await expect(dialog).toContainText("Your Income intent is preserved");
+      await expect(dialog.getByLabel("Accepted Income amount")).toHaveValue(
+        "2",
+      );
+      await expect(dialog.getByLabel("Amount", { exact: true })).toHaveValue(
+        "102",
+      );
+      await expect(dialog.getByLabel("Income Category")).toHaveValue(
+        incomeCategory.id,
+      );
+      await expect(dialog.getByLabel("Surplus handling")).toHaveValue(
+        "acceptIncome",
+      );
+      await expect(
+        dialog.getByRole("button", { name: "Confirm repayment" }),
+      ).toHaveCount(0);
+      expect(backend.posts).toHaveLength(1);
+      await axe(page);
+      await dialog.getByLabel("Accepted Income amount").fill("22");
+      await dialog.getByRole("button", { name: "Preview repayment" }).click();
+      await expect(
+        dialog.getByRole("button", { name: "Confirm repayment" }),
+      ).toBeFocused();
+      expect(backend.posts).toHaveLength(1);
+      await page.keyboard.press("Enter");
+      await expect(
+        page.getByRole("region", { name: "Confirmed Settlement" }),
+      ).toContainText("22.00 CNY");
+      expect(backend.posts[1]!.key).not.toBe(backend.posts[0]!.key);
+      expect(JSON.parse(backend.posts[1]!.body)).toMatchObject({
+        excessDisposition: "acceptIncome",
+        categoryAllocations: [{ amount: money("22") }],
+        previewToken: "b".repeat(64),
+      });
+      expect(errors).toEqual([
+        "Failed to load resource: the server responded with a status of 409 (Conflict)",
+        "Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)",
+      ]);
+    } finally {
+      await context.close();
+    }
   });
-  expect(errors).toEqual([
-    "Failed to load resource: the server responded with a status of 409 (Conflict)",
-    "Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)",
-  ]);
-});
-
-for (const recovery of ["retry", "lookup"] as const) {
-  test(`uncertain Income survives reload and ${recovery} retains the complete original command`, async ({
-    page,
-    context,
-  }) => {
-    const errors = captureErrors(page);
-    const backend = await api(context, "unknown");
-    await page.goto(`/finance/repayments?ledger=${ledger.id}`);
-    const dialog = await draft(page);
-    await page.keyboard.press("Enter");
-    await expect(dialog).toContainText("outcome is unknown");
-    await dialog.getByRole("button", { name: "Close to recovery" }).click();
-    await page.reload();
-    const retained = page.getByRole("region", {
-      name: "Finance submission recovery",
+  for (const recovery of ["retry", "lookup"] as const) {
+    await test.step(`uncertain Income survives reload and ${recovery} retains the complete original command`, async () => {
+      const { context, page } = await freshPage(browser);
+      try {
+        const errors = captureErrors(page);
+        const backend = await api(context, "unknown");
+        await page.goto(`/finance/repayments?ledger=${ledger.id}`);
+        const dialog = await draft(page);
+        await page.keyboard.press("Enter");
+        await expect(dialog).toContainText("outcome is unknown");
+        await dialog.getByRole("button", { name: "Close to recovery" }).click();
+        await page.reload();
+        const retained = page.getByRole("region", {
+          name: "Finance submission recovery",
+        });
+        await expect(retained).toContainText("Accepted Income 2 CNY");
+        await expect(
+          page.getByRole("button", { name: "Record repayment", exact: true }),
+        ).toBeDisabled();
+        expect(backend.posts).toHaveLength(1);
+        await axe(page);
+        if (recovery === "lookup") {
+          backend.resolveLookup();
+          await retained.getByRole("button", { name: "Check outcome" }).click();
+        } else
+          await retained
+            .getByRole("button", { name: "Retry original submission" })
+            .click();
+        await expect(
+          retained.getByRole("link", { name: "Open Settlement" }),
+        ).toBeVisible();
+        if (recovery === "retry")
+          expect(backend.posts).toEqual([backend.posts[0], backend.posts[0]]);
+        else expect(backend.posts).toHaveLength(1);
+        await retained.getByRole("link", { name: "Open Settlement" }).click();
+        await expect(
+          page.getByRole("region", { name: "Confirmed Settlement" }),
+        ).toContainText("Accepted surplus Income");
+        await axe(page);
+        expect(errors).toEqual([]);
+      } finally {
+        await context.close();
+      }
     });
-    await expect(retained).toContainText("Accepted Income 2 CNY");
-    await expect(
-      page.getByRole("button", { name: "Record repayment", exact: true }),
-    ).toBeDisabled();
-    expect(backend.posts).toHaveLength(1);
-    await axe(page);
-    if (recovery === "lookup") {
-      backend.resolveLookup();
-      await retained.getByRole("button", { name: "Check outcome" }).click();
-    } else
-      await retained
-        .getByRole("button", { name: "Retry original submission" })
-        .click();
-    await expect(
-      retained.getByRole("link", { name: "Open Settlement" }),
-    ).toBeVisible();
-    if (recovery === "retry")
-      expect(backend.posts).toEqual([backend.posts[0], backend.posts[0]]);
-    else expect(backend.posts).toHaveLength(1);
-    await retained.getByRole("link", { name: "Open Settlement" }).click();
-    await expect(
-      page.getByRole("region", { name: "Confirmed Settlement" }),
-    ).toContainText("Accepted surplus Income");
-    await axe(page);
-    expect(errors).toEqual([]);
-  });
-}
+  }
+});

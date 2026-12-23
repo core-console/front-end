@@ -1,7 +1,12 @@
 /// <reference lib="dom" />
 import { AxeBuilder } from "@axe-core/playwright";
-import { test, expect, type BrowserContext, type Page } from "@playwright/test";
-import { mkdir } from "node:fs/promises";
+import {
+  test,
+  expect,
+  type Browser,
+  type BrowserContext,
+  type Page,
+} from "@playwright/test";
 import { CreateFinanceSettlementBody } from "../src/api/generated/schemas/index.ts";
 import {
   advanceLedger as ledger,
@@ -28,6 +33,13 @@ function errorsOn(page: Page) {
     if (message.type() === "error") errors.push(message.text());
   });
   return errors;
+}
+async function freshPage(browser: Browser) {
+  const baseURL = test.info().project.use.baseURL;
+  if (!baseURL) throw new Error("Expected configured baseURL");
+  const context = await browser.newContext({ baseURL });
+  const page = await context.newPage();
+  return { context, page };
 }
 async function axe(page: Page) {
   await page.locator("body").evaluate(async (body) => {
@@ -252,11 +264,6 @@ test("explicit keyboard selection, preview, pending protection and cash and forg
     dialog.getByText("Expense increase", { exact: true }),
   ).toBeVisible();
   await axe(page);
-  await mkdir(".tmp/t09", { recursive: true });
-  await page.screenshot({
-    path: ".tmp/t09/combined-preview-1024.png",
-    fullPage: true,
-  });
   await page.keyboard.press("Escape");
   await expect(
     page.getByRole("button", {
@@ -344,194 +351,209 @@ test("explicit keyboard selection, preview, pending protection and cash and forg
   expect(errors).toEqual([]);
 });
 
-test("reload retains the original v6 command and explicit retry sends identical bytes", async ({
-  page,
-  context,
+test("lost-response, stale rejection, source-read failure and ownership guardrails", async ({
+  browser,
 }) => {
-  const errors = errorsOn(page);
-  const backend = await api(context, "unknown");
-  const dialog = await draft(page);
-  await dialog
-    .getByRole("button", { name: "Confirm combined Settlement" })
-    .click();
-  await expect(
-    dialog.getByRole("button", { name: "Close to recovery" }),
-  ).toBeVisible();
-  await dialog.getByRole("button", { name: "Close to recovery" }).click();
-  await expect(
-    page.getByRole("button", { name: "Retry original submission" }),
-  ).toBeEnabled();
-  expect(backend.posts).toHaveLength(1);
-  await page.reload();
-  const retry = page.getByRole("button", { name: "Retry original submission" });
-  await expect(retry).toBeEnabled();
-  await expect(
-    page.getByRole("button", {
-      name: "Record combined Settlement",
-      exact: true,
-    }),
-  ).toBeDisabled();
-  await expect(
-    page.getByRole("region", { name: "Finance submission recovery" }),
-  ).toContainText(combinedSettlement.reason);
-  await retry.click();
-  await expect(
-    page.getByRole("link", { name: "Open Settlement", exact: true }),
-  ).toBeVisible();
-  expect(backend.posts).toHaveLength(2);
-  expect(backend.posts[1]).toEqual(backend.posts[0]);
-  await page
-    .getByRole("link", { name: "Open Settlement", exact: true })
-    .click();
-  await expect(
-    page.getByRole("region", { name: "Confirmed Settlement" }),
-  ).toContainText(combinedSettlement.reason);
-  await axe(page);
-  expect(errors).toEqual([]);
-});
-
-test("lookup rejects mismatched receipt versions and resolves without a new financial request", async ({
-  page,
-  context,
-}) => {
-  const errors = errorsOn(page);
-  const backend = await api(context, "unknown");
-  const dialog = await draft(page);
-  await dialog
-    .getByRole("button", { name: "Confirm combined Settlement" })
-    .click();
-  await expect(
-    dialog.getByRole("button", { name: "Close to recovery" }),
-  ).toBeVisible();
-  await dialog.getByRole("button", { name: "Close to recovery" }).click();
-  const check = page.getByRole("button", { name: "Check outcome" });
-  await expect(check).toBeEnabled();
-  backend.resolveLookup(true);
-  await check.click();
-  await expect(
-    page.getByRole("button", { name: "Retry original submission" }),
-  ).toBeEnabled();
-  await expect(
-    page.getByRole("link", { name: "Open Settlement", exact: true }),
-  ).toHaveCount(0);
-  backend.resolveLookup();
-  await check.click();
-  await expect(
-    page.getByRole("link", { name: "Open Settlement", exact: true }),
-  ).toBeVisible();
-  expect(backend.posts).toHaveLength(1);
-  expect(errors).toEqual([]);
-});
-
-test("stale rejection and failed refresh retain intent and require a new preview and confirmation", async ({
-  page,
-  context,
-}) => {
-  const errors = errorsOn(page);
-  const backend = await api(context, "stale");
-  const dialog = await draft(page);
-  await dialog
-    .getByRole("button", { name: "Confirm combined Settlement" })
-    .click();
-  await expect(
-    dialog.getByRole("button", { name: "Confirm combined Settlement" }),
-  ).toHaveCount(0);
-  await expect(dialog.getByLabel("Reason")).toHaveValue(
-    combinedSettlement.reason,
-  );
-  await dialog.getByRole("button", { name: "Refresh preview" }).click();
-  await expect(
-    dialog.getByText(/Your combined Settlement intent is preserved/),
-  ).toBeVisible();
-  await expect(
-    dialog.getByRole("button", { name: "Confirm combined Settlement" }),
-  ).toHaveCount(0);
-  expect(backend.posts).toHaveLength(1);
-  await dialog
-    .getByRole("button", { name: "Preview combined Settlement" })
-    .click();
-  const confirm = dialog.getByRole("button", {
-    name: "Confirm combined Settlement",
+  test.setTimeout(60_000);
+  await test.step("reload retains the original v6 command and explicit retry sends identical bytes", async () => {
+    const { context, page } = await freshPage(browser);
+    try {
+      const errors = errorsOn(page);
+      const backend = await api(context, "unknown");
+      const dialog = await draft(page);
+      await dialog
+        .getByRole("button", { name: "Confirm combined Settlement" })
+        .click();
+      await expect(
+        dialog.getByRole("button", { name: "Close to recovery" }),
+      ).toBeVisible();
+      await dialog.getByRole("button", { name: "Close to recovery" }).click();
+      await expect(
+        page.getByRole("button", { name: "Retry original submission" }),
+      ).toBeEnabled();
+      expect(backend.posts).toHaveLength(1);
+      await page.reload();
+      const retry = page.getByRole("button", {
+        name: "Retry original submission",
+      });
+      await expect(retry).toBeEnabled();
+      await expect(
+        page.getByRole("button", {
+          name: "Record combined Settlement",
+          exact: true,
+        }),
+      ).toBeDisabled();
+      await expect(
+        page.getByRole("region", { name: "Finance submission recovery" }),
+      ).toContainText(combinedSettlement.reason);
+      await retry.click();
+      await expect(
+        page.getByRole("link", { name: "Open Settlement", exact: true }),
+      ).toBeVisible();
+      expect(backend.posts).toHaveLength(2);
+      expect(backend.posts[1]).toEqual(backend.posts[0]);
+      await page
+        .getByRole("link", { name: "Open Settlement", exact: true })
+        .click();
+      await expect(
+        page.getByRole("region", { name: "Confirmed Settlement" }),
+      ).toContainText(combinedSettlement.reason);
+      await axe(page);
+      expect(errors).toEqual([]);
+    } finally {
+      await context.close();
+    }
   });
-  await expect(confirm).toBeFocused();
-  await confirm.click();
-  await expect(dialog).toBeHidden();
-  expect(backend.posts).toHaveLength(2);
-  expect(backend.posts[0]!.key).not.toBe(backend.posts[1]!.key);
-  expect(JSON.parse(backend.posts[1]!.body)).toMatchObject({
-    previewToken: "b".repeat(64),
-    reason: combinedSettlement.reason,
-    selectedObligationIds: [
-      ...combinedSettlement.selectedObligationIds,
-    ].reverse(),
+  await test.step("lookup rejects mismatched receipt versions and resolves without a new financial request", async () => {
+    const { context, page } = await freshPage(browser);
+    try {
+      const errors = errorsOn(page);
+      const backend = await api(context, "unknown");
+      const dialog = await draft(page);
+      await dialog
+        .getByRole("button", { name: "Confirm combined Settlement" })
+        .click();
+      await expect(
+        dialog.getByRole("button", { name: "Close to recovery" }),
+      ).toBeVisible();
+      await dialog.getByRole("button", { name: "Close to recovery" }).click();
+      const check = page.getByRole("button", { name: "Check outcome" });
+      await expect(check).toBeEnabled();
+      backend.resolveLookup(true);
+      await check.click();
+      await expect(
+        page.getByRole("button", { name: "Retry original submission" }),
+      ).toBeEnabled();
+      await expect(
+        page.getByRole("link", { name: "Open Settlement", exact: true }),
+      ).toHaveCount(0);
+      backend.resolveLookup();
+      await check.click();
+      await expect(
+        page.getByRole("link", { name: "Open Settlement", exact: true }),
+      ).toBeVisible();
+      expect(backend.posts).toHaveLength(1);
+      expect(errors).toEqual([]);
+    } finally {
+      await context.close();
+    }
   });
-  await axe(page);
-  expect(errors).toEqual([
-    "Failed to load resource: the server responded with a status of 409 (Conflict)",
-  ]);
-});
-
-test("confirmed source-read failure keeps the receipt terminal and offers resource refresh", async ({
-  page,
-  context,
-}) => {
-  const errors = errorsOn(page);
-  const backend = await api(context);
-  backend.failSource();
-  const dialog = await draft(page);
-  await dialog
-    .getByRole("button", { name: "Confirm combined Settlement" })
-    .click();
-  await expect(dialog).toBeHidden();
-  await expect(
-    page.getByRole("button", { name: "Refresh Settlement source" }),
-  ).toBeEnabled();
-  await page.getByRole("button", { name: "Refresh Settlement source" }).click();
-  await expect(
-    page.getByRole("button", { name: "Retry original submission" }),
-  ).toHaveCount(0);
-  expect(backend.posts).toHaveLength(1);
-  expect(errors).toEqual([]);
-});
-
-test("another owner cannot see or recover the retained combined Settlement", async ({
-  page,
-  context,
-}) => {
-  const errors = errorsOn(page);
-  const backend = await api(context, "unknown");
-  const dialog = await draft(page);
-  await dialog
-    .getByRole("button", { name: "Confirm combined Settlement" })
-    .click();
-  await expect(
-    dialog.getByRole("button", { name: "Close to recovery" }),
-  ).toBeVisible();
-  await dialog.getByRole("button", { name: "Close to recovery" }).click();
-  await expect(
-    page.getByRole("button", { name: "Retry original submission" }),
-  ).toBeEnabled();
-  expect(backend.posts).toHaveLength(1);
-  backend.changeOwner("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
-  await page.reload();
-  await expect(
-    page.getByRole("button", {
-      name: "Record combined Settlement",
-      exact: true,
-    }),
-  ).toBeEnabled();
-  await expect(
-    page.getByRole("button", { name: "Retry original submission" }),
-  ).toHaveCount(0);
-  await expect(
-    page.getByRole("region", { name: "Finance submission recovery" }),
-  ).not.toContainText(combinedSettlement.reason);
-  backend.changeOwner(submissionTestUser.id);
-  backend.resolveLookup();
-  await page.reload();
-  await expect(
-    page.getByRole("link", { name: "Open Settlement", exact: true }),
-  ).toBeVisible();
-  expect(backend.posts).toHaveLength(1);
-  expect(errors).toEqual([]);
+  await test.step("stale rejection and failed refresh retain intent and require a new preview and confirmation", async () => {
+    const { context, page } = await freshPage(browser);
+    try {
+      const errors = errorsOn(page);
+      const backend = await api(context, "stale");
+      const dialog = await draft(page);
+      await dialog
+        .getByRole("button", { name: "Confirm combined Settlement" })
+        .click();
+      await expect(
+        dialog.getByRole("button", { name: "Confirm combined Settlement" }),
+      ).toHaveCount(0);
+      await expect(dialog.getByLabel("Reason")).toHaveValue(
+        combinedSettlement.reason,
+      );
+      await dialog.getByRole("button", { name: "Refresh preview" }).click();
+      await expect(
+        dialog.getByText(/Your combined Settlement intent is preserved/),
+      ).toBeVisible();
+      await expect(
+        dialog.getByRole("button", { name: "Confirm combined Settlement" }),
+      ).toHaveCount(0);
+      expect(backend.posts).toHaveLength(1);
+      await dialog
+        .getByRole("button", { name: "Preview combined Settlement" })
+        .click();
+      const confirm = dialog.getByRole("button", {
+        name: "Confirm combined Settlement",
+      });
+      await expect(confirm).toBeFocused();
+      await confirm.click();
+      await expect(dialog).toBeHidden();
+      expect(backend.posts).toHaveLength(2);
+      expect(backend.posts[0]!.key).not.toBe(backend.posts[1]!.key);
+      expect(JSON.parse(backend.posts[1]!.body)).toMatchObject({
+        previewToken: "b".repeat(64),
+        reason: combinedSettlement.reason,
+        selectedObligationIds: [
+          ...combinedSettlement.selectedObligationIds,
+        ].reverse(),
+      });
+      await axe(page);
+      expect(errors).toEqual([
+        "Failed to load resource: the server responded with a status of 409 (Conflict)",
+      ]);
+    } finally {
+      await context.close();
+    }
+  });
+  await test.step("confirmed source-read failure keeps the receipt terminal and offers resource refresh", async () => {
+    const { context, page } = await freshPage(browser);
+    try {
+      const errors = errorsOn(page);
+      const backend = await api(context);
+      backend.failSource();
+      const dialog = await draft(page);
+      await dialog
+        .getByRole("button", { name: "Confirm combined Settlement" })
+        .click();
+      await expect(dialog).toBeHidden();
+      await expect(
+        page.getByRole("button", { name: "Refresh Settlement source" }),
+      ).toBeEnabled();
+      await page
+        .getByRole("button", { name: "Refresh Settlement source" })
+        .click();
+      await expect(
+        page.getByRole("button", { name: "Retry original submission" }),
+      ).toHaveCount(0);
+      expect(backend.posts).toHaveLength(1);
+      expect(errors).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  });
+  await test.step("another owner cannot see or recover the retained combined Settlement", async () => {
+    const { context, page } = await freshPage(browser);
+    try {
+      const errors = errorsOn(page);
+      const backend = await api(context, "unknown");
+      const dialog = await draft(page);
+      await dialog
+        .getByRole("button", { name: "Confirm combined Settlement" })
+        .click();
+      await expect(
+        dialog.getByRole("button", { name: "Close to recovery" }),
+      ).toBeVisible();
+      await dialog.getByRole("button", { name: "Close to recovery" }).click();
+      await expect(
+        page.getByRole("button", { name: "Retry original submission" }),
+      ).toBeEnabled();
+      expect(backend.posts).toHaveLength(1);
+      backend.changeOwner("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
+      await page.reload();
+      await expect(
+        page.getByRole("button", {
+          name: "Record combined Settlement",
+          exact: true,
+        }),
+      ).toBeEnabled();
+      await expect(
+        page.getByRole("button", { name: "Retry original submission" }),
+      ).toHaveCount(0);
+      await expect(
+        page.getByRole("region", { name: "Finance submission recovery" }),
+      ).not.toContainText(combinedSettlement.reason);
+      backend.changeOwner(submissionTestUser.id);
+      backend.resolveLookup();
+      await page.reload();
+      await expect(
+        page.getByRole("link", { name: "Open Settlement", exact: true }),
+      ).toBeVisible();
+      expect(backend.posts).toHaveLength(1);
+      expect(errors).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  });
 });

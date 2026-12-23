@@ -1,6 +1,12 @@
 /// <reference lib="dom" />
 import { AxeBuilder } from "@axe-core/playwright";
-import { test, expect, type Page, type BrowserContext } from "@playwright/test";
+import {
+  test,
+  expect,
+  type Browser,
+  type Page,
+  type BrowserContext,
+} from "@playwright/test";
 import {
   advanceLedger as ledger,
   advanceParticipant as person,
@@ -33,6 +39,13 @@ function captureErrors(page: Page) {
     if (message.type() === "error") errors.push(message.text());
   });
   return errors;
+}
+async function freshPage(browser: Browser) {
+  const baseURL = test.info().project.use.baseURL;
+  if (!baseURL) throw new Error("Expected configured baseURL");
+  const context = await browser.newContext({ baseURL });
+  const page = await context.newPage();
+  return { context, page };
 }
 async function axe(page: Page) {
   await page.locator("body").evaluate(async (body) => {
@@ -221,7 +234,7 @@ test("keyboard preview, discard, pending double-confirm guard and retained cash 
   context,
 }) => {
   const errors = captureErrors(page);
-  const backend = await api(context);
+  const backend = await api(context, "created", true);
   await page.setViewportSize({ width: 1024, height: 900 });
   await page.goto(`/finance/repayments?ledger=${ledger.id}`);
   let dialog = await draft(page);
@@ -229,8 +242,25 @@ test("keyboard preview, discard, pending double-confirm guard and retained cash 
     dialog.getByRole("table", { name: "Proposed Allocations" }),
   ).toContainText("40.00 CNY");
   await expect(dialog.getByRole("table")).toContainText("10.00 CNY");
+  await expect(dialog).toContainText("Receiving Liability decreases");
   await axe(page);
-  await dialog.screenshot({ path: ".tmp/t04-preview-1024.png" });
+  await dialog.getByLabel("Amount", { exact: true }).fill("98.000");
+  await expect(
+    dialog.getByRole("button", { name: "Confirm repayment" }),
+  ).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Preview repayment" }).click();
+  await expect(dialog.getByLabel("Amount", { exact: true })).toBeFocused();
+  await expect(dialog.getByLabel("Amount", { exact: true })).toHaveAttribute(
+    "aria-invalid",
+    "true",
+  );
+  await axe(page);
+  await dialog.getByLabel("Amount", { exact: true }).fill("50");
+  await dialog.getByRole("button", { name: "Preview repayment" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(
+    dialog.getByRole("button", { name: "Confirm repayment" }),
+  ).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(
     page.getByRole("button", { name: "Record repayment" }),
@@ -255,7 +285,6 @@ test("keyboard preview, discard, pending double-confirm guard and retained cash 
     page.getByRole("heading", { name: "Repayments", exact: true }),
   ).toBeFocused();
   await axe(page);
-  await page.screenshot({ path: ".tmp/t04-result-1024.png", fullPage: true });
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
@@ -263,7 +292,7 @@ test("keyboard preview, discard, pending double-confirm guard and retained cash 
   ).toBe(true);
   expect(errors).toEqual([]);
 });
-test("two pages keep a live Settlement out of recovery while a competing Advance completes before admission", async ({
+test("two pages keep a live Settlement out of recovery while a competing Advance completes before admission and stale evidence requires a refreshed review", async ({
   page,
   context,
 }, testInfo) => {
@@ -339,13 +368,24 @@ test("two pages keep a live Settlement out of recovery while a competing Advance
     await expect(dialog.getByLabel("Amount", { exact: true })).toHaveValue(
       "50",
     );
+    await expect(
+      dialog.getByLabel("Participant", { exact: true }),
+    ).toBeFocused();
+    expect(backend.previews()).toBe(1);
+    await axe(page);
     await dialog.getByRole("button", { name: "Refresh preview" }).click();
+    const confirm = dialog.getByRole("button", { name: "Confirm repayment" });
+    await expect(confirm).toBeFocused();
     expect(backend.posts).toHaveLength(1);
-    await dialog.getByRole("button", { name: "Confirm repayment" }).click();
+    await page.keyboard.press("Enter");
     await expect(
       page.getByRole("region", { name: "Confirmed Settlement" }),
     ).toContainText(settlement.id);
     expect(backend.posts[1]!.key).not.toBe(originalKey);
+    expect(backend.posts.map((item) => item.body.previewToken)).toEqual([
+      "a".repeat(64),
+      "b".repeat(64),
+    ]);
     expect(backend.lookups).toEqual([]);
     await axe(competing);
     expect(competingErrors).toEqual([]);
@@ -358,123 +398,145 @@ test("two pages keep a live Settlement out of recovery while a competing Advance
   }
 });
 
-for (const termination of ["close", "crash"] as const) {
-  test(`a ${termination} before Settlement POST releases recovery without notifications and retains the original command`, async ({
-    page,
-    context,
-  }, testInfo) => {
-    const backend = await api(context);
-    const errors = captureErrors(page);
-    await context.addInitScript(() => {
-      Object.defineProperty(window, "BroadcastChannel", { value: undefined });
-    });
-    await page.addInitScript(() => {
-      const original = window.fetch;
-      window.fetch = function (input, init) {
-        if (init?.method === "POST" && String(input).endsWith("/settlements")) {
-          Object.assign(window, {
-            preparedSettlement: {
-              key: new Headers(init.headers).get("Idempotency-Key"),
-              body: JSON.parse(String(init.body)) as unknown,
-            },
+test("close and crash before Settlement POST release recovery without notifications and retain the original command", async ({
+  browser,
+}, testInfo) => {
+  for (const termination of ["close", "crash"] as const) {
+    await test.step(`${termination} before Settlement POST`, async () => {
+      const { context, page } = await freshPage(browser);
+      try {
+        const backend = await api(context);
+        const errors = captureErrors(page);
+        await context.addInitScript(() => {
+          Object.defineProperty(window, "BroadcastChannel", {
+            value: undefined,
           });
-          return new Promise<Response>(() => undefined);
-        }
-        return original.call(this, input, init);
-      };
+        });
+        await page.addInitScript(() => {
+          const original = window.fetch;
+          window.fetch = function (input, init) {
+            if (
+              init?.method === "POST" &&
+              String(input).endsWith("/settlements")
+            ) {
+              Object.assign(window, {
+                preparedSettlement: {
+                  key: new Headers(init.headers).get("Idempotency-Key"),
+                  body: JSON.parse(String(init.body)) as unknown,
+                },
+              });
+              return new Promise<Response>(() => undefined);
+            }
+            return original.call(this, input, init);
+          };
+        });
+        await page.goto(`/finance/repayments?ledger=${ledger.id}`);
+        await draft(page);
+        await page.keyboard.press("Enter");
+        await expect
+          .poll(() =>
+            page.evaluate(() =>
+              Boolean(
+                (window as typeof window & { preparedSettlement?: unknown })
+                  .preparedSettlement,
+              ),
+            ),
+          )
+          .toBe(true);
+        const original = await page.evaluate(
+          () =>
+            (
+              window as typeof window & {
+                preparedSettlement: { key: string; body: unknown };
+              }
+            ).preparedSettlement,
+        );
+        const observer = await context.newPage();
+        const observerErrors = captureErrors(observer);
+        await observer.goto(`/finance/repayments?ledger=${ledger.id}`);
+        await observer.getByRole("button", { name: "Check outcome" }).click();
+        await expect(
+          observer.getByRole("button", { name: "Check outcome" }),
+        ).toBeEnabled();
+        expect(backend.lookups).toEqual([]);
+        expect(backend.posts).toEqual([]);
+        expect(await stored(observer)).toMatchObject([
+          {
+            submissionId: original.key,
+            body: original.body,
+            state: "unresolved",
+          },
+        ]);
+        if (termination === "crash") {
+          const session = await context.newCDPSession(page);
+          const crashed = page.waitForEvent("crash");
+          // Chromium can leave the crash command pending until its target is closed.
+          const command = session.send("Page.crash").then(
+            () => null,
+            (error: unknown) => error,
+          );
+          await Promise.race([
+            crashed,
+            command.then((error) => {
+              if (error) throw error;
+              return crashed;
+            }),
+          ]);
+          await page.close();
+          expect(context.pages()).not.toContain(page);
+          const error = await command;
+          if (
+            error &&
+            !(
+              error instanceof Error &&
+              error.message ===
+                "cdpSession.send: Target page, context or browser has been closed"
+            )
+          )
+            throw error;
+        } else await page.close();
+        await expect
+          .poll(() =>
+            observer.evaluate(
+              async () => (await navigator.locks.query()).held?.length ?? 0,
+            ),
+          )
+          .toBe(0);
+        await observer.reload();
+        await expect(
+          observer.getByRole("region", { name: "Finance submission recovery" }),
+        ).toContainText(
+          "Recovery could not complete. Check the outcome again; the original submission is retained.",
+        );
+        expect(backend.posts).toEqual([]);
+        expect(backend.lookups).toEqual([original.key]);
+        await observer
+          .getByRole("button", { name: "Retry original submission" })
+          .click();
+        await expect(
+          observer.getByRole("link", { name: "Open Settlement" }),
+        ).toBeVisible();
+        expect(backend.posts).toEqual([original]);
+        await testInfo.attach(`abandoned-command-recovery-${termination}`, {
+          body: JSON.stringify({
+            termination,
+            original,
+            posts: backend.posts,
+            lookups: backend.lookups,
+          }),
+          contentType: "application/json",
+        });
+        expect(errors).toEqual([]);
+        expect(observerErrors).toEqual([
+          "Failed to load resource: the server responded with a status of 404 (Not Found)",
+        ]);
+        await observer.close();
+      } finally {
+        await context.close();
+      }
     });
-    await page.goto(`/finance/repayments?ledger=${ledger.id}`);
-    await draft(page);
-    await page.keyboard.press("Enter");
-    await expect
-      .poll(() =>
-        page.evaluate(() =>
-          Boolean(
-            (window as typeof window & { preparedSettlement?: unknown })
-              .preparedSettlement,
-          ),
-        ),
-      )
-      .toBe(true);
-    const original = await page.evaluate(
-      () =>
-        (
-          window as typeof window & {
-            preparedSettlement: { key: string; body: unknown };
-          }
-        ).preparedSettlement,
-    );
-    const observer = await context.newPage();
-    const observerErrors = captureErrors(observer);
-    await observer.goto(`/finance/repayments?ledger=${ledger.id}`);
-    await observer.getByRole("button", { name: "Check outcome" }).click();
-    await expect(
-      observer.getByRole("button", { name: "Check outcome" }),
-    ).toBeEnabled();
-    expect(backend.lookups).toEqual([]);
-    expect(backend.posts).toEqual([]);
-    expect(await stored(observer)).toMatchObject([
-      { submissionId: original.key, body: original.body, state: "unresolved" },
-    ]);
-    if (termination === "crash") {
-      const session = await context.newCDPSession(page);
-      const crashed = page.waitForEvent("crash");
-      // Chromium can leave the crash command pending until its target is closed.
-      const command = session.send("Page.crash").then(
-        () => null,
-        (error: unknown) => error,
-      );
-      await Promise.race([
-        crashed,
-        command.then((error) => {
-          if (error) throw error;
-          return crashed;
-        }),
-      ]);
-      await page.close();
-      expect(context.pages()).not.toContain(page);
-      const error = await command;
-      if (
-        error &&
-        !(
-          error instanceof Error &&
-          error.message ===
-            "cdpSession.send: Target page, context or browser has been closed"
-        )
-      )
-        throw error;
-    } else await page.close();
-    await observer.reload();
-    await expect(
-      observer.getByRole("region", { name: "Finance submission recovery" }),
-    ).toContainText(
-      "Recovery could not complete. Check the outcome again; the original submission is retained.",
-    );
-    expect(backend.posts).toEqual([]);
-    expect(backend.lookups).toEqual([original.key]);
-    await observer
-      .getByRole("button", { name: "Retry original submission" })
-      .click();
-    await expect(
-      observer.getByRole("link", { name: "Open Settlement" }),
-    ).toBeVisible();
-    expect(backend.posts).toEqual([original]);
-    await testInfo.attach("abandoned-command-recovery", {
-      body: JSON.stringify({
-        termination,
-        original,
-        posts: backend.posts,
-        lookups: backend.lookups,
-      }),
-      contentType: "application/json",
-    });
-    expect(errors).toEqual([]);
-    expect(observerErrors).toEqual([
-      "Failed to load resource: the server responded with a status of 404 (Not Found)",
-    ]);
-    await observer.close();
-  });
-}
+  }
+});
 
 test("two explicit original-key retries allow uncertain recovery and converge without notifications", async ({
   page,
@@ -541,159 +603,115 @@ test("two explicit original-key retries allow uncertain recovery and converge wi
   }
 });
 
-test("unavailable browser coordination blocks preparation without sending a Settlement", async ({
-  page,
-  context,
+test("uncertain result survives reload; retry and lookup preserve original action and retained history", async ({
+  browser,
 }) => {
-  await context.addInitScript(() => {
-    Object.defineProperty(navigator, "locks", { value: undefined });
+  for (const recovery of ["retry", "lookup"] as const) {
+    await test.step(`recovery by ${recovery}`, async () => {
+      const { context, page } = await freshPage(browser);
+      try {
+        const errors = captureErrors(page);
+        const backend = await api(context, "unknown");
+        await page.goto(`/finance/repayments?ledger=${ledger.id}`);
+        const dialog = await draft(page);
+        await page.keyboard.press("Enter");
+        await expect(dialog).toContainText("outcome is unknown");
+        await expect(
+          dialog.getByLabel("Amount", { exact: true }),
+        ).toBeDisabled();
+        await dialog.getByRole("button", { name: "Close to recovery" }).click();
+        await page.reload();
+        await expect(
+          page.getByRole("button", { name: "Record repayment", exact: true }),
+        ).toBeDisabled();
+        await expect(
+          page.getByRole("button", { name: "Retry original submission" }),
+        ).toBeEnabled();
+        expect(backend.posts).toHaveLength(1);
+        await axe(page);
+        if (recovery === "lookup") {
+          backend.resolveLookup();
+          await page.getByRole("button", { name: "Check outcome" }).click();
+        } else
+          await page
+            .getByRole("button", { name: "Retry original submission" })
+            .click();
+        await expect(
+          page.getByRole("link", { name: "Open Settlement" }),
+        ).toBeVisible();
+        if (recovery === "retry") {
+          expect(backend.posts).toHaveLength(2);
+          expect(backend.posts[1]).toEqual(backend.posts[0]);
+        } else expect(backend.posts).toHaveLength(1);
+        await page.getByRole("link", { name: "Open Settlement" }).click();
+        await expect(
+          page.getByRole("table", { name: "Confirmed Allocations" }),
+        ).toContainText("10.00 CNY");
+        await expect(
+          page.getByRole("table", {
+            name: "Participant receivable composition",
+          }),
+        ).toContainText("50.00 CNY");
+        await axe(page);
+        expect(errors).toEqual([]);
+      } finally {
+        await context.close();
+      }
+    });
+  }
+});
+
+test("coordination failures block unsafe preparation and release the claim for another page to recover terminal evidence", async ({
+  browser,
+}) => {
+  await test.step("unavailable Web Locks blocks preparation without sending a Settlement", async () => {
+    const { context, page } = await freshPage(browser);
+    try {
+      await context.addInitScript(() => {
+        Object.defineProperty(navigator, "locks", { value: undefined });
+      });
+      const backend = await api(context);
+      const errors = captureErrors(page);
+      await page.goto(`/finance/repayments?ledger=${ledger.id}`);
+      const dialog = await draft(page);
+      await page.keyboard.press("Enter");
+      await expect(dialog).toContainText(
+        "Browser submission coordination is unavailable",
+      );
+      expect(backend.posts).toEqual([]);
+      expect(await stored(page)).toEqual([]);
+      expect(errors).toEqual([]);
+    } finally {
+      await context.close();
+    }
   });
-  const backend = await api(context);
-  const errors = captureErrors(page);
-  await page.goto(`/finance/repayments?ledger=${ledger.id}`);
-  const dialog = await draft(page);
-  await page.keyboard.press("Enter");
-  await expect(dialog).toContainText(
-    "Browser submission coordination is unavailable",
-  );
-  expect(backend.posts).toEqual([]);
-  expect(await stored(page)).toEqual([]);
-  expect(errors).toEqual([]);
-});
-
-test("failed local Settlement resolution releases the claim for another page to recover terminal evidence", async ({
-  page,
-  context,
-}) => {
-  const backend = await api(context);
-  const errors = captureErrors(page);
-  await page.goto(`/finance/repayments?ledger=${ledger.id}`);
-  await draft(page);
-  await abortJournalWrite(page, "put");
-  await page.keyboard.press("Enter");
-  await waitForJournalAbort(page);
-  await expect(page.getByRole("dialog")).toContainText(
-    "Browser storage write failed",
-  );
-  backend.resolveLookup();
-  const observer = await context.newPage();
-  const observerErrors = captureErrors(observer);
-  await observer.goto(`/finance/repayments?ledger=${ledger.id}`);
-  await expect(
-    observer.getByRole("link", { name: "Open Settlement" }),
-  ).toBeVisible();
-  expect(backend.posts).toHaveLength(1);
-  expect(backend.lookups).toEqual([backend.posts[0]!.key]);
-  expect(errors).toEqual([]);
-  expect(observerErrors).toEqual([]);
-  await observer.close();
-});
-
-test("stale terminal evidence preserves intent and requires refreshed review with a new identity", async ({
-  page,
-  context,
-}) => {
-  const errors = captureErrors(page);
-  const backend = await api(context, "stale");
-  await page.goto(`/finance/repayments?ledger=${ledger.id}`);
-  const dialog = await draft(page);
-  await page.keyboard.press("Enter");
-  await expect(
-    dialog.getByRole("button", { name: "Refresh preview" }),
-  ).toBeVisible();
-  await expect(
-    dialog.getByRole("button", { name: "Confirm repayment" }),
-  ).toHaveCount(0);
-  await expect(dialog.getByLabel("Amount", { exact: true })).toHaveValue("50");
-  await expect(dialog.getByLabel("Participant", { exact: true })).toBeFocused();
-  expect(backend.previews()).toBe(1);
-  expect(backend.posts).toHaveLength(1);
-  await axe(page);
-  await dialog.getByRole("button", { name: "Refresh preview" }).click();
-  await expect(
-    dialog.getByRole("button", { name: "Confirm repayment" }),
-  ).toBeFocused();
-  expect(backend.posts).toHaveLength(1);
-  await page.keyboard.press("Enter");
-  await expect(
-    page.getByRole("region", { name: "Confirmed Settlement" }),
-  ).toContainText(settlement.id);
-  expect(backend.posts[0]!.key).not.toBe(backend.posts[1]!.key);
-  expect(backend.posts.map((item) => item.body.previewToken)).toEqual([
-    "a".repeat(64),
-    "b".repeat(64),
-  ]);
-  expect(backend.lookups).toEqual([]);
-  expect(errors).toEqual([
-    "Failed to load resource: the server responded with a status of 409 (Conflict)",
-  ]);
-});
-for (const recovery of ["retry", "lookup"] as const) {
-  test(`uncertain result survives reload; ${recovery} preserves original action and retained history`, async ({
-    page,
-    context,
-  }) => {
-    const errors = captureErrors(page);
-    const backend = await api(context, "unknown");
-    await page.goto(`/finance/repayments?ledger=${ledger.id}`);
-    const dialog = await draft(page);
-    await page.keyboard.press("Enter");
-    await expect(dialog).toContainText("outcome is unknown");
-    await expect(dialog.getByLabel("Amount", { exact: true })).toBeDisabled();
-    await dialog.getByRole("button", { name: "Close to recovery" }).click();
-    await page.reload();
-    await expect(
-      page.getByRole("button", { name: "Record repayment", exact: true }),
-    ).toBeDisabled();
-    await expect(
-      page.getByRole("button", { name: "Retry original submission" }),
-    ).toBeEnabled();
-    expect(backend.posts).toHaveLength(1);
-    await axe(page);
-    if (recovery === "lookup") {
+  await test.step("failed local Settlement resolution releases the claim for another page to recover terminal evidence", async () => {
+    const { context, page } = await freshPage(browser);
+    try {
+      const backend = await api(context);
+      const errors = captureErrors(page);
+      await page.goto(`/finance/repayments?ledger=${ledger.id}`);
+      await draft(page);
+      await abortJournalWrite(page, "put");
+      await page.keyboard.press("Enter");
+      await waitForJournalAbort(page);
+      await expect(page.getByRole("dialog")).toContainText(
+        "Browser storage write failed",
+      );
       backend.resolveLookup();
-      await page.getByRole("button", { name: "Check outcome" }).click();
-    } else
-      await page
-        .getByRole("button", { name: "Retry original submission" })
-        .click();
-    await expect(
-      page.getByRole("link", { name: "Open Settlement" }),
-    ).toBeVisible();
-    if (recovery === "retry") {
-      expect(backend.posts).toHaveLength(2);
-      expect(backend.posts[1]).toEqual(backend.posts[0]);
-    } else expect(backend.posts).toHaveLength(1);
-    await page.getByRole("link", { name: "Open Settlement" }).click();
-    await expect(
-      page.getByRole("table", { name: "Confirmed Allocations" }),
-    ).toContainText("10.00 CNY");
-    await expect(
-      page.getByRole("table", { name: "Participant receivable composition" }),
-    ).toContainText("50.00 CNY");
-    await axe(page);
-    expect(errors).toEqual([]);
+      const observer = await context.newPage();
+      const observerErrors = captureErrors(observer);
+      await observer.goto(`/finance/repayments?ledger=${ledger.id}`);
+      await expect(
+        observer.getByRole("link", { name: "Open Settlement" }),
+      ).toBeVisible();
+      expect(backend.posts).toHaveLength(1);
+      expect(backend.lookups).toEqual([backend.posts[0]!.key]);
+      expect(errors).toEqual([]);
+      expect(observerErrors).toEqual([]);
+      await observer.close();
+    } finally {
+      await context.close();
+    }
   });
-}
-test("receiving into a Liability shows reduction and field precision errors preserve focus", async ({
-  page,
-  context,
-}) => {
-  const errors = captureErrors(page);
-  await api(context, "created", true);
-  await page.goto(`/finance/repayments?ledger=${ledger.id}`);
-  const dialog = await draft(page);
-  await expect(dialog).toContainText("Receiving Liability decreases");
-  await dialog.getByLabel("Amount", { exact: true }).fill("98.000");
-  await expect(
-    dialog.getByRole("button", { name: "Confirm repayment" }),
-  ).toHaveCount(0);
-  await dialog.getByRole("button", { name: "Preview repayment" }).click();
-  await expect(dialog.getByLabel("Amount", { exact: true })).toBeFocused();
-  await expect(dialog.getByLabel("Amount", { exact: true })).toHaveAttribute(
-    "aria-invalid",
-    "true",
-  );
-  await axe(page);
-  expect(errors).toEqual([]);
 });
