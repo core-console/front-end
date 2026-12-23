@@ -1,10 +1,8 @@
 /// <reference lib="dom" />
-import { AxeBuilder } from "@axe-core/playwright";
 import {
   chromium,
   expect,
   test,
-  type Browser,
   type BrowserContext,
   type Page,
 } from "@playwright/test";
@@ -26,48 +24,12 @@ import {
   transactionTestOverview,
   transactionTestDay,
 } from "../src/test/transaction-submission-fixtures.ts";
+import { storedSubmissionRecords as stored } from "./support/submission-journal.ts";
+import { analyzeAccessibility } from "./support/axe.ts";
+import { capturePageErrors } from "./support/page-errors.ts";
+import { withIsolatedPage } from "./support/isolated-page.ts";
 
 const baseURL = "http://127.0.0.1:4173";
-
-function errorsFor(page: Page) {
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
-  });
-  return errors;
-}
-async function withIsolatedPage(
-  browser: Browser,
-  run: (page: Page, context: BrowserContext) => Promise<void>,
-) {
-  const context = await browser.newContext({ baseURL });
-  try {
-    const page = await context.newPage();
-    await run(page, context);
-  } finally {
-    await context.close();
-  }
-}
-async function stored(page: Page) {
-  return page.evaluate(async () => {
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const open = indexedDB.open("core-console.finance.submissions", 1);
-      open.onsuccess = () => resolve(open.result);
-      open.onerror = () => reject(open.error);
-    });
-    const records = await new Promise<
-      { state: string; body: unknown; submissionId: string }[]
-    >((resolve, reject) => {
-      const tx = db.transaction("submissions", "readonly");
-      const get = tx.objectStore("submissions").getAll();
-      tx.oncomplete = () => resolve(get.result);
-      tx.onabort = () => reject(tx.error);
-    });
-    db.close();
-    return records;
-  });
-}
 
 async function installApi(
   context: BrowserContext,
@@ -263,7 +225,7 @@ test("reload and keyboard retry preserve exact adjustment inputs across origins 
     for (const kind of ["created", "noChange"] as const) {
       await test.step(`${origin} ${kind}`, async () => {
         await withIsolatedPage(browser, async (page, context) => {
-          const errors = errorsFor(page);
+          const errors = capturePageErrors(page);
           const api = await installApi(context, kind);
           const form = await create(page, origin);
           expect(api.posts[0]).toMatchObject({
@@ -280,9 +242,7 @@ test("reload and keyboard retry preserve exact adjustment inputs across origins 
           ).toBeDisabled();
           await form.getByRole("button", { name: "取消" }).click();
           await expect(form).not.toBeVisible();
-          const axe = await new AxeBuilder({ page })
-            .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-            .analyze();
+          const axe = await analyzeAccessibility(page);
           expect(axe.violations).toEqual([]);
           await page.reload();
           await expect.poll(() => api.lookups).toBeGreaterThan(0);
@@ -321,7 +281,7 @@ test("adjustment edge cases: abort, completed noChange lookup and late completio
 }) => {
   await test.step("aborted IndexedDB preparation", async () => {
     await withIsolatedPage(browser, async (page, context) => {
-      const errors = errorsFor(page);
+      const errors = capturePageErrors(page);
       const api = await installApi(context, "noChange");
       await context.addInitScript(() => {
         const original = IDBObjectStore.prototype.add;
@@ -341,7 +301,7 @@ test("adjustment edge cases: abort, completed noChange lookup and late completio
 
   await test.step("noChange lookup after later balances change", async () => {
     await withIsolatedPage(browser, async (page, context) => {
-      const errors = errorsFor(page);
+      const errors = capturePageErrors(page);
       const api = await installApi(context, "noChange");
       await create(page, "overview");
       api.completeLookup();
@@ -360,7 +320,7 @@ test("adjustment edge cases: abort, completed noChange lookup and late completio
 
   await test.step("late adjustment completion after navigation", async () => {
     await withIsolatedPage(browser, async (page, context) => {
-      const errors = errorsFor(page);
+      const errors = capturePageErrors(page);
       const api = await installApi(context, "created");
       api.allowRetry();
       api.holdResponse();
@@ -409,7 +369,7 @@ test("persistent-profile restart recovers Adjustment outcomes through lookup onl
         });
         const api = await installApi(context, kind);
         const page = context.pages()[0]!;
-        const errors = errorsFor(page);
+        const errors = capturePageErrors(page);
         await create(page, "transactions");
         const original = (await stored(page))[0]!;
         await context.close();
@@ -420,7 +380,7 @@ test("persistent-profile restart recovers Adjustment outcomes through lookup onl
         const recovered = await installApi(context, kind);
         recovered.completeLookup();
         const restored = context.pages()[0]!;
-        const restoredErrors = errorsFor(restored);
+        const restoredErrors = capturePageErrors(restored);
         await restored.goto(`/finance/categories?ledger=${otherLedger.id}`);
         await expect(
           restored.getByRole("button", { name: "确认结果" }),

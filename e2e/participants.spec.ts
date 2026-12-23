@@ -1,11 +1,12 @@
-import { AxeBuilder } from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
 import {
   ParticipantResponse,
   ParticipantNameRequest,
 } from "../src/api/generated/schemas/index.ts";
 import { submissionTestUser } from "../src/test/submission-fixtures.ts";
+import { expectNoAxeViolations } from "./support/axe.ts";
+import { capturePageErrors } from "./support/page-errors.ts";
 
 const ledger = { id: "11111111-1111-4111-8111-111111111111", name: "Personal" };
 const other = {
@@ -19,28 +20,10 @@ const person = ParticipantResponse.parse({
   status: "active",
 });
 
-async function axe(page: Page) {
-  await page.locator("body").evaluate(async (element) => {
-    await Promise.all(
-      element
-        .getAnimations({ subtree: true })
-        .map((animation) => animation.finished.catch(() => undefined)),
-    );
-  });
-  const result = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-    .analyze();
-  expect(result.violations).toEqual([]);
-}
-
 test("Participant lifecycle preserves identity with keyboard, focus and axe at desktop widths", async ({
   page,
 }) => {
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
-  });
+  const errors = capturePageErrors(page);
   let items: ParticipantResponse[] = [];
   await page.route("**/api/**", async (route) => {
     const url = new URL(route.request().url());
@@ -87,7 +70,7 @@ test("Participant lifecycle preserves identity with keyboard, focus and axe at d
   await page.setViewportSize({ width: 1024, height: 900 });
   await page.goto(`/finance/participants?ledger=${ledger.id}`);
   await expect(page.getByText("No Participants yet")).toBeVisible();
-  await axe(page);
+  await expectNoAxeViolations(page);
   const create = page.getByRole("button", {
     name: "Create participant",
     exact: true,
@@ -97,7 +80,7 @@ test("Participant lifecycle preserves identity with keyboard, focus and axe at d
   let name = page.getByRole("textbox", { name: "Name", exact: true });
   await expect(name).toBeFocused();
   await name.fill("  Alex  ");
-  await axe(page);
+  await expectNoAxeViolations(page);
   await name.press("Enter");
   await expect(page.getByText("Alex created.")).toBeVisible();
   await expect(create).toBeFocused();
@@ -112,7 +95,7 @@ test("Participant lifecycle preserves identity with keyboard, focus and axe at d
     exact: true,
   });
   await expect(detail.getByText(person.id, { exact: true })).toBeVisible();
-  await axe(page);
+  await expectNoAxeViolations(page);
   await detail
     .getByRole("button", { name: "Rename participant", exact: true })
     .focus();
@@ -136,7 +119,7 @@ test("Participant lifecycle preserves identity with keyboard, focus and axe at d
   await expect(
     confirm.getByRole("button", { name: "Cancel", exact: true }),
   ).toBeFocused();
-  await axe(page);
+  await expectNoAxeViolations(page);
   await page.keyboard.press("Tab");
   await expect(
     confirm.getByRole("button", { name: "Archive participant", exact: true }),
@@ -144,7 +127,7 @@ test("Participant lifecycle preserves identity with keyboard, focus and axe at d
   await page.keyboard.press("Enter");
   await expect(detail.getByText("Archived", { exact: true })).toBeVisible();
   await expect(detail.getByText(person.id, { exact: true })).toBeVisible();
-  await axe(page);
+  await expectNoAxeViolations(page);
   // Archived identities retain the same editable display name and stable UUID.
   await detail
     .getByRole("button", { name: "Rename participant", exact: true })
@@ -170,7 +153,7 @@ test("Participant lifecycle preserves identity with keyboard, focus and axe at d
         () => document.documentElement.scrollWidth <= window.innerWidth,
       ),
     ).toBe(true);
-    await axe(page);
+    await expectNoAxeViolations(page);
   }
   await page.getByRole("button", { name: "Personal", exact: true }).click();
   await page
@@ -185,11 +168,7 @@ test("Participant lifecycle preserves identity with keyboard, focus and axe at d
 test("duplicate long names remain distinguishable and fit the constrained desktop", async ({
   page,
 }) => {
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
-  });
+  const errors = capturePageErrors(page);
   const name = "W".repeat(100);
   const items = [
     { ...person, name },
@@ -237,7 +216,7 @@ test("duplicate long names remain distinguishable and fit the constrained deskto
       (element) => element.scrollWidth <= element.clientWidth,
     ),
   ).toBe(true);
-  await axe(page);
+  await expectNoAxeViolations(page);
   await confirm.getByRole("button", { name: "Cancel", exact: true }).click();
   await detail
     .getByRole("button", { name: "Close details", exact: true })

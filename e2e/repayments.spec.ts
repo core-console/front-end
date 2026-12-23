@@ -1,12 +1,5 @@
 /// <reference lib="dom" />
-import { AxeBuilder } from "@axe-core/playwright";
-import {
-  test,
-  expect,
-  type Browser,
-  type Page,
-  type BrowserContext,
-} from "@playwright/test";
+import { test, expect, type Page, type BrowserContext } from "@playwright/test";
 import {
   advanceLedger as ledger,
   advanceParticipant as person,
@@ -31,38 +24,10 @@ import {
   abortJournalWrite,
   waitForJournalAbort,
 } from "./support/submission-journal.ts";
+import { expectNoAxeViolations } from "./support/axe.ts";
+import { capturePageErrors } from "./support/page-errors.ts";
+import { createFreshPage } from "./support/isolated-page.ts";
 
-function captureErrors(page: Page) {
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
-  });
-  return errors;
-}
-async function freshPage(browser: Browser) {
-  const baseURL = test.info().project.use.baseURL;
-  if (!baseURL) throw new Error("Expected configured baseURL");
-  const context = await browser.newContext({ baseURL });
-  const page = await context.newPage();
-  return { context, page };
-}
-async function axe(page: Page) {
-  await page.locator("body").evaluate(async (body) => {
-    await Promise.all(
-      body
-        .getAnimations({ subtree: true })
-        .map((animation) => animation.finished.catch(() => undefined)),
-    );
-  });
-  expect(
-    (
-      await new AxeBuilder({ page })
-        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-        .analyze()
-    ).violations,
-  ).toEqual([]);
-}
 async function api(
   context: BrowserContext,
   mode: "created" | "stale" | "unknown" = "created",
@@ -233,7 +198,7 @@ test("keyboard preview, discard, pending double-confirm guard and retained cash 
   page,
   context,
 }) => {
-  const errors = captureErrors(page);
+  const errors = capturePageErrors(page);
   const backend = await api(context, "created", true);
   await page.setViewportSize({ width: 1024, height: 900 });
   await page.goto(`/finance/repayments?ledger=${ledger.id}`);
@@ -243,7 +208,7 @@ test("keyboard preview, discard, pending double-confirm guard and retained cash 
   ).toContainText("40.00 CNY");
   await expect(dialog.getByRole("table")).toContainText("10.00 CNY");
   await expect(dialog).toContainText("Receiving Liability decreases");
-  await axe(page);
+  await expectNoAxeViolations(page);
   await dialog.getByLabel("Amount", { exact: true }).fill("98.000");
   await expect(
     dialog.getByRole("button", { name: "Confirm repayment" }),
@@ -254,7 +219,7 @@ test("keyboard preview, discard, pending double-confirm guard and retained cash 
     "aria-invalid",
     "true",
   );
-  await axe(page);
+  await expectNoAxeViolations(page);
   await dialog.getByLabel("Amount", { exact: true }).fill("50");
   await dialog.getByRole("button", { name: "Preview repayment" }).focus();
   await page.keyboard.press("Enter");
@@ -284,7 +249,7 @@ test("keyboard preview, discard, pending double-confirm guard and retained cash 
   await expect(
     page.getByRole("heading", { name: "Repayments", exact: true }),
   ).toBeFocused();
-  await axe(page);
+  await expectNoAxeViolations(page);
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
@@ -296,7 +261,7 @@ test("two pages keep a live Settlement out of recovery while a competing Advance
   page,
   context,
 }, testInfo) => {
-  const errors = captureErrors(page);
+  const errors = capturePageErrors(page);
   const backend = await api(context, "stale");
   await context.route("**/participants", (route) =>
     route.fulfill({ json: [person] }),
@@ -308,7 +273,7 @@ test("two pages keep a live Settlement out of recovery while a competing Advance
   await expect.poll(() => backend.posts.length).toBe(1);
   const originalKey = backend.posts[0]!.key;
   const competing = await context.newPage();
-  const competingErrors = captureErrors(competing);
+  const competingErrors = capturePageErrors(competing);
   try {
     await competing.goto(`/finance/advances?ledger=${ledger.id}`);
     const recovery = competing.getByRole("region", {
@@ -372,7 +337,7 @@ test("two pages keep a live Settlement out of recovery while a competing Advance
       dialog.getByLabel("Participant", { exact: true }),
     ).toBeFocused();
     expect(backend.previews()).toBe(1);
-    await axe(page);
+    await expectNoAxeViolations(page);
     await dialog.getByRole("button", { name: "Refresh preview" }).click();
     const confirm = dialog.getByRole("button", { name: "Confirm repayment" });
     await expect(confirm).toBeFocused();
@@ -387,7 +352,7 @@ test("two pages keep a live Settlement out of recovery while a competing Advance
       "b".repeat(64),
     ]);
     expect(backend.lookups).toEqual([]);
-    await axe(competing);
+    await expectNoAxeViolations(competing);
     expect(competingErrors).toEqual([]);
     expect(errors).toEqual([
       "Failed to load resource: the server responded with a status of 409 (Conflict)",
@@ -403,10 +368,10 @@ test("close and crash before Settlement POST release recovery without notificati
 }, testInfo) => {
   for (const termination of ["close", "crash"] as const) {
     await test.step(`${termination} before Settlement POST`, async () => {
-      const { context, page } = await freshPage(browser);
+      const { context, page } = await createFreshPage(browser);
       try {
         const backend = await api(context);
-        const errors = captureErrors(page);
+        const errors = capturePageErrors(page);
         await context.addInitScript(() => {
           Object.defineProperty(window, "BroadcastChannel", {
             value: undefined,
@@ -452,7 +417,7 @@ test("close and crash before Settlement POST release recovery without notificati
             ).preparedSettlement,
         );
         const observer = await context.newPage();
-        const observerErrors = captureErrors(observer);
+        const observerErrors = capturePageErrors(observer);
         await observer.goto(`/finance/repayments?ledger=${ledger.id}`);
         await observer.getByRole("button", { name: "Check outcome" }).click();
         await expect(
@@ -546,7 +511,7 @@ test("two explicit original-key retries allow uncertain recovery and converge wi
     Object.defineProperty(window, "BroadcastChannel", { value: undefined });
   });
   const backend = await api(context, "unknown");
-  const errors = captureErrors(page);
+  const errors = capturePageErrors(page);
   await page.goto(`/finance/repayments?ledger=${ledger.id}`);
   const dialog = await draft(page);
   await page.keyboard.press("Enter");
@@ -554,7 +519,7 @@ test("two explicit original-key retries allow uncertain recovery and converge wi
   await dialog.getByRole("button", { name: "Close to recovery" }).click();
   const release = backend.hold();
   const observer = await context.newPage();
-  const observerErrors = captureErrors(observer);
+  const observerErrors = capturePageErrors(observer);
   try {
     await page
       .getByRole("button", { name: "Retry original submission" })
@@ -608,9 +573,9 @@ test("uncertain result survives reload; retry and lookup preserve original actio
 }) => {
   for (const recovery of ["retry", "lookup"] as const) {
     await test.step(`recovery by ${recovery}`, async () => {
-      const { context, page } = await freshPage(browser);
+      const { context, page } = await createFreshPage(browser);
       try {
-        const errors = captureErrors(page);
+        const errors = capturePageErrors(page);
         const backend = await api(context, "unknown");
         await page.goto(`/finance/repayments?ledger=${ledger.id}`);
         const dialog = await draft(page);
@@ -628,7 +593,7 @@ test("uncertain result survives reload; retry and lookup preserve original actio
           page.getByRole("button", { name: "Retry original submission" }),
         ).toBeEnabled();
         expect(backend.posts).toHaveLength(1);
-        await axe(page);
+        await expectNoAxeViolations(page);
         if (recovery === "lookup") {
           backend.resolveLookup();
           await page.getByRole("button", { name: "Check outcome" }).click();
@@ -652,7 +617,7 @@ test("uncertain result survives reload; retry and lookup preserve original actio
             name: "Participant receivable composition",
           }),
         ).toContainText("50.00 CNY");
-        await axe(page);
+        await expectNoAxeViolations(page);
         expect(errors).toEqual([]);
       } finally {
         await context.close();
@@ -665,13 +630,13 @@ test("coordination failures block unsafe preparation and release the claim for a
   browser,
 }) => {
   await test.step("unavailable Web Locks blocks preparation without sending a Settlement", async () => {
-    const { context, page } = await freshPage(browser);
+    const { context, page } = await createFreshPage(browser);
     try {
       await context.addInitScript(() => {
         Object.defineProperty(navigator, "locks", { value: undefined });
       });
       const backend = await api(context);
-      const errors = captureErrors(page);
+      const errors = capturePageErrors(page);
       await page.goto(`/finance/repayments?ledger=${ledger.id}`);
       const dialog = await draft(page);
       await page.keyboard.press("Enter");
@@ -686,10 +651,10 @@ test("coordination failures block unsafe preparation and release the claim for a
     }
   });
   await test.step("failed local Settlement resolution releases the claim for another page to recover terminal evidence", async () => {
-    const { context, page } = await freshPage(browser);
+    const { context, page } = await createFreshPage(browser);
     try {
       const backend = await api(context);
-      const errors = captureErrors(page);
+      const errors = capturePageErrors(page);
       await page.goto(`/finance/repayments?ledger=${ledger.id}`);
       await draft(page);
       await abortJournalWrite(page, "put");
@@ -700,7 +665,7 @@ test("coordination failures block unsafe preparation and release the claim for a
       );
       backend.resolveLookup();
       const observer = await context.newPage();
-      const observerErrors = captureErrors(observer);
+      const observerErrors = capturePageErrors(observer);
       await observer.goto(`/finance/repayments?ledger=${ledger.id}`);
       await expect(
         observer.getByRole("link", { name: "Open Settlement" }),

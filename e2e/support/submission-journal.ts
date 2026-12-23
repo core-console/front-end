@@ -18,6 +18,7 @@ import {
 } from "../../src/test/transaction-submission-fixtures.ts";
 
 export { ledger };
+export { capturePageErrors as captureErrors } from "./page-errors.ts";
 export const databaseName = "core-console.finance.submissions";
 export const entries = [
   {
@@ -112,15 +113,6 @@ export function barrier() {
   });
   return { promise, release };
 }
-export function captureErrors(page: Page) {
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
-  });
-  return errors;
-}
-
 // Transport fixtures control browser evidence only; they do not model a DB commit.
 export async function installApi(context: BrowserContext, records: Retained[]) {
   const posts: {
@@ -303,6 +295,26 @@ export async function stored(page: Page) {
     databaseName,
   );
 }
+export async function storedSubmissionRecords(page: Page) {
+  return page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const open = indexedDB.open("core-console.finance.submissions", 1);
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => reject(open.error);
+    });
+    const records = await new Promise<
+      { state: string; body: unknown; submissionId: string }[]
+    >((resolve, reject) => {
+      const tx = db.transaction("submissions", "readonly");
+      const get = tx.objectStore("submissions").getAll();
+      tx.oncomplete = () => resolve(get.result);
+      tx.onabort = () => reject(tx.error);
+    });
+    db.close();
+    return records;
+  });
+}
+
 export async function enter(page: Page, localized = false) {
   await page.goto(`/finance/accounts?ledger=${ledger.id}`);
   await expect(

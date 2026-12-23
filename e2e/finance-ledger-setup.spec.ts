@@ -22,10 +22,10 @@ import { mockCurrentUser } from "./support/console-fixtures.ts";
 import {
   financeAccounts,
   financeCategories,
-  financeCurrencies,
   financeLedgers,
   financeOverviewForMonth,
 } from "./support/finance-fixtures.ts";
+import { mockFinanceCurrencies } from "./support/route-mocks.ts";
 
 test.beforeEach(async ({ page }) => {
   await mockCurrentUser(page);
@@ -120,9 +120,7 @@ test("carries a new Ledger through setup, four entries, history, detail, and nav
       });
     } else await route.fulfill({ json: ledgers });
   });
-  await page.route("**/api/finance/currencies", async (route) => {
-    await route.fulfill({ json: financeCurrencies });
-  });
+  await mockFinanceCurrencies(page);
   await page.route("**/api/finance/ledgers/*/accounts", async (route) => {
     if (route.request().method() === "POST") {
       const next =

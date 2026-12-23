@@ -1,13 +1,5 @@
 /// <reference lib="dom" />
-import { AxeBuilder } from "@axe-core/playwright";
-import {
-  test,
-  expect,
-  type Browser,
-  type BrowserContext,
-  type TestInfo,
-  type Page,
-} from "@playwright/test";
+import { test, expect, type BrowserContext, type Page } from "@playwright/test";
 import {
   advanceLedger as ledger,
   advanceParticipant as person,
@@ -24,21 +16,10 @@ import {
   returnReceipt,
 } from "../src/test/credit-return-fixtures.ts";
 import { submissionTestUser } from "../src/test/submission-fixtures.ts";
+import { expectNoAxeViolations } from "./support/axe.ts";
+import { capturePageErrors } from "./support/page-errors.ts";
+import { withFreshContext } from "./support/isolated-page.ts";
 
-async function freshContext(
-  browser: Browser,
-  testInfo: TestInfo,
-  run: (page: Page, context: BrowserContext) => Promise<void>,
-) {
-  const baseURL = testInfo.project.use.baseURL;
-  if (!baseURL) throw new Error("Playwright baseURL is required");
-  const context = await browser.newContext({ baseURL });
-  try {
-    await run(await context.newPage(), context);
-  } finally {
-    await context.close();
-  }
-}
 async function api(
   context: BrowserContext,
   mode: "created" | "loss" | "stale" = "created",
@@ -138,37 +119,6 @@ async function api(
     },
   };
 }
-function errorsOn(page: Page, expectedConflict = false) {
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  page.on("console", (message) => {
-    // Chromium reports our intentional 409 fixture as a resource error.
-    if (
-      expectedConflict &&
-      message.text() ===
-        "Failed to load resource: the server responded with a status of 409 (Conflict)"
-    )
-      return;
-    if (message.type() === "error") errors.push(message.text());
-  });
-  return errors;
-}
-async function axe(page: Page) {
-  await page.locator("body").evaluate(async (body) => {
-    await Promise.all(
-      body
-        .getAnimations({ subtree: true })
-        .map((animation) => animation.finished.catch(() => undefined)),
-    );
-  });
-  expect(
-    (
-      await new AxeBuilder({ page })
-        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-        .analyze()
-    ).violations,
-  ).toEqual([]);
-}
 async function draft(page: Page) {
   await page.goto(
     `/finance/repayments?ledger=${ledger.id}&participant_id=${person.id}`,
@@ -190,8 +140,8 @@ test("keyboard preview, origin provenance, confirmed gross composition, validati
   browser,
 }, testInfo) => {
   await test.step("rejects 501 emoji without preview or altering the note", async () => {
-    await freshContext(browser, testInfo, async (page, context) => {
-      const errors = errorsOn(page);
+    await withFreshContext(browser, testInfo, async (page, context) => {
+      const errors = capturePageErrors(page);
       const state = await api(context);
       const dialog = await draft(page);
       const note = "\u0085" + "😀".repeat(501) + "\u0085";
@@ -211,14 +161,14 @@ test("keyboard preview, origin provenance, confirmed gross composition, validati
       ).toHaveCount(0);
       expect(state.previewBodies).toEqual([]);
       expect(state.posts).toEqual([]);
-      await axe(page);
+      await expectNoAxeViolations(page);
       expect(errors).toEqual([]);
     });
   });
 
   await test.step("keyboard preview and confirmation", async () => {
-    await freshContext(browser, testInfo, async (page, context) => {
-      const errors = errorsOn(page);
+    await withFreshContext(browser, testInfo, async (page, context) => {
+      const errors = capturePageErrors(page);
       const state = await api(context);
       await page.setViewportSize({ width: 1024, height: 900 });
       await page.goto(
@@ -228,7 +178,7 @@ test("keyboard preview, origin provenance, confirmed gross composition, validati
         page.getByRole("button", { name: "Return credit", exact: true }),
       ).toBeEnabled();
       const dialog = await draft(page);
-      await axe(page);
+      await expectNoAxeViolations(page);
       await dialog
         .getByRole("button", { name: "Preview credit return" })
         .click();
@@ -244,7 +194,7 @@ test("keyboard preview, origin provenance, confirmed gross composition, validati
       await expect(origins.getByRole("listitem").nth(1)).toContainText(
         "Available after 25 CNY",
       );
-      await axe(page);
+      await expectNoAxeViolations(page);
       await page.keyboard.press("Enter");
       const detail = page.getByRole("region", { name: "Confirmed Settlement" });
       await expect(
@@ -255,7 +205,7 @@ test("keyboard preview, origin provenance, confirmed gross composition, validati
       );
       await expect(detail).not.toContainText("Cash received");
       await expect(page.locator("#finance-title")).toBeFocused();
-      await axe(page);
+      await expectNoAxeViolations(page);
       expect(state.posts).toHaveLength(1);
       expect(state.posts[0]).toMatchObject({
         version: "8",
@@ -266,8 +216,8 @@ test("keyboard preview, origin provenance, confirmed gross composition, validati
   });
 
   await test.step("pending command locks its draft and closes safely to recovery", async () => {
-    await freshContext(browser, testInfo, async (page, context) => {
-      const errors = errorsOn(page);
+    await withFreshContext(browser, testInfo, async (page, context) => {
+      const errors = capturePageErrors(page);
       await api(context);
       let release!: () => void;
       const held = new Promise<void>((resolve) => {
@@ -323,7 +273,7 @@ test("Unicode boundary survives preview, response loss, reload and original-key 
   page,
   context,
 }) => {
-  const errors = errorsOn(page);
+  const errors = capturePageErrors(page);
   const state = await api(context, "loss");
   const dialog = await draft(page);
   const note = "\u0085" + "😀".repeat(500) + "\u0085";
@@ -383,7 +333,7 @@ test("Unicode boundary survives preview, response loss, reload and original-key 
   await enabledStyle.dispose();
   expect(opacity).toBe("1");
   await expect(refresh).toBeEnabled();
-  await axe(page);
+  await expectNoAxeViolations(page);
   await recovery
     .getByRole("button", { name: "Retry original submission" })
     .click();
@@ -407,7 +357,7 @@ test("stale preview preserves explicit intent and requires a new key and confirm
   page,
   context,
 }) => {
-  const errors = errorsOn(page, true);
+  const errors = capturePageErrors(page, { ignoreConflict: true });
   const state = await api(context, "stale");
   const dialog = await draft(page);
   await dialog.getByRole("button", { name: "Preview credit return" }).click();
@@ -416,7 +366,7 @@ test("stale preview preserves explicit intent and requires a new key and confirm
     dialog.getByRole("button", { name: "Confirm credit return" }),
   ).toHaveCount(0);
   await expect(dialog.getByLabel("Return amount")).toHaveValue("25");
-  await axe(page);
+  await expectNoAxeViolations(page);
   await dialog.getByRole("button", { name: "Refresh preview" }).click();
   expect(state.posts).toHaveLength(1);
   await dialog.getByRole("button", { name: "Confirm credit return" }).click();

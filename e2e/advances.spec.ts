@@ -1,13 +1,5 @@
 /// <reference lib="dom" />
-import { AxeBuilder } from "@axe-core/playwright";
-import {
-  test,
-  expect,
-  type Page,
-  type Browser,
-  type BrowserContext,
-  type TestInfo,
-} from "@playwright/test";
+import { test, expect, type Page, type BrowserContext } from "@playwright/test";
 import {
   advanceLedger as ledger,
   advanceParticipant as person,
@@ -23,45 +15,10 @@ import {
 } from "../src/test/advance-fixtures.ts";
 import { submissionTestUser } from "../src/test/submission-fixtures.ts";
 import { CreateFinanceAdvanceBody } from "../src/api/generated/schemas/index.ts";
+import { expectNoAxeViolations } from "./support/axe.ts";
+import { capturePageErrors } from "./support/page-errors.ts";
+import { withFreshContext } from "./support/isolated-page.ts";
 
-async function freshContext(
-  browser: Browser,
-  testInfo: TestInfo,
-  run: (page: Page, context: BrowserContext) => Promise<void>,
-) {
-  const baseURL = testInfo.project.use.baseURL;
-  if (!baseURL) throw new Error("Playwright baseURL is required");
-  const context = await browser.newContext({ baseURL });
-  try {
-    await run(await context.newPage(), context);
-  } finally {
-    await context.close();
-  }
-}
-function captureErrors(page: Page) {
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
-  });
-  return errors;
-}
-async function axe(page: Page) {
-  await page.locator("body").evaluate(async (body) => {
-    await Promise.all(
-      body
-        .getAnimations({ subtree: true })
-        .map((animation) => animation.finished.catch(() => undefined)),
-    );
-  });
-  expect(
-    (
-      await new AxeBuilder({ page })
-        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-        .analyze()
-    ).violations,
-  ).toEqual([]);
-}
 async function api(
   context: BrowserContext,
   mode: "created" | "unknown" | "stale" = "created",
@@ -264,8 +221,8 @@ test("pure and shared Advance preview, confirmation and composition support keyb
     const triggerName = shared ? "Record shared purchase" : "Record Advance";
     const note = shared ? "Shared purchase" : "Travel cash";
     await test.step(shared ? "shared Advance" : "pure Advance", async () => {
-      await freshContext(browser, testInfo, async (page, context) => {
-        const errors = captureErrors(page);
+      await withFreshContext(browser, testInfo, async (page, context) => {
+        const errors = capturePageErrors(page);
         const state = await api(context, "created", shared);
         await page.setViewportSize({ width: 1024, height: 900 });
         await page.goto(`/finance/advances?ledger=${ledger.id}`);
@@ -275,7 +232,7 @@ test("pure and shared Advance preview, confirmation and composition support keyb
         await expect(
           page.getByRole("button", { name: triggerName, exact: true }),
         ).toBeEnabled();
-        await axe(page);
+        await expectNoAxeViolations(page);
         let dialog = await fill(page);
         await expect(dialog).toHaveJSProperty(
           "scrollWidth",
@@ -293,7 +250,7 @@ test("pure and shared Advance preview, confirmation and composition support keyb
           await expect(dialog.getByText(/Alex.*120.00 CNY/)).toBeVisible();
           await expect(dialog.getByText(/Blair.*80.00 CNY/)).toBeVisible();
         }
-        await axe(page);
+        await expectNoAxeViolations(page);
         await page.keyboard.press("Escape");
         await expect(
           page.getByRole("button", { name: triggerName, exact: true }),
@@ -311,10 +268,10 @@ test("pure and shared Advance preview, confirmation and composition support keyb
             name: "Participant receivable composition",
           }),
         ).toBeVisible();
-        await axe(page);
+        await expectNoAxeViolations(page);
         expect(state.posts).toHaveLength(1);
         await page.setViewportSize({ width: 1280, height: 1024 });
-        await axe(page);
+        await expectNoAxeViolations(page);
         await expect(page.locator("html")).toHaveJSProperty(
           "scrollWidth",
           1280,
@@ -336,8 +293,8 @@ test("pure and shared pending confirmation cannot duplicate and stale rejection 
   for (const shared of [false, true]) {
     const fill = shared ? fillSharedDraft : fillDraft;
     await test.step(shared ? "shared Advance" : "pure Advance", async () => {
-      await freshContext(browser, testInfo, async (page, context) => {
-        const errors = captureErrors(page);
+      await withFreshContext(browser, testInfo, async (page, context) => {
+        const errors = capturePageErrors(page);
         const state = await api(context, "stale", shared);
         await page.goto(`/finance/advances?ledger=${ledger.id}`);
         const dialog = await fill(page);
@@ -356,7 +313,7 @@ test("pure and shared pending confirmation cannot duplicate and stale rejection 
           shared ? "300" : "25.01",
         );
         expect(state.getPreviews()).toBe(1);
-        await axe(page);
+        await expectNoAxeViolations(page);
         await dialog
           .getByRole("button", { name: "Refresh preview", exact: true })
           .click();
@@ -388,8 +345,8 @@ test("pure and shared response loss recovers the original action after reload an
   for (const shared of [false, true]) {
     const fill = shared ? fillSharedDraft : fillDraft;
     await test.step(shared ? "shared Advance" : "pure Advance", async () => {
-      await freshContext(browser, testInfo, async (page, context) => {
-        const errors = captureErrors(page);
+      await withFreshContext(browser, testInfo, async (page, context) => {
+        const errors = capturePageErrors(page);
         const state = await api(context, "unknown", shared);
         await page.goto(`/finance/advances?ledger=${ledger.id}`);
         const dialog = await fill(page);
@@ -399,7 +356,7 @@ test("pure and shared response loss recovers the original action after reload an
         await expect(
           page.getByRole("button", { name: "Record Advance", exact: true }),
         ).toBeDisabled();
-        await axe(page);
+        await expectNoAxeViolations(page);
         state.resolveLookup();
         await page.reload();
         await expect(
@@ -417,7 +374,7 @@ test("pure and shared response loss recovers the original action after reload an
           page.getByRole("button", { name: "Retry original submission" }),
         ).toHaveCount(0);
         expect(state.posts).toHaveLength(1);
-        await axe(page);
+        await expectNoAxeViolations(page);
         expect(errors).toEqual([]);
       });
     });

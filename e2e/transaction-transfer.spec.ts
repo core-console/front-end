@@ -1,5 +1,4 @@
 /// <reference lib="dom" />
-import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
 import {
@@ -12,14 +11,8 @@ import {
   submissionTestUser,
 } from "../src/test/submission-fixtures.ts";
 import { enableFastQueryRetries } from "./support/fast-retry.ts";
-
-const accessibilityTags = [
-  "wcag2a",
-  "wcag2aa",
-  "wcag21a",
-  "wcag21aa",
-  "wcag22aa",
-] as const;
+import { expectNoAxeViolations } from "./support/axe.ts";
+import { collectBrowserErrorDetails } from "./support/page-errors.ts";
 
 type MoneyFixture = { amount: string; currency: "CNY" | "USD" };
 type AccountFixture = {
@@ -84,16 +77,7 @@ async function installApi(
   initialAccounts: AccountFixture[],
   initialTransactions: TransferFixture[] = [],
 ) {
-  const pageErrors: string[] = [];
-  const consoleErrors: Array<{ location: string; message: string }> = [];
-  page.on("pageerror", (error) => pageErrors.push(error.message));
-  page.on("console", (message) => {
-    if (message.type() === "error")
-      consoleErrors.push({
-        location: message.location().url,
-        message: message.text(),
-      });
-  });
+  const errors = collectBrowserErrorDetails(page);
   const posts: Array<{ key: string; body: unknown }> = [];
   const puts: Array<{ id: string; body: unknown }> = [];
   let currentAccounts = [...initialAccounts];
@@ -275,8 +259,8 @@ async function installApi(
       failAccountReads = count;
     },
     assertNoErrors(expectedFailedLoads: FailedResourceLoad[] = []) {
-      expect(pageErrors).toEqual([]);
-      let remaining = consoleErrors;
+      expect(errors.pageErrors).toEqual([]);
+      let remaining = errors.consoleErrors;
       for (const expectation of expectedFailedLoads) {
         const { matched, unexpected } = partitionFailedResourceLoads(
           remaining,
@@ -292,20 +276,6 @@ async function installApi(
 
 function apiUrl(page: Page, path: string) {
   return new URL(path, page.url()).href;
-}
-
-async function expectNoAxe(page: Page) {
-  await page.locator("body").evaluate(async (element) => {
-    await Promise.all(
-      element
-        .getAnimations({ subtree: true })
-        .map((animation) => animation.finished.catch(() => undefined)),
-    );
-  });
-  const result = await new AxeBuilder({ page })
-    .withTags([...accessibilityTags])
-    .analyze();
-  expect(result.violations).toEqual([]);
 }
 
 test("records a transfer from Transactions with localized validation and keyboard dismissal", async ({
@@ -427,7 +397,7 @@ test("records a transfer from Transactions with localized validation and keyboar
   await expect(date).toHaveValue(today);
   await date.fill("2026-12-13");
   await note.fill("  Exact transfer note  ");
-  await expectNoAxe(page);
+  await expectNoAxeViolations(page);
   await submit.click();
   await expect(dialog).not.toBeVisible();
   expect(api.posts).toHaveLength(1);
@@ -527,7 +497,7 @@ test("starts Overview transfer on the selected date, preserves Quick Entry and e
   await destination.selectOption(cnyDestinationId);
   await dialog.getByRole("textbox", { name: "金额" }).fill("25.00");
   await dialog.getByRole("textbox", { name: "备注" }).fill("Overview transfer");
-  await expectNoAxe(page);
+  await expectNoAxeViolations(page);
   await dialog.getByRole("button", { name: "记录 Internal Transfer" }).click();
   await expect(dialog).not.toBeVisible();
   expect(api.posts).toHaveLength(1);
@@ -582,7 +552,7 @@ test("starts Overview transfer on the selected date, preserves Quick Entry and e
   ).toHaveAccessibleDescription("金额币种：CNY。");
   const editNote = dialog.getByRole("textbox", { name: "备注" });
   await editNote.fill("更正后的转账");
-  await expectNoAxe(page);
+  await expectNoAxeViolations(page);
   await dialog.getByRole("button", { name: "保存更改" }).click();
   await expect(dialog).not.toBeVisible();
   expect(api.puts).toEqual([
@@ -677,7 +647,7 @@ test("explains the absence of a compatible pair inside the refreshed dialog with
           document.documentElement.clientWidth,
       ),
     ).toBe(true);
-    await expectNoAxe(page);
+    await expectNoAxeViolations(page);
   }
   api.assertNoErrors();
 });
@@ -739,7 +709,7 @@ test("recovers stale destination currency and failed Account refresh without sub
   await expect(recoveryAlert).toContainText(
     "无法刷新 Account。请先重试 Account 刷新后再提交此 Internal Transfer。",
   );
-  await expectNoAxe(page);
+  await expectNoAxeViolations(page);
   await expect(dialog.getByRole("button", { name: /重试/ })).toHaveCount(1);
   await expect(submit).toBeDisabled();
   await expect(source).toHaveValue(sourceId);
@@ -753,7 +723,7 @@ test("recovers stale destination currency and failed Account refresh without sub
   await expect(
     dialog.getByText("Account数据已恢复。", { exact: true }),
   ).toBeVisible();
-  await expectNoAxe(page);
+  await expectNoAxeViolations(page);
   await expect(destination).toBeFocused();
   await expect(destination).toHaveAccessibleErrorMessage(
     "所选转入 Account 储蓄 的币种已改变。请重新选择兼容的转入 Account；其他输入已保留。",

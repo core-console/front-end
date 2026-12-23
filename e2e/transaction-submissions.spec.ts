@@ -1,10 +1,8 @@
 /// <reference lib="dom" />
-import { AxeBuilder } from "@axe-core/playwright";
 import {
   chromium,
   expect,
   test,
-  type Browser,
   type BrowserContext,
   type Page,
 } from "@playwright/test";
@@ -27,6 +25,10 @@ import {
   transactionTestResource,
   transactionTestOverview,
 } from "../src/test/transaction-submission-fixtures.ts";
+import { storedSubmissionRecords as stored } from "./support/submission-journal.ts";
+import { analyzeAccessibility } from "./support/axe.ts";
+import { capturePageErrors } from "./support/page-errors.ts";
+import { withIsolatedPage } from "./support/isolated-page.ts";
 
 const baseURL = "http://127.0.0.1:4173";
 const entries = [
@@ -59,26 +61,6 @@ const cancelLabel = (_entry: Entry) => "取消";
 const retryLabel = (_entry: Entry) => "重试原始提交";
 const acknowledgeLabel = (_entry: Entry) => "确认结果";
 const createdStatus = (_entry: Entry) => /^Transaction 已创建:/;
-function errorsFor(page: Page) {
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
-  });
-  return errors;
-}
-async function withIsolatedPage(
-  browser: Browser,
-  run: (page: Page, context: BrowserContext) => Promise<void>,
-) {
-  const context = await browser.newContext({ baseURL });
-  try {
-    const page = await context.newPage();
-    await run(page, context);
-  } finally {
-    await context.close();
-  }
-}
 async function installApi(context: BrowserContext, entry: Entry) {
   const posts: {
     key: string;
@@ -247,25 +229,6 @@ async function create(page: Page, entry: Entry, expectUnknown = true) {
     await expect(form.getByRole("alert")).toContainText("结果未知");
   return form;
 }
-async function stored(page: Page) {
-  return page.evaluate(async () => {
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const open = indexedDB.open("core-console.finance.submissions", 1);
-      open.onsuccess = () => resolve(open.result);
-      open.onerror = () => reject(open.error);
-    });
-    const records = await new Promise<
-      { state: string; body: unknown; submissionId: string }[]
-    >((resolve, reject) => {
-      const tx = db.transaction("submissions", "readonly");
-      const get = tx.objectStore("submissions").getAll();
-      tx.oncomplete = () => resolve(get.result);
-      tx.onabort = () => reject(tx.error);
-    });
-    db.close();
-    return records;
-  });
-}
 
 test("reload retains identity and only explicit retry creates a request across Transaction origins and kinds", async ({
   browser,
@@ -273,7 +236,7 @@ test("reload retains identity and only explicit retry creates a request across T
   for (const entry of entries) {
     await test.step(`${entry.origin} ${entry.kind}`, async () => {
       await withIsolatedPage(browser, async (page, context) => {
-        const errors = errorsFor(page);
+        const errors = capturePageErrors(page);
         const api = await installApi(context, entry);
         const form = await create(page, entry);
         expect(api.posts[0]).toMatchObject({
@@ -286,9 +249,7 @@ test("reload retains identity and only explicit retry creates a request across T
           .fill("New transient note");
         if (entry.origin !== "quick")
           await form.getByRole("button", { name: cancelLabel(entry) }).click();
-        const violations = await new AxeBuilder({ page })
-          .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-          .analyze();
+        const violations = await analyzeAccessibility(page);
         expect(violations.violations).toEqual([]);
         await page.reload();
         await expect.poll(() => api.lookups).toBeGreaterThan(0);
@@ -327,7 +288,7 @@ test("a receipt stays resolved through resource refresh failure and simultaneous
   context,
 }) => {
   const entry = entries[0]!;
-  const errors = errorsFor(page);
+  const errors = capturePageErrors(page);
   const api = await installApi(context, entry);
   await create(page, entry);
   api.allowRetry();
@@ -338,7 +299,7 @@ test("a receipt stays resolved through resource refresh failure and simultaneous
   ).toContainText("无法刷新");
   expect((await stored(page))[0]?.state).toBe("resolved");
   const sibling = await context.newPage();
-  const siblingErrors = errorsFor(sibling);
+  const siblingErrors = capturePageErrors(sibling);
   await sibling.goto(`/finance/accounts?ledger=${otherLedger.id}`);
   await expect(sibling.getByRole("button", { name: "确认结果" })).toBeVisible();
   const acknowledgingPages = new Set<Page>();
@@ -376,7 +337,7 @@ test("abort, late original response and delayed sibling acknowledgement preserve
 }) => {
   await test.step("IndexedDB preparation abort", async () => {
     await withIsolatedPage(browser, async (page, context) => {
-      const errors = errorsFor(page);
+      const errors = capturePageErrors(page);
       const api = await installApi(context, entries[0]!);
       await context.addInitScript(() => {
         const originalAdd = IDBObjectStore.prototype.add;
@@ -402,7 +363,7 @@ test("abort, late original response and delayed sibling acknowledgement preserve
 
   await test.step("late original create response after navigation", async () => {
     await withIsolatedPage(browser, async (page, context) => {
-      const errors = errorsFor(page);
+      const errors = capturePageErrors(page);
       const api = await installApi(context, entries[0]!);
       api.allowRetry();
       api.holdReplay();
@@ -442,11 +403,11 @@ test("abort, late original response and delayed sibling acknowledgement preserve
   await test.step("delayed sibling retry response after acknowledgement", async () => {
     await withIsolatedPage(browser, async (page, context) => {
       const entry = entries[0]!;
-      const errors = errorsFor(page);
+      const errors = capturePageErrors(page);
       const api = await installApi(context, entry);
       await create(page, entry);
       const sibling = await context.newPage();
-      const siblingErrors = errorsFor(sibling);
+      const siblingErrors = capturePageErrors(sibling);
       await sibling.goto(`/finance/accounts?ledger=${ledger.id}`);
       await expect(
         sibling.getByRole("button", { name: "查询结果" }),
@@ -491,7 +452,7 @@ test("persistent Chromium profile restart retains the immutable Transaction comm
         });
         const api = await installApi(context, entry);
         const page = context.pages()[0]!;
-        const errors = errorsFor(page);
+        const errors = capturePageErrors(page);
         await create(page, entry);
         const original = api.posts[0];
         expect(errors).toEqual([]);
@@ -502,7 +463,7 @@ test("persistent Chromium profile restart retains the immutable Transaction comm
         });
         const restarted = await installApi(context, entry);
         const next = context.pages()[0]!;
-        const nextErrors = errorsFor(next);
+        const nextErrors = capturePageErrors(next);
         await next.goto(`/finance/accounts?ledger=${otherLedger.id}`);
         await expect.poll(() => restarted.lookups).toBeGreaterThan(0);
         expect(restarted.posts).toEqual([]);

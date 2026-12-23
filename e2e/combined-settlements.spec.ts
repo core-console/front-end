@@ -1,12 +1,5 @@
 /// <reference lib="dom" />
-import { AxeBuilder } from "@axe-core/playwright";
-import {
-  test,
-  expect,
-  type Browser,
-  type BrowserContext,
-  type Page,
-} from "@playwright/test";
+import { test, expect, type BrowserContext, type Page } from "@playwright/test";
 import { CreateFinanceSettlementBody } from "../src/api/generated/schemas/index.ts";
 import {
   advanceLedger as ledger,
@@ -25,38 +18,10 @@ import {
   combinedReceipt,
   combinedObligations,
 } from "../src/test/combined-settlement-fixtures.ts";
+import { expectNoAxeViolations } from "./support/axe.ts";
+import { capturePageErrors } from "./support/page-errors.ts";
+import { createFreshPage } from "./support/isolated-page.ts";
 
-function errorsOn(page: Page) {
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
-  });
-  return errors;
-}
-async function freshPage(browser: Browser) {
-  const baseURL = test.info().project.use.baseURL;
-  if (!baseURL) throw new Error("Expected configured baseURL");
-  const context = await browser.newContext({ baseURL });
-  const page = await context.newPage();
-  return { context, page };
-}
-async function axe(page: Page) {
-  await page.locator("body").evaluate(async (body) => {
-    await Promise.all(
-      body
-        .getAnimations({ subtree: true })
-        .map((animation) => animation.finished.catch(() => undefined)),
-    );
-  });
-  expect(
-    (
-      await new AxeBuilder({ page })
-        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-        .analyze()
-    ).violations,
-  ).toEqual([]);
-}
 async function api(
   context: BrowserContext,
   mode: "created" | "unknown" | "stale" = "created",
@@ -249,7 +214,7 @@ test("explicit keyboard selection, preview, pending protection and cash and forg
   page,
   context,
 }) => {
-  const errors = errorsOn(page);
+  const errors = capturePageErrors(page);
   const backend = await api(context);
   await page.setViewportSize({ width: 1024, height: 900 });
   let dialog = await draft(page);
@@ -263,7 +228,7 @@ test("explicit keyboard selection, preview, pending protection and cash and forg
   await expect(
     dialog.getByText("Expense increase", { exact: true }),
   ).toBeVisible();
-  await axe(page);
+  await expectNoAxeViolations(page);
   await page.keyboard.press("Escape");
   await expect(
     page.getByRole("button", {
@@ -314,7 +279,7 @@ test("explicit keyboard selection, preview, pending protection and cash and forg
   await page.keyboard.press("Tab");
   await expect(dialog.getByRole("checkbox").first()).not.toBeFocused();
   await expect(dialog.getByRole("checkbox").last()).not.toBeFocused();
-  await axe(page);
+  await expectNoAxeViolations(page);
   expect(backend.posts).toHaveLength(1);
   expect(backend.posts[0]).toEqual(command);
   release();
@@ -342,7 +307,7 @@ test("explicit keyboard selection, preview, pending protection and cash and forg
   await expect(
     page.getByRole("region", { name: "Settlement history" }),
   ).toContainText("Cash received 90.00 CNY · Forgiven 10.00 CNY");
-  await axe(page);
+  await expectNoAxeViolations(page);
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -356,9 +321,9 @@ test("lost-response, stale rejection, source-read failure and ownership guardrai
 }) => {
   test.setTimeout(60_000);
   await test.step("reload retains the original v6 command and explicit retry sends identical bytes", async () => {
-    const { context, page } = await freshPage(browser);
+    const { context, page } = await createFreshPage(browser);
     try {
-      const errors = errorsOn(page);
+      const errors = capturePageErrors(page);
       const backend = await api(context, "unknown");
       const dialog = await draft(page);
       await dialog
@@ -398,16 +363,16 @@ test("lost-response, stale rejection, source-read failure and ownership guardrai
       await expect(
         page.getByRole("region", { name: "Confirmed Settlement" }),
       ).toContainText(combinedSettlement.reason);
-      await axe(page);
+      await expectNoAxeViolations(page);
       expect(errors).toEqual([]);
     } finally {
       await context.close();
     }
   });
   await test.step("lookup rejects mismatched receipt versions and resolves without a new financial request", async () => {
-    const { context, page } = await freshPage(browser);
+    const { context, page } = await createFreshPage(browser);
     try {
-      const errors = errorsOn(page);
+      const errors = capturePageErrors(page);
       const backend = await api(context, "unknown");
       const dialog = await draft(page);
       await dialog
@@ -439,9 +404,9 @@ test("lost-response, stale rejection, source-read failure and ownership guardrai
     }
   });
   await test.step("stale rejection and failed refresh retain intent and require a new preview and confirmation", async () => {
-    const { context, page } = await freshPage(browser);
+    const { context, page } = await createFreshPage(browser);
     try {
-      const errors = errorsOn(page);
+      const errors = capturePageErrors(page);
       const backend = await api(context, "stale");
       const dialog = await draft(page);
       await dialog
@@ -479,7 +444,7 @@ test("lost-response, stale rejection, source-read failure and ownership guardrai
           ...combinedSettlement.selectedObligationIds,
         ].reverse(),
       });
-      await axe(page);
+      await expectNoAxeViolations(page);
       expect(errors).toEqual([
         "Failed to load resource: the server responded with a status of 409 (Conflict)",
       ]);
@@ -488,9 +453,9 @@ test("lost-response, stale rejection, source-read failure and ownership guardrai
     }
   });
   await test.step("confirmed source-read failure keeps the receipt terminal and offers resource refresh", async () => {
-    const { context, page } = await freshPage(browser);
+    const { context, page } = await createFreshPage(browser);
     try {
-      const errors = errorsOn(page);
+      const errors = capturePageErrors(page);
       const backend = await api(context);
       backend.failSource();
       const dialog = await draft(page);
@@ -514,9 +479,9 @@ test("lost-response, stale rejection, source-read failure and ownership guardrai
     }
   });
   await test.step("another owner cannot see or recover the retained combined Settlement", async () => {
-    const { context, page } = await freshPage(browser);
+    const { context, page } = await createFreshPage(browser);
     try {
-      const errors = errorsOn(page);
+      const errors = capturePageErrors(page);
       const backend = await api(context, "unknown");
       const dialog = await draft(page);
       await dialog

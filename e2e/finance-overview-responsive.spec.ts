@@ -18,7 +18,6 @@ import { mockCurrentUser } from "./support/console-fixtures.ts";
 import {
   financeAccounts,
   financeCategories,
-  financeCurrencies,
   financeLedgers,
   financeOverviewForMonth,
   financeTransactionPages,
@@ -26,6 +25,12 @@ import {
   singleCurrencyEconomicDay,
   visibleText,
 } from "./support/finance-fixtures.ts";
+import {
+  mockFinanceAccounts,
+  mockFinanceCategories,
+  mockFinanceCurrencies,
+  mockFinanceLedgers,
+} from "./support/route-mocks.ts";
 
 test.beforeEach(async ({ page }) => {
   await mockCurrentUser(page);
@@ -39,9 +44,7 @@ test("keeps the Overview workspace ordered, keyboard-operable, and overflow-free
   const base = financeOverviewForMonth("2026-08");
   await mockOverviewDetails(page);
   let createRequests = 0;
-  await page.route("**/api/finance/ledgers", async (route) => {
-    await route.fulfill({ json: financeLedgers });
-  });
+  await mockFinanceLedgers(page);
   await page.route("**/api/finance/ledgers/*/overview?month=*", (route) => {
     const month = new URL(route.request().url()).searchParams.get("month")!;
     route.fulfill({ json: { ...base, month } });
@@ -346,9 +349,7 @@ test("keeps long single-currency Calendar nets contained with currency fallback 
     await expectCurrencyFallback(day, netText);
   };
 
-  await page.route("**/api/finance/ledgers", (route) =>
-    route.fulfill({ json: financeLedgers }),
-  );
+  await mockFinanceLedgers(page);
   await page.route("**/api/finance/ledgers/*/overview?month=*", (route) =>
     route.fulfill({ json: overview }),
   );
@@ -559,9 +560,7 @@ test("keeps both summaries, the Calendar start, and the complete Quick Entry in 
         ].slice(0, currencyCount),
       });
 
-      await page.route("**/api/finance/ledgers", (route) =>
-        route.fulfill({ json: financeLedgers }),
-      );
+      await mockFinanceLedgers(page);
       await page.route("**/api/finance/ledgers/*/accounts", (route) =>
         route.fulfill({ json: accountsForScenario }),
       );
@@ -670,9 +669,7 @@ test("keeps selected-day detail, every Account balance, and a long selected-day 
   test.setTimeout(150_000);
   const errors = collectBrowserErrors(page);
   await mockOverviewDetails(page);
-  await page.route("**/api/finance/ledgers", (route) =>
-    route.fulfill({ json: financeLedgers }),
-  );
+  await mockFinanceLedgers(page);
   await page.route("**/api/finance/ledgers/*/overview?month=*", (route) => {
     const month = new URL(route.request().url()).searchParams.get("month")!;
     route.fulfill({ json: financeOverviewForMonth(month) });
@@ -812,18 +809,10 @@ test("keeps selected-day detail, every Account balance, and a long selected-day 
       ...shortOverview,
       days: [{ ...shortOverview.days[0]!, transactionCount: longItems.length }],
     });
-    await page.route("**/api/finance/currencies", (route) =>
-      route.fulfill({ json: financeCurrencies }),
-    );
-    await page.route("**/api/finance/ledgers", (route) =>
-      route.fulfill({ json: financeLedgers }),
-    );
-    await page.route("**/api/finance/ledgers/*/accounts", (route) =>
-      route.fulfill({ json: financeAccounts }),
-    );
-    await page.route("**/api/finance/ledgers/*/categories", (route) =>
-      route.fulfill({ json: financeCategories }),
-    );
+    await mockFinanceCurrencies(page);
+    await mockFinanceLedgers(page);
+    await mockFinanceAccounts(page);
+    await mockFinanceCategories(page);
     await page.route("**/api/finance/ledgers/*/overview?month=*", (route) =>
       route.fulfill({ json: longOverview }),
     );
@@ -1158,9 +1147,7 @@ test("preserves Calendar focus and Quick Entry draft during an Overview refresh"
   const refreshGate = new Promise<void>((resolve) => {
     releaseRefresh = resolve;
   });
-  await page.route("**/api/finance/ledgers", async (route) => {
-    await route.fulfill({ json: financeLedgers });
-  });
+  await mockFinanceLedgers(page);
   await page.route(
     "**/api/finance/ledgers/*/overview?month=*",
     async (route) => {
