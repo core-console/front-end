@@ -8,6 +8,7 @@ import {
   expectNoMidGroupMoneyBreaks,
   renderedTextLines,
 } from "./support/rendered-text.ts";
+import { enableFastQueryRetries } from "./support/fast-retry.ts";
 import {
   AccountResponse,
   CategoryResponse,
@@ -1133,6 +1134,7 @@ test("retries the same append cursor, keeps earlier rows, and announces unique a
   page,
 }, testInfo) => {
   const errors = collectBrowserErrors(page);
+  await enableFastQueryRetries(page);
   const firstPage = TransactionHistoryPageResponse.parse({
     items: ordinaryTransactions().slice(0, 10),
     nextCursor: "1",
@@ -1219,6 +1221,7 @@ test("contains initial failure and empty states without losing the filter region
   page,
 }) => {
   const errors = collectBrowserErrors(page);
+  await enableFastQueryRetries(page);
   const api = await installApi(page, { initialFailure: true });
   await page.goto(`/finance/transactions?ledger=${ledger.id}`);
   const transactions = page.getByRole("region", {
