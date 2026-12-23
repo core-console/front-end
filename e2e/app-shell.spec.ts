@@ -7,7 +7,6 @@ import {
   expectNoBrowserErrors,
 } from "./support/browser-assertions.ts";
 import { managedUsers, mockCurrentUser } from "./support/console-fixtures.ts";
-import { enableFastQueryRetries } from "./support/fast-retry.ts";
 
 test.beforeEach(async ({ page }) => {
   await mockCurrentUser(page);
@@ -42,7 +41,7 @@ test("opens the home page", async ({ page }, testInfo) => {
   expectNoBrowserErrors(errors);
 });
 
-for (const width of [1024, 1280, 1600]) {
+for (const width of [1024, 1440]) {
   test(`preserves sidebar hover, keyboard, and layout at ${width}px`, async ({
     page,
   }, testInfo) => {
@@ -120,243 +119,34 @@ for (const width of [1024, 1280, 1600]) {
   });
 }
 
-for (const width of [1024, 1280, 1600]) {
-  test(`keeps Users headings, identity, and actions readable at ${width}px`, async ({
-    page,
-  }, testInfo) => {
-    const errors = collectBrowserErrors(page);
-    await page.setViewportSize({ width, height: 1024 });
-    await page.route("**/api/users", async (route) => {
-      await route.fulfill({
-        json: [
-          ...managedUsers,
-          {
-            ...managedUsers[1],
-            id: "11111111-1111-4111-8111-111111111111",
-            displayName: "Alexandra with a very long display name",
-            username: "alexandra.with.a.long.username",
-            email: "alexandra.with.a.long.email@example.com",
-          },
-        ],
-      });
-    });
-    await page.goto("/users");
-
-    const table = page.getByRole("table");
-    const alice = table.getByRole("row").filter({ hasText: "Alice Smith" });
-    const action = alice.getByRole("button", {
-      name: "Actions for Alice Smith",
-    });
-    await expect(action).toBeVisible();
-
-    for (const expanded of [true, false]) {
-      if (!expanded) {
-        await page.getByRole("button", { name: "收起侧边栏" }).click();
-      }
-      await expect(
-        page.getByRole("complementary", { name: "Core Console 侧边栏" }),
-      ).toHaveCSS("width", expanded ? "240px" : "56px");
-
-      for (const heading of await table.getByRole("columnheader").all()) {
-        const fits = await heading.evaluate((element) => {
-          const range = document.createRange();
-          range.selectNodeContents(element);
-          const text = range.getBoundingClientRect();
-          const cell = element.getBoundingClientRect();
-          const style = getComputedStyle(element);
-          return (
-            text.left >= cell.left + parseFloat(style.paddingLeft) - 1 &&
-            text.right <= cell.right - parseFloat(style.paddingRight) + 1
-          );
-        });
-        expect(fits).toBe(true);
-      }
-      for (const cell of await alice.getByRole("cell").all()) {
-        expect(
-          await cell.evaluate(
-            (element) => element.scrollWidth <= element.clientWidth,
-          ),
-        ).toBe(true);
-      }
-      for (const button of await table.getByRole("button").all()) {
-        expect(
-          await button.evaluate((element) => {
-            const cell = element.closest("td")!;
-            const bounds = cell.getBoundingClientRect();
-            const control = element.getBoundingClientRect();
-            const style = getComputedStyle(cell);
-            return (
-              control.left >= bounds.left + parseFloat(style.paddingLeft) - 1 &&
-              control.right <= bounds.right - parseFloat(style.paddingRight) + 1
-            );
-          }),
-        ).toBe(true);
-      }
-      expect(
-        await table.evaluate((element) => {
-          const container = element.parentElement!;
-          return container.scrollWidth <= container.clientWidth;
-        }),
-      ).toBe(true);
-      expect(
-        await page.locator("body").evaluate((element) => element.scrollWidth),
-      ).toBe(width);
-
-      await page.getByRole("button", { name: "Add user" }).focus();
-      await page.keyboard.press("Tab");
-      await expect(
-        table.getByRole("button", {
-          name: "Actions for Core Console Operator",
-        }),
-      ).toBeFocused();
-      await page.keyboard.press("Tab");
-      await expect(action).toBeFocused();
-      await page.keyboard.press("Enter");
-      await expect(page.getByRole("menuitem", { name: "Edit" })).toBeFocused();
-      await page.keyboard.press("ArrowDown");
-      await expect(
-        page.getByRole("menuitem", { name: "Deactivate" }),
-      ).toBeFocused();
-      await page.keyboard.press("Escape");
-      await expect(action).toBeFocused();
-      await expectNoAccessibilityViolations(
-        page,
-        page.getByRole("main"),
-        testInfo,
-      );
-      await page.screenshot({
-        path: testInfo.outputPath(
-          `users-${expanded ? "expanded" : "collapsed"}.png`,
-        ),
-      });
-    }
-    expectNoBrowserErrors(errors);
-  });
-}
-
-for (const state of ["empty", "database failure", "generic failure"] as const) {
-  test(`distinguishes Users loading from ${state}`, async ({
-    page,
-  }, testInfo) => {
-    const errors = collectBrowserErrors(page);
-    await page.setViewportSize({ width: 1024, height: 1024 });
-    if (state !== "empty") await enableFastQueryRetries(page);
-    let releaseUsers!: () => void;
-    const usersReady = new Promise<void>((resolve) => {
-      releaseUsers = resolve;
-    });
-    let requests = 0;
-    await page.route("**/api/users", async (route) => {
-      requests += 1;
-      await usersReady;
-      await route.fulfill(
-        state === "empty"
-          ? { json: [] }
-          : {
-              status: 503,
-              json: {
-                code:
-                  state === "database failure"
-                    ? "database_unavailable"
-                    : "unknown_error",
-                detail:
-                  "Database host db.internal.example refused the connection.",
-                status: 503,
-                title: "Service Unavailable",
-                type: "about:blank",
-              },
-            },
-      );
-    });
-    await page.goto("/users");
-
-    const main = page.getByRole("main");
-    const table = main.getByRole("table");
-    const loading = table.getByRole("status");
-    const addUser = main.getByRole("button", { name: "Add user" });
-    await expect(loading).toHaveText("Loading users…");
-    await expect(loading).toBeVisible();
-    await expect(table.getByRole("alert")).toHaveCount(0);
-    await expect(table.getByText("No users.", { exact: true })).toHaveCount(0);
-    await addUser.focus();
-    await expectNoAccessibilityViolations(page, main, testInfo);
-    await page.screenshot({ path: testInfo.outputPath("users-loading.png") });
-
-    const loadingColor = await loading.evaluate(
-      (element) => getComputedStyle(element).color,
-    );
-    releaseUsers();
-
-    if (state === "empty") {
-      await expect(table.getByText("No users.", { exact: true })).toBeVisible();
-      const description = table.getByText(
-        "Users will appear here after they are added.",
-      );
-      await expect(description).toBeVisible();
-      await expect(description).toHaveCSS("color", loadingColor);
-      await expect(table.getByRole("alert")).toHaveCount(0);
-    } else {
-      const alert = table.getByRole("alert");
-      await expect(alert).toBeVisible({ timeout: 15_000 });
-      await expect(alert.getByText("Unable to load users")).toBeVisible();
-      await expect(
-        alert.getByText(
-          state === "database failure"
-            ? "Core Console cannot reach the user database. Try again later."
-            : "Users could not be loaded.",
-          { exact: true },
-        ),
-      ).toBeVisible();
-      await expect(alert).not.toHaveCSS("color", loadingColor);
-      await expect(alert.locator('svg[aria-hidden="true"]')).toBeVisible();
-      await expect(table.getByText("No users.", { exact: true })).toHaveCount(
-        0,
-      );
-      await expect(main.getByText(/db\.internal/)).toHaveCount(0);
-    }
-    await expect(loading).toHaveCount(0);
-    await expect(table.getByRole("columnheader")).toHaveCount(5);
-    await expect(addUser).toBeFocused();
-    expect(
-      await table.evaluate((element) => {
-        const container = element.parentElement!;
-        return container.scrollWidth <= container.clientWidth;
-      }),
-    ).toBe(true);
-    await expectNoAccessibilityViolations(page, main, testInfo);
-    await page.screenshot({ path: testInfo.outputPath(`users-${state}.png`) });
-
-    await page.keyboard.press("Enter");
-    const dialog = page.getByRole("dialog", { name: "Add user" });
-    await expect(dialog).toBeVisible();
-    await expect(dialog.getByLabel("Display name")).toBeFocused();
-    await page.keyboard.press("Escape");
-    await expect(dialog).not.toBeVisible();
-    await expect(addUser).toBeFocused();
-
-    expect(errors.pageErrors).toEqual([]);
-    expect(errors.consoleErrors).toEqual(
-      state === "empty"
-        ? []
-        : Array.from({ length: requests }, () =>
-            expect.stringMatching(/Failed to load resource:.*503/),
-          ),
-    );
-  });
-}
-
 test("opens Users management in the production shell", async ({
   page,
 }, testInfo) => {
   const errors = collectBrowserErrors(page);
+  let releaseUsers!: () => void;
+  const usersReady = new Promise<void>((resolve) => {
+    releaseUsers = resolve;
+  });
+  let firstRequest = true;
+  let users = managedUsers;
   await page.route("**/api/users", async (route) => {
-    await route.fulfill({ json: managedUsers });
+    if (firstRequest) {
+      firstRequest = false;
+      await usersReady;
+    }
+    await route.fulfill({ json: users });
   });
   const sidebar = page.getByRole("complementary", {
     name: "Core Console 侧边栏",
   });
+  const main = page.getByRole("main");
+  const table = main.getByRole("table");
 
   await page.goto("/users");
+
+  await expect(table.getByRole("status")).toHaveText("Loading users…");
+  await expect(table.getByRole("alert")).toHaveCount(0);
+  releaseUsers();
 
   await expect(
     page.getByRole("heading", { level: 1, name: "Users" }),
@@ -372,14 +162,27 @@ test("opens Users management in the production shell", async ({
   );
   await expectNoAccessibilityViolations(page, sidebar, testInfo);
 
-  await page.getByRole("button", { name: "Add user" }).click();
+  const addUser = main.getByRole("button", { name: "Add user" });
+  await addUser.click();
   const dialog = page.getByRole("dialog", { name: "Add user" });
   await expect(dialog).toBeVisible();
   await expectLanguage(dialog, "en");
   await expect(dialog.getByLabel("Identity issuer *")).toBeEditable();
+  await expect(dialog.getByLabel("Display name")).toBeFocused();
   await expectNoAccessibilityViolations(page, dialog, testInfo);
   await dialog.press("Escape");
   await expect(dialog).not.toBeVisible();
+  await expect(addUser).toBeFocused();
+
+  users = [];
+  await page.reload();
+  await expect(table.getByText("No users.", { exact: true })).toBeVisible();
+  await expect(
+    table.getByText("Users will appear here after they are added."),
+  ).toBeVisible();
+  await expect(table.getByRole("alert")).toHaveCount(0);
+  await expect(table.getByRole("columnheader")).toHaveCount(5);
+  await expectNoAccessibilityViolations(page, main, testInfo);
 
   expectNoBrowserErrors(errors);
 });

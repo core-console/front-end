@@ -24,28 +24,29 @@ APISIX; all `VITE_*` values are embedded in the browser build, never secrets.
 
 ## Commands
 
-| Command                    | Purpose                                                                                      |
-| -------------------------- | -------------------------------------------------------------------------------------------- |
-| `pnpm toolchain:check`     | Verify Node and pnpm against `.node-version` and `packageManager`.                           |
-| `pnpm dev`                 | Start the Vite development server with the `/api` proxy.                                     |
-| `pnpm build`               | Build `dist/` and remove the development MSW worker.                                         |
-| `pnpm build:check`         | Validate the emitted artifact and scan for development-only markers.                         |
-| `pnpm api:sync`            | Sync and format the backend OpenAPI snapshot into `openapi/openapi.json`.                    |
-| `pnpm api:update`          | Run `api:sync`, `api:lint`, then `api:generate`.                                             |
-| `pnpm api:lint`            | Lint `openapi/openapi.json` with Redocly.                                                    |
-| `pnpm api:generate`        | Regenerate Orval Fetch, Query, Zod, MSW, and Faker output.                                   |
-| `pnpm api:check-generated` | Verify generated output is reproducible without modifying tracked files.                     |
-| `pnpm api:check`           | Run `api:lint` and `api:check-generated` without the backend repository.                     |
-| `pnpm lint`                | Run Oxlint.                                                                                  |
-| `pnpm format`              | Format with Prettier.                                                                        |
-| `pnpm format:check`        | Check formatting with Prettier.                                                              |
-| `pnpm typecheck`           | Type-check the TypeScript project references.                                                |
-| `pnpm test`                | Run Vitest in watch mode.                                                                    |
-| `pnpm test:run`            | Run Vitest once.                                                                             |
-| `pnpm check`               | Run toolchain, API, format, lint, typecheck, tests, build, and build checks.                 |
-| `pnpm e2e`                 | Run Playwright Chromium on the previewed build; opt-in backend specs are skipped by default. |
-| `pnpm e2e:install`         | Install Playwright Chromium.                                                                 |
-| `pnpm preview`             | Serve the production build locally.                                                          |
+| Command                    | Purpose                                                                                             |
+| -------------------------- | --------------------------------------------------------------------------------------------------- |
+| `pnpm toolchain:check`     | Verify Node and pnpm against `.node-version` and `packageManager`.                                  |
+| `pnpm dev`                 | Start the Vite development server with the `/api` proxy.                                            |
+| `pnpm build`               | Build `dist/` and remove the development MSW worker.                                                |
+| `pnpm build:check`         | Validate the emitted artifact and scan for development-only markers.                                |
+| `pnpm api:sync`            | Sync and format the backend OpenAPI snapshot into `openapi/openapi.json`.                           |
+| `pnpm api:update`          | Run `api:sync`, `api:lint`, then `api:generate`.                                                    |
+| `pnpm api:lint`            | Lint `openapi/openapi.json` with Redocly.                                                           |
+| `pnpm api:generate`        | Regenerate Orval Fetch, Query, Zod, MSW, and Faker output.                                          |
+| `pnpm api:check-generated` | Verify generated output is reproducible without modifying tracked files.                            |
+| `pnpm api:check`           | Run `api:lint` and `api:check-generated` without the backend repository.                            |
+| `pnpm lint`                | Run Oxlint.                                                                                         |
+| `pnpm format`              | Format with Prettier.                                                                               |
+| `pnpm format:check`        | Check formatting with Prettier.                                                                     |
+| `pnpm typecheck`           | Type-check the TypeScript project references.                                                       |
+| `pnpm test`                | Run Vitest in watch mode.                                                                           |
+| `pnpm test:run`            | Run Vitest once.                                                                                    |
+| `pnpm check`               | Run toolchain, API, format, lint, typecheck, tests, build, and build checks.                        |
+| `pnpm e2e`                 | Run the default Playwright Chromium route-mocked suite; does not collect opt-in real-backend specs. |
+| `pnpm e2e:real-backend`    | Run the opt-in real-backend Playwright manual gate; tests skip when backend env vars are unset.     |
+| `pnpm e2e:install`         | Install Playwright Chromium.                                                                        |
+| `pnpm preview`             | Serve the production build locally.                                                                 |
 
 ## Validation
 
@@ -58,12 +59,15 @@ pnpm e2e:install
 pnpm e2e
 ```
 
-`pnpm e2e` runs the non-opt-in Playwright Chromium smoke, Finance workflow,
-keyboard/focus, and automated axe WCAG A/AA checks. The 12 opt-in real-backend
-specs (39 declared tests, 51 Playwright cases) are skipped by default and in CI
-because they need an external guarded backend and `TEST_DATABASE_URL`. See the
-[testing guide](docs/guides/testing.md) for the opt-in matrix, variables, ports,
-and fixture servers. Authentication remains intentionally deferred.
+`pnpm e2e` runs the route-mocked Playwright Chromium smoke, Finance workflow,
+keyboard/focus, and automated axe WCAG A/AA checks; it does not collect the 12
+opt-in `*-integrated.spec.ts` real-backend specs (0 skipped). The
+`pnpm e2e:real-backend` manual gate collects those 12 specs (39 declared tests,
+51 Playwright cases); their tests skip when their environment variables
+are unset, and they need an external guarded backend and `TEST_DATABASE_URL`.
+See the [testing guide](docs/guides/testing.md) for the opt-in matrix,
+variables, ports, and fixture servers. Authentication remains intentionally
+deferred.
 
 The backend-owned OpenAPI document is checked in at `openapi/openapi.json` and
 drives generated Fetch, Query, Zod, MSW, and Faker output under
