@@ -4,6 +4,7 @@ import {
   chromium,
   expect,
   test,
+  type Browser,
   type BrowserContext,
   type Page,
 } from "@playwright/test";
@@ -16,6 +17,7 @@ import {
   submissionTestUser,
 } from "../src/test/submission-fixtures.ts";
 
+const baseURL = "http://127.0.0.1:4173";
 const existing = {
   id: "11111111-1111-4111-8111-111111111111",
   name: "Existing",
@@ -38,6 +40,19 @@ function captureErrors(page: Page) {
     if (message.type() === "error") errors.push(message.text());
   });
   return errors;
+}
+
+async function withIsolatedPage(
+  browser: Browser,
+  run: (page: Page, context: BrowserContext) => Promise<void>,
+) {
+  const context = await browser.newContext({ baseURL });
+  try {
+    const page = await context.newPage();
+    await run(page, context);
+  } finally {
+    await context.close();
+  }
 }
 
 async function installApi(context: BrowserContext, additional: boolean) {
@@ -200,123 +215,127 @@ async function beginCreate(page: Page, additional: boolean) {
   ).toContainText("The Ledger outcome is unknown.");
 }
 
-for (const additional of [false, true]) {
-  test(`durably recovers ${additional ? "additional" : "first"} Ledger after reload with keyboard retry and acknowledgement`, async ({
-    page,
-    context,
-  }, testInfo) => {
-    const errors = captureErrors(page);
-    const api = await installApi(context, additional);
-    await page.addInitScript(() => {
-      const committedKeys = new Set<string>();
-      const add = IDBObjectStore.prototype.add;
-      IDBObjectStore.prototype.add = function (
-        value: unknown,
-        key?: IDBValidKey,
-      ) {
-        if (
-          this.name === "submissions" &&
-          value &&
-          typeof value === "object" &&
-          "submissionId" in value
-        ) {
-          const id = String(value.submissionId);
-          this.transaction.addEventListener("complete", () =>
-            committedKeys.add(id),
+test("recovers first and additional Ledger after reload with keyboard retry, axe and acknowledgement", async ({
+  browser,
+}) => {
+  for (const additional of [false, true]) {
+    await test.step(
+      additional ? "additional Ledger" : "first Ledger",
+      async () => {
+        await withIsolatedPage(browser, async (page, context) => {
+          const errors = captureErrors(page);
+          const api = await installApi(context, additional);
+          await page.addInitScript(() => {
+            const committedKeys = new Set<string>();
+            const add = IDBObjectStore.prototype.add;
+            IDBObjectStore.prototype.add = function (
+              value: unknown,
+              key?: IDBValidKey,
+            ) {
+              if (
+                this.name === "submissions" &&
+                value &&
+                typeof value === "object" &&
+                "submissionId" in value
+              ) {
+                const id = String(value.submissionId);
+                this.transaction.addEventListener("complete", () =>
+                  committedKeys.add(id),
+                );
+              }
+              return key === undefined
+                ? add.call(this, value)
+                : add.call(this, value, key);
+            };
+            const fetchOriginal = window.fetch;
+            window.fetch = function (input, init) {
+              if (
+                init?.method === "POST" &&
+                String(input).endsWith("/finance/ledgers")
+              ) {
+                const id = new Headers(init.headers).get("Idempotency-Key")!;
+                (
+                  window as typeof window & { preparedBeforeDispatch: boolean }
+                ).preparedBeforeDispatch = committedKeys.has(id);
+              }
+              return fetchOriginal.call(this, input, init);
+            };
+          });
+          await beginCreate(page, additional);
+          expect(
+            await page.evaluate(
+              () =>
+                (window as typeof window & { preparedBeforeDispatch: boolean })
+                  .preparedBeforeDispatch,
+            ),
+          ).toBe(true);
+          expect(api.posts).toHaveLength(1);
+          await page.reload();
+          const recovery = page.getByRole("region", {
+            name: "Finance submission recovery",
+          });
+          await expect(recovery).toContainText(
+            "The original submission is unfinished.",
           );
-        }
-        return key === undefined
-          ? add.call(this, value)
-          : add.call(this, value, key);
-      };
-      const fetchOriginal = window.fetch;
-      window.fetch = function (input, init) {
-        if (
-          init?.method === "POST" &&
-          String(input).endsWith("/finance/ledgers")
-        ) {
-          const id = new Headers(init.headers).get("Idempotency-Key")!;
-          (
-            window as typeof window & { preparedBeforeDispatch: boolean }
-          ).preparedBeforeDispatch = committedKeys.has(id);
-        }
-        return fetchOriginal.call(this, input, init);
-      };
-    });
-    await beginCreate(page, additional);
-    expect(
-      await page.evaluate(
-        () =>
-          (window as typeof window & { preparedBeforeDispatch: boolean })
-            .preparedBeforeDispatch,
-      ),
-    ).toBe(true);
-    expect(api.posts).toHaveLength(1);
-    await page.reload();
-    const recovery = page.getByRole("region", {
-      name: "Finance submission recovery",
-    });
-    await expect(recovery).toContainText(
-      "The original submission is unfinished.",
+          expect(api.lookups).toBeGreaterThan(0);
+          expect(api.posts).toHaveLength(1);
+          await expect
+            .poll(() =>
+              page
+                .getByRole("link", { name: "Finance", exact: true })
+                .locator("span")
+                .evaluate((element) => getComputedStyle(element).opacity),
+            )
+            .toBe("1");
+          const violations = (
+            await new AxeBuilder({ page })
+              .withTags([
+                "wcag2a",
+                "wcag2aa",
+                "wcag21a",
+                "wcag21aa",
+                "wcag22aa",
+              ])
+              .analyze()
+          ).violations;
+          expect(violations).toEqual([]);
+          api.allowRetry();
+          const retry = recovery.getByRole("button", {
+            name: "Retry original submission",
+          });
+          await retry.focus();
+          await page.keyboard.press("Enter");
+          await expect(
+            recovery.getByRole("status", { name: "Ledger created: Household" }),
+          ).toBeVisible();
+          expect(api.posts[1]).toEqual(api.posts[0]);
+          await recovery.getByRole("link", { name: "Open Ledger" }).click();
+          await expect(
+            page.getByRole("button", { name: "Household", exact: true }),
+          ).toBeVisible();
+          const acknowledgement = recovery.getByRole("button", {
+            name: "Acknowledge outcome",
+          });
+          await expect(acknowledgement).toBeEnabled();
+          await acknowledgement.focus();
+          await page.keyboard.press("Enter");
+          await expect(
+            recovery.getByRole("status", { name: "Ledger created: Household" }),
+          ).toHaveCount(0);
+          await page.reload();
+          await expect(
+            page.getByRole("button", { name: "Household", exact: true }),
+          ).toBeVisible();
+          await expect(
+            recovery.getByRole("button", { name: "Retry original submission" }),
+          ).toHaveCount(0);
+          expect(api.posts).toHaveLength(2);
+          expect(errors).toEqual([]);
+        });
+      },
     );
-    expect(api.lookups).toBeGreaterThan(0);
-    expect(api.posts).toHaveLength(1);
-    await expect
-      .poll(() =>
-        page
-          .getByRole("link", { name: "Finance", exact: true })
-          .locator("span")
-          .evaluate((element) => getComputedStyle(element).opacity),
-      )
-      .toBe("1");
-    const violations = (
-      await new AxeBuilder({ page })
-        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-        .analyze()
-    ).violations;
-    expect(violations).toEqual([]);
-    await page.screenshot({
-      path: testInfo.outputPath("recovery-unknown.png"),
-      fullPage: true,
-    });
-    api.allowRetry();
-    const retry = recovery.getByRole("button", {
-      name: "Retry original submission",
-    });
-    await retry.focus();
-    await page.keyboard.press("Enter");
-    await expect(
-      recovery.getByRole("status", { name: "Ledger created: Household" }),
-    ).toBeVisible();
-    await page.screenshot({
-      path: testInfo.outputPath("recovery-created.png"),
-      fullPage: true,
-    });
-    expect(api.posts[1]).toEqual(api.posts[0]);
-    await recovery.getByRole("link", { name: "Open Ledger" }).click();
-    await expect(
-      page.getByRole("button", { name: "Household", exact: true }),
-    ).toBeVisible();
-    const acknowledgement = recovery.getByRole("button", {
-      name: "Acknowledge outcome",
-    });
-    await expect(acknowledgement).toBeEnabled();
-    await acknowledgement.focus();
-    await page.keyboard.press("Enter");
-    await expect(
-      recovery.getByRole("status", { name: "Ledger created: Household" }),
-    ).toHaveCount(0);
-    await page.reload();
-    await expect(
-      page.getByRole("button", { name: "Household", exact: true }),
-    ).toBeVisible();
-    await expect(
-      recovery.getByRole("button", { name: "Retry original submission" }),
-    ).toHaveCount(0);
-    expect(api.posts).toHaveLength(2);
-    expect(errors).toEqual([]);
-  });
-}
+  }
+});
 
 async function removeTestProfile(profile: string) {
   if (
@@ -365,142 +384,148 @@ test("recovers an unresolved Ledger across a persistent Chromium profile restart
   }
 });
 
-test("does not dispatch when an IndexedDB request succeeds but its preparation transaction aborts", async ({
-  page,
-  context,
+test("durable preparation failures: IndexedDB abort, page termination and incompatible command", async ({
+  browser,
 }) => {
-  const errors = captureErrors(page);
-  const api = await installApi(context, false);
-  await page.addInitScript(() => {
-    const add = IDBObjectStore.prototype.add;
-    IDBObjectStore.prototype.add = function (
-      value: unknown,
-      key?: IDBValidKey,
-    ) {
-      const request =
-        key === undefined ? add.call(this, value) : add.call(this, value, key);
-      if (this.name === "submissions")
-        request.addEventListener("success", () => this.transaction.abort());
-      return request;
-    };
-  });
-  await page.goto("/finance/accounts");
-  await page.getByRole("button", { name: "Create Ledger" }).click();
-  await expect(page.getByRole("alert")).toContainText(
-    "Browser storage write failed",
-  );
-  expect(api.posts).toHaveLength(0);
-  await page.reload();
-  await expect(
-    page.getByRole("button", { name: "Create Ledger" }),
-  ).toBeEnabled();
-  await expect(
-    page.getByRole("button", { name: "Retry original submission" }),
-  ).toHaveCount(0);
-  expect(errors).toEqual([]);
-});
-
-test("recovers durable preparation when its page terminates before transport dispatch", async ({
-  page,
-  context,
-}) => {
-  const errors = captureErrors(page);
-  const api = await installApi(context, false);
-  await page.addInitScript(() => {
-    const fetchOriginal = window.fetch;
-    window.fetch = function (input, init) {
-      if (
-        init?.method === "POST" &&
-        String(input).endsWith("/finance/ledgers")
-      ) {
-        (window as typeof window & { preparedKey: string }).preparedKey =
-          new Headers(init.headers).get("Idempotency-Key")!;
-        return new Promise<Response>(() => undefined);
-      }
-      return fetchOriginal.call(this, input, init);
-    };
-  });
-  await page.goto("/finance/accounts");
-  await page.getByRole("textbox", { name: "Ledger name" }).fill("Household");
-  await page.getByRole("button", { name: "Create Ledger" }).click();
-  await expect
-    .poll(() =>
-      page.evaluate(
-        () => (window as typeof window & { preparedKey?: string }).preparedKey,
-      ),
-    )
-    .toBeTruthy();
-  const originalKey = await page.evaluate(
-    () => (window as typeof window & { preparedKey: string }).preparedKey,
-  );
-  expect(api.posts).toHaveLength(0);
-  await page.close();
-  const resumed = await context.newPage();
-  const resumedErrors = captureErrors(resumed);
-  await resumed.goto("/finance/accounts");
-  await expect(
-    resumed.getByRole("region", { name: "Finance submission recovery" }),
-  ).toContainText("The original submission is unfinished.");
-  expect(api.posts).toHaveLength(0);
-  api.allowRetry();
-  await resumed
-    .getByRole("button", { name: "Retry original submission" })
-    .click();
-  await expect(
-    resumed.getByRole("status", { name: "Ledger created: Household" }),
-  ).toBeVisible();
-  expect(api.posts[0]).toMatchObject({
-    key: originalKey,
-    body: { name: "Household" },
-    version: "1",
-    owner: submissionTestUser.id,
-  });
-  expect([...errors, ...resumedErrors]).toEqual([]);
-});
-
-test("blocks incompatible stored commands without dispatching a persisted URL or erasing evidence", async ({
-  page,
-  context,
-}) => {
-  const errors = captureErrors(page);
-  const api = await installApi(context, false);
-  await beginCreate(page, false);
-  await page.evaluate(async () => {
-    await new Promise<void>((resolve, reject) => {
-      const open = indexedDB.open("core-console.finance.submissions", 1);
-      open.onerror = () => reject(open.error);
-      open.onsuccess = () => {
-        const db = open.result;
-        const tx = db.transaction("submissions", "readwrite");
-        const store = tx.objectStore("submissions");
-        const get = store.getAll();
-        get.onsuccess = () =>
-          store.put({
-            ...get.result[0],
-            localSchemaVersion: 99,
-            endpoint: "https://unsafe.example/create",
-          });
-        tx.oncomplete = () => {
-          db.close();
-          resolve();
+  await test.step("IndexedDB preparation abort", async () => {
+    await withIsolatedPage(browser, async (page, context) => {
+      const errors = captureErrors(page);
+      const api = await installApi(context, false);
+      await page.addInitScript(() => {
+        const add = IDBObjectStore.prototype.add;
+        IDBObjectStore.prototype.add = function (
+          value: unknown,
+          key?: IDBValidKey,
+        ) {
+          const request =
+            key === undefined
+              ? add.call(this, value)
+              : add.call(this, value, key);
+          if (this.name === "submissions")
+            request.addEventListener("success", () => this.transaction.abort());
+          return request;
         };
-        tx.onabort = () => {
-          db.close();
-          reject(tx.error);
-        };
-      };
+      });
+      await page.goto("/finance/accounts");
+      await page.getByRole("button", { name: "Create Ledger" }).click();
+      await expect(page.getByRole("alert")).toContainText(
+        "Browser storage write failed",
+      );
+      expect(api.posts).toHaveLength(0);
+      await page.reload();
+      await expect(
+        page.getByRole("button", { name: "Create Ledger" }),
+      ).toBeEnabled();
+      await expect(
+        page.getByRole("button", { name: "Retry original submission" }),
+      ).toHaveCount(0);
+      expect(errors).toEqual([]);
     });
   });
-  await page.reload();
-  await expect(page.getByRole("alert")).toContainText(
-    "incompatible or damaged",
-  );
-  await expect(
-    page.getByRole("button", { name: "Create Ledger" }),
-  ).toBeDisabled();
-  expect(api.posts).toHaveLength(1);
-  expect(api.lookups).toBe(0);
-  expect(errors).toEqual([]);
+
+  await test.step("page termination before transport dispatch", async () => {
+    await withIsolatedPage(browser, async (page, context) => {
+      const errors = captureErrors(page);
+      const api = await installApi(context, false);
+      await page.addInitScript(() => {
+        const fetchOriginal = window.fetch;
+        window.fetch = function (input, init) {
+          if (
+            init?.method === "POST" &&
+            String(input).endsWith("/finance/ledgers")
+          ) {
+            (window as typeof window & { preparedKey: string }).preparedKey =
+              new Headers(init.headers).get("Idempotency-Key")!;
+            return new Promise<Response>(() => undefined);
+          }
+          return fetchOriginal.call(this, input, init);
+        };
+      });
+      await page.goto("/finance/accounts");
+      await page
+        .getByRole("textbox", { name: "Ledger name" })
+        .fill("Household");
+      await page.getByRole("button", { name: "Create Ledger" }).click();
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () =>
+              (window as typeof window & { preparedKey?: string }).preparedKey,
+          ),
+        )
+        .toBeTruthy();
+      const originalKey = await page.evaluate(
+        () => (window as typeof window & { preparedKey: string }).preparedKey,
+      );
+      expect(api.posts).toHaveLength(0);
+      await page.close();
+      const resumed = await context.newPage();
+      const resumedErrors = captureErrors(resumed);
+      await resumed.goto("/finance/accounts");
+      await expect(
+        resumed.getByRole("region", { name: "Finance submission recovery" }),
+      ).toContainText("The original submission is unfinished.");
+      expect(api.posts).toHaveLength(0);
+      api.allowRetry();
+      await resumed
+        .getByRole("button", { name: "Retry original submission" })
+        .click();
+      await expect(
+        resumed.getByRole("status", { name: "Ledger created: Household" }),
+      ).toBeVisible();
+      expect(api.posts[0]).toMatchObject({
+        key: originalKey,
+        body: { name: "Household" },
+        version: "1",
+        owner: submissionTestUser.id,
+      });
+      expect([...errors, ...resumedErrors]).toEqual([]);
+    });
+  });
+
+  await test.step("incompatible stored command", async () => {
+    await withIsolatedPage(browser, async (page, context) => {
+      const errors = captureErrors(page);
+      const api = await installApi(context, false);
+      await beginCreate(page, false);
+      await page.evaluate(async () => {
+        await new Promise<void>((resolve, reject) => {
+          const open = indexedDB.open("core-console.finance.submissions", 1);
+          open.onerror = () => reject(open.error);
+          open.onsuccess = () => {
+            const db = open.result;
+            const tx = db.transaction("submissions", "readwrite");
+            const store = tx.objectStore("submissions");
+            const get = store.getAll();
+            get.onsuccess = () =>
+              store.put({
+                ...get.result[0],
+                localSchemaVersion: 99,
+                endpoint: "https://unsafe.example/create",
+              });
+            tx.oncomplete = () => {
+              db.close();
+              resolve();
+            };
+            tx.onabort = () => {
+              db.close();
+              reject(tx.error);
+            };
+          };
+        });
+      });
+      await page.reload();
+      await expect(page.getByRole("alert")).toContainText(
+        "incompatible or damaged",
+      );
+      await expect(
+        page.getByRole("button", { name: "Create Ledger" }),
+      ).toBeDisabled();
+      expect(api.posts).toHaveLength(1);
+      expect(api.lookups).toBe(0);
+      expect(errors).toEqual([]);
+    });
+  });
 });
 
 test("an acknowledged submission stays removed when a stale tab receives a delayed retry receipt", async ({

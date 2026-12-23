@@ -4,6 +4,7 @@ import {
   chromium,
   expect,
   test,
+  type Browser,
   type BrowserContext,
   type Page,
 } from "@playwright/test";
@@ -26,6 +27,8 @@ import {
   transactionTestDay,
 } from "../src/test/transaction-submission-fixtures.ts";
 
+const baseURL = "http://127.0.0.1:4173";
+
 function errorsFor(page: Page) {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -33,6 +36,18 @@ function errorsFor(page: Page) {
     if (message.type() === "error") errors.push(message.text());
   });
   return errors;
+}
+async function withIsolatedPage(
+  browser: Browser,
+  run: (page: Page, context: BrowserContext) => Promise<void>,
+) {
+  const context = await browser.newContext({ baseURL });
+  try {
+    const page = await context.newPage();
+    await run(page, context);
+  } finally {
+    await context.close();
+  }
 }
 async function stored(page: Page) {
   return page.evaluate(async () => {
@@ -241,181 +256,188 @@ async function create(
   return form;
 }
 
-test("aborted IndexedDB preparation sends no initial Adjustment POST", async ({
-  page,
-  context,
+test("reload and keyboard retry preserve exact adjustment inputs across origins and outcomes", async ({
+  browser,
 }) => {
-  const errors = errorsFor(page);
-  const api = await installApi(context, "noChange");
-  await context.addInitScript(() => {
-    const original = IDBObjectStore.prototype.add;
-    IDBObjectStore.prototype.add = function (...args) {
-      const request = original.apply(this, args);
-      this.transaction.abort();
-      return request;
-    };
-  });
-  const form = await create(page, "transactions", false);
-  await expect(form.getByRole("alert")).toContainText("浏览器存储写入失败");
-  expect(api.posts).toEqual([]);
-  expect(await stored(page)).toEqual([]);
-  expect(errors).toEqual([]);
+  for (const origin of ["transactions", "overview"] as const) {
+    for (const kind of ["created", "noChange"] as const) {
+      await test.step(`${origin} ${kind}`, async () => {
+        await withIsolatedPage(browser, async (page, context) => {
+          const errors = errorsFor(page);
+          const api = await installApi(context, kind);
+          const form = await create(page, origin);
+          expect(api.posts[0]).toMatchObject({
+            body: adjustmentTestBody,
+            owner: submissionTestUser.id,
+            version: "1",
+          });
+          await form.getByLabel("目标余额").fill("12.34");
+          await form
+            .getByLabel("备注", { exact: true })
+            .fill("New transient note");
+          await expect(
+            form.getByRole("button", { name: "记录 Balance Adjustment" }),
+          ).toBeDisabled();
+          await form.getByRole("button", { name: "取消" }).click();
+          await expect(form).not.toBeVisible();
+          const axe = await new AxeBuilder({ page })
+            .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+            .analyze();
+          expect(axe.violations).toEqual([]);
+          await page.reload();
+          await expect.poll(() => api.lookups).toBeGreaterThan(0);
+          expect(api.posts).toHaveLength(1);
+          expect((await stored(page))[0]!.body).toEqual(adjustmentTestBody);
+          api.allowRetry();
+          await expect(
+            page.getByRole("button", { name: "重试原始提交" }),
+          ).toBeEnabled();
+          await page.getByRole("button", { name: "重试原始提交" }).focus();
+          await page.keyboard.press("Enter");
+          await expect(
+            page.getByRole("status", {
+              name:
+                kind === "created"
+                  ? /^Balance Adjustment 已创建:/
+                  : /^Balance Adjustment 无需变更:/,
+            }),
+          ).toBeVisible();
+          await expect
+            .poll(async () => (await stored(page))[0]?.state)
+            .toBe("resolved");
+          expect(api.posts[1]).toEqual(api.posts[0]);
+          expect(api.detailReads).toBe(kind === "created" ? 1 : 0);
+          await page.getByRole("button", { name: "确认结果" }).click();
+          await expect.poll(() => stored(page)).toEqual([]);
+          expect(errors).toEqual([]);
+        });
+      });
+    }
+  }
 });
 
-for (const origin of ["transactions", "overview"] as const) {
-  for (const kind of ["created", "noChange"] as const) {
-    test(`${origin}: reload and keyboard retry preserve exact adjustment inputs for ${kind}`, async ({
-      page,
-      context,
-    }) => {
+test("adjustment edge cases: abort, completed noChange lookup and late completion focus", async ({
+  browser,
+}) => {
+  await test.step("aborted IndexedDB preparation", async () => {
+    await withIsolatedPage(browser, async (page, context) => {
       const errors = errorsFor(page);
-      const api = await installApi(context, kind);
-      const form = await create(page, origin);
-      expect(api.posts[0]).toMatchObject({
-        body: adjustmentTestBody,
-        owner: submissionTestUser.id,
-        version: "1",
+      const api = await installApi(context, "noChange");
+      await context.addInitScript(() => {
+        const original = IDBObjectStore.prototype.add;
+        IDBObjectStore.prototype.add = function (...args) {
+          const request = original.apply(this, args);
+          this.transaction.abort();
+          return request;
+        };
       });
-      await form.getByLabel("目标余额").fill("12.34");
-      await form.getByLabel("备注", { exact: true }).fill("New transient note");
-      await expect(
-        form.getByRole("button", { name: "记录 Balance Adjustment" }),
-      ).toBeDisabled();
-      await form.getByRole("button", { name: "取消" }).click();
-      await expect(form).not.toBeVisible();
-      const axe = await new AxeBuilder({ page })
-        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-        .analyze();
-      expect(axe.violations).toEqual([]);
-      await page.reload();
-      await expect.poll(() => api.lookups).toBeGreaterThan(0);
-      expect(api.posts).toHaveLength(1);
-      expect((await stored(page))[0]!.body).toEqual(adjustmentTestBody);
-      api.allowRetry();
-      await expect(
-        page.getByRole("button", { name: "重试原始提交" }),
-      ).toBeEnabled();
-      await page.getByRole("button", { name: "重试原始提交" }).focus();
-      await page.keyboard.press("Enter");
-      await expect(
-        page.getByRole("status", {
-          name:
-            kind === "created"
-              ? /^Balance Adjustment 已创建:/
-              : /^Balance Adjustment 无需变更:/,
-        }),
-      ).toBeVisible();
-      await expect
-        .poll(async () => (await stored(page))[0]?.state)
-        .toBe("resolved");
-      expect(api.posts[1]).toEqual(api.posts[0]);
-      expect(api.detailReads).toBe(kind === "created" ? 1 : 0);
-      if (origin === "transactions" && kind === "noChange")
-        await page.screenshot({
-          path: "test-results/t09-no-change-recovery.png",
-          fullPage: true,
-        });
-      await page.getByRole("button", { name: "确认结果" }).click();
-      await expect.poll(() => stored(page)).toEqual([]);
+      const form = await create(page, "transactions", false);
+      await expect(form.getByRole("alert")).toContainText("浏览器存储写入失败");
+      expect(api.posts).toEqual([]);
+      expect(await stored(page)).toEqual([]);
       expect(errors).toEqual([]);
     });
-  }
-}
-
-test("noChange lookup remains success after later balances change, without executing or reading a Transaction", async ({
-  page,
-  context,
-}) => {
-  const errors = errorsFor(page);
-  const api = await installApi(context, "noChange");
-  await create(page, "overview");
-  api.completeLookup();
-  await page.reload();
-  await expect(
-    page.getByRole("status", {
-      name: /^Balance Adjustment 无需变更:/,
-    }),
-  ).toBeVisible();
-  expect(api.posts).toHaveLength(1);
-  expect(api.detailReads).toBe(0);
-  expect((await stored(page))[0]!.body).toEqual(adjustmentTestBody);
-  expect(errors).toEqual([]);
-});
-
-test("late adjustment completion cannot close or focus a newer workflow", async ({
-  page,
-  context,
-}) => {
-  const errors = errorsFor(page);
-  const api = await installApi(context, "created");
-  api.allowRetry();
-  api.holdResponse();
-  await page.goto(`/finance/categories?ledger=${ledger.id}`);
-  await page.getByRole("link", { name: "Overview", exact: true }).click();
-  await page.getByRole("button", { name: "其他 Transaction 操作" }).click();
-  await page.getByRole("menuitem", { name: "Balance Adjustment" }).click();
-  const form = page.getByRole("dialog");
-  await form.getByLabel("目标余额").fill("-0.00");
-  await form.getByRole("button", { name: "记录 Balance Adjustment" }).click();
-  await expect.poll(() => api.posts.length).toBe(1);
-  await page.goBack();
-  await page.getByRole("link", { name: "Overview", exact: true }).click();
-  const quick = page.getByRole("form", { name: "快速记账" });
-  await quick.getByLabel("金额", { exact: true }).fill("19.99");
-  await quick.getByLabel("金额", { exact: true }).focus();
-  api.releaseResponse();
-  await expect(
-    page.getByRole("status", { name: /^Balance Adjustment 已创建:/ }),
-  ).toBeVisible();
-  await expect(quick.getByLabel("金额", { exact: true })).toHaveValue("19.99");
-  await expect(quick.getByLabel("金额", { exact: true })).toBeFocused();
-  expect(errors).toEqual([]);
-});
-
-for (const kind of ["created", "noChange"] as const) {
-  test(`persistent-profile restart recovers ${kind} through lookup only`, async () => {
-    const profile = await mkdtemp(join(tmpdir(), "core-console-t09-"));
-    if (
-      resolve(dirname(profile)) !== resolve(tmpdir()) ||
-      !basename(profile).startsWith("core-console-t09-")
-    )
-      throw new Error("Unexpected test profile cleanup path.");
-    let context: BrowserContext | undefined;
-    try {
-      context = await chromium.launchPersistentContext(profile, {
-        headless: true,
-        baseURL: "http://127.0.0.1:4173",
-      });
-      const api = await installApi(context, kind);
-      const page = context.pages()[0]!;
-      const errors = errorsFor(page);
-      await create(page, "transactions");
-      const original = (await stored(page))[0]!;
-      await context.close();
-      context = await chromium.launchPersistentContext(profile, {
-        headless: true,
-        baseURL: "http://127.0.0.1:4173",
-      });
-      const recovered = await installApi(context, kind);
-      recovered.completeLookup();
-      const restored = context.pages()[0]!;
-      const restoredErrors = errorsFor(restored);
-      await restored.goto(`/finance/categories?ledger=${otherLedger.id}`);
-      await expect(
-        restored.getByRole("button", { name: "确认结果" }),
-      ).toBeVisible();
-      expect((await stored(restored))[0]).toMatchObject({
-        submissionId: original.submissionId,
-        body: original.body,
-        state: "resolved",
-      });
-      expect(api.posts).toHaveLength(1);
-      expect(recovered.posts).toHaveLength(0);
-      expect(errors).toEqual([]);
-      expect(restoredErrors).toEqual([]);
-    } finally {
-      await context?.close();
-      await rm(profile, { recursive: true, force: true });
-    }
   });
-}
+
+  await test.step("noChange lookup after later balances change", async () => {
+    await withIsolatedPage(browser, async (page, context) => {
+      const errors = errorsFor(page);
+      const api = await installApi(context, "noChange");
+      await create(page, "overview");
+      api.completeLookup();
+      await page.reload();
+      await expect(
+        page.getByRole("status", {
+          name: /^Balance Adjustment 无需变更:/,
+        }),
+      ).toBeVisible();
+      expect(api.posts).toHaveLength(1);
+      expect(api.detailReads).toBe(0);
+      expect((await stored(page))[0]!.body).toEqual(adjustmentTestBody);
+      expect(errors).toEqual([]);
+    });
+  });
+
+  await test.step("late adjustment completion after navigation", async () => {
+    await withIsolatedPage(browser, async (page, context) => {
+      const errors = errorsFor(page);
+      const api = await installApi(context, "created");
+      api.allowRetry();
+      api.holdResponse();
+      await page.goto(`/finance/categories?ledger=${ledger.id}`);
+      await page.getByRole("link", { name: "Overview", exact: true }).click();
+      await page.getByRole("button", { name: "其他 Transaction 操作" }).click();
+      await page.getByRole("menuitem", { name: "Balance Adjustment" }).click();
+      const form = page.getByRole("dialog");
+      await form.getByLabel("目标余额").fill("-0.00");
+      await form
+        .getByRole("button", { name: "记录 Balance Adjustment" })
+        .click();
+      await expect.poll(() => api.posts.length).toBe(1);
+      await page.goBack();
+      await page.getByRole("link", { name: "Overview", exact: true }).click();
+      const quick = page.getByRole("form", { name: "快速记账" });
+      await quick.getByLabel("金额", { exact: true }).fill("19.99");
+      await quick.getByLabel("金额", { exact: true }).focus();
+      api.releaseResponse();
+      await expect(
+        page.getByRole("status", { name: /^Balance Adjustment 已创建:/ }),
+      ).toBeVisible();
+      await expect(quick.getByLabel("金额", { exact: true })).toHaveValue(
+        "19.99",
+      );
+      await expect(quick.getByLabel("金额", { exact: true })).toBeFocused();
+      expect(errors).toEqual([]);
+    });
+  });
+});
+
+test("persistent-profile restart recovers Adjustment outcomes through lookup only", async () => {
+  for (const kind of ["created", "noChange"] as const) {
+    await test.step(kind, async () => {
+      const profile = await mkdtemp(join(tmpdir(), "core-console-t09-"));
+      if (
+        resolve(dirname(profile)) !== resolve(tmpdir()) ||
+        !basename(profile).startsWith("core-console-t09-")
+      )
+        throw new Error("Unexpected test profile cleanup path.");
+      let context: BrowserContext | undefined;
+      try {
+        context = await chromium.launchPersistentContext(profile, {
+          headless: true,
+          baseURL,
+        });
+        const api = await installApi(context, kind);
+        const page = context.pages()[0]!;
+        const errors = errorsFor(page);
+        await create(page, "transactions");
+        const original = (await stored(page))[0]!;
+        await context.close();
+        context = await chromium.launchPersistentContext(profile, {
+          headless: true,
+          baseURL,
+        });
+        const recovered = await installApi(context, kind);
+        recovered.completeLookup();
+        const restored = context.pages()[0]!;
+        const restoredErrors = errorsFor(restored);
+        await restored.goto(`/finance/categories?ledger=${otherLedger.id}`);
+        await expect(
+          restored.getByRole("button", { name: "确认结果" }),
+        ).toBeVisible();
+        expect((await stored(restored))[0]).toMatchObject({
+          submissionId: original.submissionId,
+          body: original.body,
+          state: "resolved",
+        });
+        expect(api.posts).toHaveLength(1);
+        expect(recovered.posts).toHaveLength(0);
+        expect(errors).toEqual([]);
+        expect(restoredErrors).toEqual([]);
+      } finally {
+        await context?.close();
+        await rm(profile, { recursive: true, force: true });
+      }
+    });
+  }
+});

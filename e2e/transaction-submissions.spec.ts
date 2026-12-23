@@ -4,6 +4,7 @@ import {
   chromium,
   expect,
   test,
+  type Browser,
   type BrowserContext,
   type Page,
 } from "@playwright/test";
@@ -27,6 +28,7 @@ import {
   transactionTestOverview,
 } from "../src/test/transaction-submission-fixtures.ts";
 
+const baseURL = "http://127.0.0.1:4173";
 const entries = [
   { kind: "expense", origin: "quick" },
   { kind: "income", origin: "quick" },
@@ -64,6 +66,18 @@ function errorsFor(page: Page) {
     if (message.type() === "error") errors.push(message.text());
   });
   return errors;
+}
+async function withIsolatedPage(
+  browser: Browser,
+  run: (page: Page, context: BrowserContext) => Promise<void>,
+) {
+  const context = await browser.newContext({ baseURL });
+  try {
+    const page = await context.newPage();
+    await run(page, context);
+  } finally {
+    await context.close();
+  }
 }
 async function installApi(context: BrowserContext, entry: Entry) {
   const posts: {
@@ -252,62 +266,61 @@ async function stored(page: Page) {
     return records;
   });
 }
-for (const entry of entries) {
-  test(`${entry.origin} ${entry.kind}: reload retains identity and only explicit retry creates a request`, async ({
-    page,
-    context,
-  }) => {
-    const errors = errorsFor(page);
-    const api = await installApi(context, entry);
-    const form = await create(page, entry);
-    expect(api.posts[0]).toMatchObject({
-      body: transactionTestBody(entry.kind),
-      owner: submissionTestUser.id,
-      version: "1",
-    });
-    await form
-      .getByLabel(noteLabel(entry), { exact: true })
-      .fill("New transient note");
-    if (entry.origin !== "quick")
-      await form.getByRole("button", { name: cancelLabel(entry) }).click();
-    const violations = await new AxeBuilder({ page })
-      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-      .analyze();
-    expect(violations.violations).toEqual([]);
-    if (entry.origin === "quick" && entry.kind === "expense")
-      await page.screenshot({
-        path: "test-results/t07-recovery.png",
-        fullPage: true,
+
+test("reload retains identity and only explicit retry creates a request across Transaction origins and kinds", async ({
+  browser,
+}) => {
+  for (const entry of entries) {
+    await test.step(`${entry.origin} ${entry.kind}`, async () => {
+      await withIsolatedPage(browser, async (page, context) => {
+        const errors = errorsFor(page);
+        const api = await installApi(context, entry);
+        const form = await create(page, entry);
+        expect(api.posts[0]).toMatchObject({
+          body: transactionTestBody(entry.kind),
+          owner: submissionTestUser.id,
+          version: "1",
+        });
+        await form
+          .getByLabel(noteLabel(entry), { exact: true })
+          .fill("New transient note");
+        if (entry.origin !== "quick")
+          await form.getByRole("button", { name: cancelLabel(entry) }).click();
+        const violations = await new AxeBuilder({ page })
+          .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+          .analyze();
+        expect(violations.violations).toEqual([]);
+        await page.reload();
+        await expect.poll(() => api.lookups).toBeGreaterThan(0);
+        expect(api.posts).toHaveLength(1);
+        expect((await stored(page))[0]!.body).toEqual(
+          transactionTestBody(entry.kind),
+        );
+        api.allowRetry();
+        await page
+          .getByRole("button", {
+            name: retryLabel(entry),
+          })
+          .focus();
+        await page.keyboard.press("Enter");
+        await expect(
+          page.getByRole("status", {
+            name: createdStatus(entry),
+          }),
+        ).toBeVisible();
+        expect(api.posts).toHaveLength(2);
+        expect(api.posts[1]).toEqual(api.posts[0]);
+        await page
+          .getByRole("button", {
+            name: acknowledgeLabel(entry),
+          })
+          .click();
+        await expect.poll(() => stored(page)).toEqual([]);
+        expect(errors).toEqual([]);
       });
-    await page.reload();
-    await expect.poll(() => api.lookups).toBeGreaterThan(0);
-    expect(api.posts).toHaveLength(1);
-    expect((await stored(page))[0]!.body).toEqual(
-      transactionTestBody(entry.kind),
-    );
-    api.allowRetry();
-    await page
-      .getByRole("button", {
-        name: retryLabel(entry),
-      })
-      .focus();
-    await page.keyboard.press("Enter");
-    await expect(
-      page.getByRole("status", {
-        name: createdStatus(entry),
-      }),
-    ).toBeVisible();
-    expect(api.posts).toHaveLength(2);
-    expect(api.posts[1]).toEqual(api.posts[0]);
-    await page
-      .getByRole("button", {
-        name: acknowledgeLabel(entry),
-      })
-      .click();
-    await expect.poll(() => stored(page)).toEqual([]);
-    expect(errors).toEqual([]);
-  });
-}
+    });
+  }
+});
 
 test("a receipt stays resolved through resource refresh failure and simultaneous tab acknowledgement", async ({
   page,
@@ -358,149 +371,158 @@ test("a receipt stays resolved through resource refresh failure and simultaneous
   expect(siblingErrors).toEqual([]);
 });
 
-for (const entry of [entries[0]!, entries[3]!, entries[5]!]) {
-  test(`${entry.kind}: persistent Chromium profile restart retains the immutable command`, async () => {
-    const profile = await mkdtemp(
-      join(tmpdir(), "core-console-transactions-t07-"),
-    );
-    if (
-      resolve(dirname(profile)) !== resolve(tmpdir()) ||
-      !basename(profile).startsWith("core-console-transactions-t07-")
-    )
-      throw new Error("Unexpected test profile cleanup path.");
-    let context: BrowserContext | undefined;
-    try {
-      context = await chromium.launchPersistentContext(profile, {
-        headless: true,
-        baseURL: "http://127.0.0.1:4173",
-      });
-      const api = await installApi(context, entry);
-      const page = context.pages()[0]!;
+test("abort, late original response and delayed sibling acknowledgement preserve focus and storage safety", async ({
+  browser,
+}) => {
+  await test.step("IndexedDB preparation abort", async () => {
+    await withIsolatedPage(browser, async (page, context) => {
       const errors = errorsFor(page);
-      await create(page, entry);
-      const original = api.posts[0];
-      expect(errors).toEqual([]);
-      await context.close();
-      context = await chromium.launchPersistentContext(profile, {
-        headless: true,
-        baseURL: "http://127.0.0.1:4173",
+      const api = await installApi(context, entries[0]!);
+      await context.addInitScript(() => {
+        const originalAdd = IDBObjectStore.prototype.add;
+        IDBObjectStore.prototype.add = function (...args) {
+          const request = originalAdd.apply(this, args);
+          this.transaction.abort();
+          return request;
+        };
       });
-      const restarted = await installApi(context, entry);
-      const next = context.pages()[0]!;
-      const nextErrors = errorsFor(next);
-      await next.goto(`/finance/accounts?ledger=${otherLedger.id}`);
-      await expect.poll(() => restarted.lookups).toBeGreaterThan(0);
-      expect(restarted.posts).toEqual([]);
-      restarted.allowRetry();
-      await next
-        .getByRole("button", {
-          name: retryLabel(entry),
-        })
+      // Fill through the same keyboard-first flow; its expected result is storage failure.
+      await page.goto(
+        `/finance/overview?ledger=${ledger.id}&month=2026-10&date=${date}`,
+      );
+      const form = page.getByRole("form", { name: "快速记账" });
+      await form.getByLabel("金额", { exact: true }).fill("12.34");
+      await form.getByRole("button", { name: "记录支出" }).click();
+      await expect(form.getByRole("alert")).toContainText("浏览器存储写入失败");
+      expect(api.posts).toEqual([]);
+      expect(await stored(page)).toEqual([]);
+      expect(errors).toEqual([]);
+    });
+  });
+
+  await test.step("late original create response after navigation", async () => {
+    await withIsolatedPage(browser, async (page, context) => {
+      const errors = errorsFor(page);
+      const api = await installApi(context, entries[0]!);
+      api.allowRetry();
+      api.holdReplay();
+      await create(page, entries[0]!, false);
+      await expect.poll(() => api.posts.length).toBe(1);
+      await page
+        .getByRole("link", { name: "Transactions", exact: true })
         .click();
       await expect(
-        next.getByRole("status", {
-          name: createdStatus(entry),
-        }),
+        page.getByRole("heading", { name: "Transactions", exact: true }),
       ).toBeVisible();
-      expect(restarted.posts[0]).toEqual(original);
-      expect(nextErrors).toEqual([]);
-    } finally {
-      await context?.close();
-      await rm(profile, { recursive: true, force: true });
-    }
+      await page.getByRole("link", { name: "Overview", exact: true }).click();
+      const next = page.getByRole("form", { name: "快速记账" });
+      await next.getByLabel("金额", { exact: true }).fill("77.77");
+      const note = next.getByLabel("备注", { exact: true });
+      await note.fill("New workflow draft");
+      await note.focus();
+      api.releaseReplay();
+      await expect(
+        page.getByRole("status", { name: /^Transaction 已创建:/ }),
+      ).toBeVisible();
+      await expect
+        .poll(async () => (await stored(page))[0]?.state)
+        .toBe("resolved");
+      await expect(next.getByLabel("金额", { exact: true })).toHaveValue(
+        "77.77",
+      );
+      await expect(note).toHaveValue("New workflow draft");
+      await expect(note).toBeFocused();
+      await expect(page).toHaveURL(/\/finance\/overview/);
+      expect(api.posts).toHaveLength(1);
+      expect(api.posts[0]!.body).toEqual(transactionTestBody("expense"));
+      expect(errors).toEqual([]);
+    });
   });
-}
 
-test("acknowledgement in another tab cannot be undone by a delayed retry response", async ({
-  page,
-  context,
-}) => {
-  const entry = entries[0]!;
-  const errors = errorsFor(page);
-  const api = await installApi(context, entry);
-  await create(page, entry);
-  const sibling = await context.newPage();
-  const siblingErrors = errorsFor(sibling);
-  await sibling.goto(`/finance/accounts?ledger=${ledger.id}`);
-  await expect(sibling.getByRole("button", { name: "查询结果" })).toBeEnabled();
-  api.allowRetry();
-  api.holdReplay();
-  await page.getByRole("button", { name: "重试原始提交" }).click();
-  await expect.poll(() => api.posts.length).toBe(2);
-  api.completeLookup();
-  await sibling.getByRole("button", { name: "查询结果" }).click();
-  await sibling.getByRole("button", { name: "确认结果" }).click();
-  await expect.poll(() => stored(sibling)).toEqual([]);
-  api.releaseReplay();
-  await expect(
-    page.getByRole("status", { name: /^Transaction 已创建:/ }),
-  ).toHaveCount(0);
-  await page.reload();
-  await expect.poll(() => stored(page)).toEqual([]);
-  expect(api.posts).toHaveLength(2);
-  expect(errors).toEqual([]);
-  expect(siblingErrors).toEqual([]);
+  await test.step("delayed sibling retry response after acknowledgement", async () => {
+    await withIsolatedPage(browser, async (page, context) => {
+      const entry = entries[0]!;
+      const errors = errorsFor(page);
+      const api = await installApi(context, entry);
+      await create(page, entry);
+      const sibling = await context.newPage();
+      const siblingErrors = errorsFor(sibling);
+      await sibling.goto(`/finance/accounts?ledger=${ledger.id}`);
+      await expect(
+        sibling.getByRole("button", { name: "查询结果" }),
+      ).toBeEnabled();
+      api.allowRetry();
+      api.holdReplay();
+      await page.getByRole("button", { name: "重试原始提交" }).click();
+      await expect.poll(() => api.posts.length).toBe(2);
+      api.completeLookup();
+      await sibling.getByRole("button", { name: "查询结果" }).click();
+      await sibling.getByRole("button", { name: "确认结果" }).click();
+      await expect.poll(() => stored(sibling)).toEqual([]);
+      api.releaseReplay();
+      await expect(
+        page.getByRole("status", { name: /^Transaction 已创建:/ }),
+      ).toHaveCount(0);
+      await page.reload();
+      await expect.poll(() => stored(page)).toEqual([]);
+      expect(api.posts).toHaveLength(2);
+      expect(errors).toEqual([]);
+      expect(siblingErrors).toEqual([]);
+    });
+  });
 });
 
-test("IndexedDB preparation abort prevents the initial Transaction POST", async ({
-  page,
-  context,
-}) => {
-  const errors = errorsFor(page);
-  const api = await installApi(context, entries[0]!);
-  await context.addInitScript(() => {
-    const originalAdd = IDBObjectStore.prototype.add;
-    IDBObjectStore.prototype.add = function (...args) {
-      const request = originalAdd.apply(this, args);
-      this.transaction.abort();
-      return request;
-    };
-  });
-  // Fill through the same keyboard-first flow; its expected result is storage failure.
-  await page.goto(
-    `/finance/overview?ledger=${ledger.id}&month=2026-10&date=${date}`,
-  );
-  const form = page.getByRole("form", { name: "快速记账" });
-  await form.getByLabel("金额", { exact: true }).fill("12.34");
-  await form.getByRole("button", { name: "记录支出" }).click();
-  await expect(form.getByRole("alert")).toContainText("浏览器存储写入失败");
-  expect(api.posts).toEqual([]);
-  expect(await stored(page)).toEqual([]);
-  expect(errors).toEqual([]);
-});
-
-test("a late original create response cannot reset or focus a new workflow after navigation", async ({
-  page,
-  context,
-}) => {
-  const errors = errorsFor(page);
-  const api = await installApi(context, entries[0]!);
-  api.allowRetry();
-  api.holdReplay();
-  await create(page, entries[0]!, false);
-  await expect.poll(() => api.posts.length).toBe(1);
-  await page.getByRole("link", { name: "Transactions", exact: true }).click();
-  await expect(
-    page.getByRole("heading", { name: "Transactions", exact: true }),
-  ).toBeVisible();
-  await page.getByRole("link", { name: "Overview", exact: true }).click();
-  const next = page.getByRole("form", { name: "快速记账" });
-  await next.getByLabel("金额", { exact: true }).fill("77.77");
-  const note = next.getByLabel("备注", { exact: true });
-  await note.fill("New workflow draft");
-  await note.focus();
-  api.releaseReplay();
-  await expect(
-    page.getByRole("status", { name: /^Transaction 已创建:/ }),
-  ).toBeVisible();
-  await expect
-    .poll(async () => (await stored(page))[0]?.state)
-    .toBe("resolved");
-  await expect(next.getByLabel("金额", { exact: true })).toHaveValue("77.77");
-  await expect(note).toHaveValue("New workflow draft");
-  await expect(note).toBeFocused();
-  await expect(page).toHaveURL(/\/finance\/overview/);
-  expect(api.posts).toHaveLength(1);
-  expect(api.posts[0]!.body).toEqual(transactionTestBody("expense"));
-  expect(errors).toEqual([]);
+test("persistent Chromium profile restart retains the immutable Transaction command", async () => {
+  for (const entry of [entries[0]!, entries[3]!, entries[5]!]) {
+    await test.step(`${entry.kind}`, async () => {
+      const profile = await mkdtemp(
+        join(tmpdir(), "core-console-transactions-t07-"),
+      );
+      if (
+        resolve(dirname(profile)) !== resolve(tmpdir()) ||
+        !basename(profile).startsWith("core-console-transactions-t07-")
+      )
+        throw new Error("Unexpected test profile cleanup path.");
+      let context: BrowserContext | undefined;
+      try {
+        context = await chromium.launchPersistentContext(profile, {
+          headless: true,
+          baseURL,
+        });
+        const api = await installApi(context, entry);
+        const page = context.pages()[0]!;
+        const errors = errorsFor(page);
+        await create(page, entry);
+        const original = api.posts[0];
+        expect(errors).toEqual([]);
+        await context.close();
+        context = await chromium.launchPersistentContext(profile, {
+          headless: true,
+          baseURL,
+        });
+        const restarted = await installApi(context, entry);
+        const next = context.pages()[0]!;
+        const nextErrors = errorsFor(next);
+        await next.goto(`/finance/accounts?ledger=${otherLedger.id}`);
+        await expect.poll(() => restarted.lookups).toBeGreaterThan(0);
+        expect(restarted.posts).toEqual([]);
+        restarted.allowRetry();
+        await next
+          .getByRole("button", {
+            name: retryLabel(entry),
+          })
+          .click();
+        await expect(
+          next.getByRole("status", {
+            name: createdStatus(entry),
+          }),
+        ).toBeVisible();
+        expect(restarted.posts[0]).toEqual(original);
+        expect(nextErrors).toEqual([]);
+      } finally {
+        await context?.close();
+        await rm(profile, { recursive: true, force: true });
+      }
+    });
+  }
 });
