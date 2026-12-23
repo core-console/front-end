@@ -298,7 +298,7 @@ test("carries a new Ledger through setup, four entries, history, detail, and nav
   await expect(page).toHaveURL(new RegExp(`ledger=${financeLedgers[0]!.id}`));
   await page.getByRole("link", { name: "Accounts", exact: true }).click();
   for (const account of [financeAccounts[0]!, financeAccounts[2]!]) {
-    await page.getByRole("button", { name: "Create account" }).click();
+    await page.getByRole("button", { name: "新建 Account" }).click();
     const dialog = page.getByRole("dialog", { name: "Create account" });
     await dialog
       .getByRole("textbox", { name: "Account name" })

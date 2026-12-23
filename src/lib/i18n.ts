@@ -844,6 +844,93 @@ export const messages = {
         failed: "无法删除此 {transaction}，请重试。",
       },
     },
+    accounts: {
+      // Stable contextual identity: the full Account ID is included only when
+      // the name alone is ambiguous, so labels never depend on row order.
+      identity: (name: string, id: string): LocalizedMessage =>
+        localizedValue("{{name}}（{account} ID {{id}}）", { id, name }),
+      identityId: (id: string): LocalizedMessage =>
+        localizedValue("{account} ID {{id}}", { id }),
+      ledgerAccounts: (ledgerName: string): LocalizedMessage =>
+        localizedValue("{{name}} {ledger} 中的 {accounts}", {
+          name: ledgerName,
+        }),
+      create: "新建 {account}",
+      loading: {
+        label: "正在加载 {accounts}",
+        text: "正在加载 {accounts}…",
+      },
+      loadError: "无法加载 {accounts}，请重试。",
+      retry: "重试",
+      unavailable: {
+        title: "{account} 变更暂不可用",
+        description: "没有可用于新建或编辑 {account} 的受支持币种。",
+      },
+      empty: {
+        title: "尚无 {account}",
+        description: "创建 {account} 后即可开始跟踪此 {ledger} 中的头寸。",
+      },
+      noActive: {
+        title: "没有启用的 {account}",
+        description: "已归档头寸仍属于此 {ledger}。",
+      },
+      lifecycle: {
+        active: "启用的 {account}",
+        archived: "已归档的 {account}",
+      },
+      nature: {
+        asset: "资产",
+        liability: "负债",
+      },
+      columns: {
+        account: "{account}",
+        currentBalance: "当前余额",
+        openingBalance: "期初余额",
+        trackingStart: "跟踪起始日期",
+        status: "状态",
+        actions: "操作",
+      },
+      details: {
+        currentBalance: "当前余额",
+        openingBalance: "期初余额",
+        trackingStart: "跟踪起始日期",
+        status: "状态",
+        active: "启用",
+        archived: "已归档",
+      },
+      actions: {
+        edit: "编辑",
+        editFor: (label: string): LocalizedMessage =>
+          localizedValue("编辑 {{label}}", { label }),
+        actionsFor: (label: string): LocalizedMessage =>
+          localizedValue("{account} 操作：{{label}}", { label }),
+        menuLabel: "{account} 操作",
+        correct: "更正 {account} 性质或币种",
+        correctFor: (label: string): LocalizedMessage =>
+          localizedValue("更正 {account} 性质或币种：{{label}}", { label }),
+        viewTransactions: "查看 {transactions}",
+        viewTransactionsFor: (label: string): LocalizedMessage =>
+          localizedValue("查看 {transactions}：{{label}}", { label }),
+        archive: "归档 {account}",
+        archiveFor: (label: string): LocalizedMessage =>
+          localizedValue("归档 {account}：{{label}}", { label }),
+        unarchive: "取消归档 {account}",
+        unarchiveFor: (label: string): LocalizedMessage =>
+          localizedValue("取消归档 {account}：{{label}}", { label }),
+      },
+      feedback: {
+        archived: (label: string): LocalizedMessage =>
+          localizedValue("已归档 {{label}}。", { label }),
+        unarchived: (label: string): LocalizedMessage =>
+          localizedValue("已取消归档 {{label}}。", { label }),
+        created: (label: string): LocalizedMessage =>
+          localizedValue("已创建 {{label}}。", { label }),
+        updated: (label: string): LocalizedMessage =>
+          localizedValue("已更新 {{label}}。", { label }),
+        corrected: (label: string): LocalizedMessage =>
+          localizedValue("已更正 {{label}}。", { label }),
+      },
+    },
     quickEntry: {
       title: "快速记账",
       kind: "记账类型",
@@ -885,15 +972,6 @@ export const messages = {
       refreshingReferences: "正在刷新快速记账所需数据…",
       referenceRefreshFailed: "无法刷新快速记账所需数据。草稿已保留。",
       retryReferences: "重试加载快速记账数据",
-      accountIdentity: (
-        name: string,
-        status: "active" | "archived",
-        nature: "asset" | "liability",
-        currency: string,
-        position: number,
-        count: number,
-      ) =>
-        `${name}，${status === "active" ? "启用" : "已归档"}，${nature === "asset" ? "资产" : "负债"}，${currency}，第 ${position} 个，共 ${count} 个`,
       categoryIdentity: (name: string, id: string) =>
         `${name}，Category 标识 ${id}`,
       validation: {

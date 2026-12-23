@@ -112,10 +112,13 @@ remain offline and never regenerate API code implicitly.
 ## Localization
 
 The default UI language is Simplified Chinese (`zh-CN`). The catalog covers the
-shell, navigation, Home, route-error feedback, and Finance Overview/Transactions
+shell, navigation, Home, route-error feedback, Finance Overview/Transactions
 (Quick Entry, filters, detail, ordinary dialogs, Internal Transfer, Balance
-Adjustment, dependencies, and localized recovered submission feedback). Users
-and Accounts, Categories, Participants, Advances, and Repayments remain English.
+Adjustment, dependencies, and localized recovered submission feedback), and the
+Accounts list surface (lifecycle/Nature groups, row details, menu actions,
+empty/loading/error states, and zh-CN dates). Accounts dialogs and problem
+feedback still await UI-03B; Users, Categories, Participants, Advances, and
+Repayments remain English.
 
 Use the typed `messages` catalog in `src/lib/i18n.ts` for copy, accessible names,
 and tooltips; keep complete sentences and parameterized messages in the catalog.
@@ -134,6 +137,14 @@ are UI wording rules, not backend-owned domain meanings.
 operations plus 7 core operations (current user, Users, hello-world). Generated
 Fetch, Query, Zod, MSW, and Faker output lives under `src/api/generated/`, and
 `pnpm api:check` verifies snapshot and output reproducibility.
+
+The Accounts list renders complete Account names across viewports, keeps each
+amount and currency together on one line, identifies duplicate names with a
+stable Account ID (full UUID in accessible names, titles, and the Actions menu
+header) instead of order-based numbering, and localizes its list surface to
+`zh-CN`. `View transactions` keeps the exact `account_id` filter addressable,
+focuses the Transactions heading after the jump, and preserves the existing
+detail-return focus convention.
 
 All eight Finance routes are implemented: `/finance/overview`,
 `/finance/transactions`, `/finance/transactions/:transactionId`,

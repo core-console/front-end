@@ -88,11 +88,11 @@ describe("Finance Accounts destination", () => {
 
     const active = await screen.findByRole(
       "region",
-      { name: "Active Accounts" },
+      { name: "启用的 Account" },
       { timeout: 5_000 },
     );
     const archived = screen.getByRole("region", {
-      name: "Archived Accounts",
+      name: "已归档的 Account",
     });
 
     expect(
@@ -110,18 +110,89 @@ describe("Finance Accounts destination", () => {
     expect(
       within(archived).getByText("9,007,199,254,740,993 JPY"),
     ).toBeVisible();
-    expect(within(archived).getByText("Archived")).toBeVisible();
+    expect(within(archived).getByText("已归档")).toBeVisible();
   });
 
-  it("gives duplicate Account names unique contextual action names", async () => {
+  it("renders full wrapped Account names, single-unit Money, and zh-CN list copy with language boundaries", async () => {
+    const longName =
+      "Treasury operating reserve for regional settlement, payroll clearing and liquidity buffer — Desk 01";
+    const longAccount = {
+      ...accounts[2]!,
+      currentBalance: {
+        amount: "12345678901234567890.12",
+        currency: "CNY",
+      },
+      name: longName,
+      trackingStartDate: "2024-03-15",
+    } satisfies AccountResponse;
+    server.use(
+      getListFinanceLedgersMockHandler([ledger]),
+      getListFinanceCurrenciesMockHandler([{ code: "CNY", minorUnit: 2 }]),
+      getListFinanceAccountsMockHandler([longAccount]),
+    );
+
+    renderRoute(`/finance/accounts?ledger=${ledger.id}`);
+
+    const active = await screen.findByRole(
+      "region",
+      { name: "启用的 Account" },
+      { timeout: 5_000 },
+    );
+    expect(active.closest("[lang]")).toHaveAttribute("lang", "zh-CN");
+    expect(
+      screen.getByText(
+        (_, element) =>
+          element?.tagName === "P" &&
+          element.textContent === "Personal Ledger 中的 Accounts",
+      ),
+    ).toBeVisible();
+    expect(
+      within(active).getByRole("heading", { level: 3, name: "资产" }),
+    ).toBeVisible();
+    const row = within(active).getByRole("article", { name: longName });
+    expect(row).toHaveAttribute("data-account-id", longAccount.id);
+    const name = within(row).getByRole("heading", {
+      level: 4,
+      name: longName,
+    });
+    expect(name).toHaveTextContent(longName);
+    expect(name).not.toHaveClass("truncate");
+    expect(name.className).toContain("[overflow-wrap:anywhere]");
+    expect(name).toHaveAttribute("title", `Account ID ${longAccount.id}`);
+    const currentBalance = within(row).getByText(
+      "12,345,678,901,234,567,890.12 CNY",
+    );
+    expect(currentBalance).toHaveClass("whitespace-nowrap");
+    expect(within(row).getByText("2024年3月15日")).toBeVisible();
+    expect(row.querySelector("time")).toHaveAttribute("dateTime", "2024-03-15");
+    expect(within(row).getByText("启用")).toBeVisible();
+    const lifecycleHeading = within(active).getByRole("heading", {
+      level: 2,
+      name: "启用的 Account",
+    });
+    const glossaryTerm = within(lifecycleHeading).getByText("Account", {
+      selector: 'span[lang="en"]',
+    });
+    expect(glossaryTerm).toBeVisible();
+    expect(screen.getByRole("button", { name: "新建 Account" })).toBeEnabled();
+    expect(document.body).not.toHaveTextContent(
+      /Active Accounts|Archived Accounts|Create account/,
+    );
+  });
+
+  it("gives duplicate Account names stable Account ID identity without order-based numbering", async () => {
+    const firstId = accounts[2]!.id;
+    const secondId = "66666666-6666-4666-8666-666666666666";
     const duplicateAccounts = [
       { ...accounts[2]!, name: "Shared" },
       {
         ...accounts[2]!,
-        id: "66666666-6666-4666-8666-666666666666",
+        id: secondId,
         name: "Shared",
       },
     ] satisfies AccountResponse[];
+    const firstLabel = `Shared（Account ID ${firstId}）`;
+    const secondLabel = `Shared（Account ID ${secondId}）`;
     server.use(
       getListFinanceLedgersMockHandler([ledger]),
       getListFinanceCurrenciesMockHandler([
@@ -136,42 +207,65 @@ describe("Finance Accounts destination", () => {
 
     const firstActions = await screen.findByRole(
       "button",
-      { name: "Actions for Shared, active asset in CNY, 1 of 2" },
+      { name: `Account 操作：${firstLabel}` },
       { timeout: 5_000 },
     );
     const secondActions = screen.getByRole("button", {
-      name: "Actions for Shared, active asset in CNY, 2 of 2",
+      name: `Account 操作：${secondLabel}`,
     });
     expect(firstActions).toBeVisible();
     expect(secondActions).toBeVisible();
     expect(
       screen.getByRole("button", {
-        name: "Edit Shared, active asset in CNY, 1 of 2",
+        name: `编辑 ${firstLabel}`,
       }),
     ).toBeVisible();
     expect(
       screen.getByRole("button", {
-        name: "Edit Shared, active asset in CNY, 2 of 2",
+        name: `编辑 ${secondLabel}`,
       }),
     ).toBeVisible();
+
+    const firstRow = screen.getByRole("article", { name: firstLabel });
+    const secondRow = screen.getByRole("article", { name: secondLabel });
+    expect(firstRow).toHaveTextContent("Shared");
+    expect(firstRow).toHaveTextContent("Account ID 44444444");
+    expect(secondRow).toHaveTextContent("Account ID 66666666");
+    expect(firstRow.querySelector("h4")).toHaveAttribute(
+      "title",
+      `Account ID ${firstId}`,
+    );
+    expect(secondRow.querySelector("h4")).toHaveAttribute(
+      "title",
+      `Account ID ${secondId}`,
+    );
+    expect(document.body).not.toHaveTextContent(/of 2|第 \d+ 个/);
 
     await user.click(secondActions);
+    const menu = await screen.findByRole("menu");
+    expect(menu).toHaveTextContent(`Account ID ${secondId}`);
+    expect(menu).toHaveTextContent("Shared");
     expect(
-      await screen.findByRole("menuitem", {
-        name: "Archive Shared, active asset in CNY, 2 of 2",
+      screen.getByRole("menuitem", {
+        name: `归档 Account：${secondLabel}`,
       }),
     ).toBeVisible();
+    expect(document.body).not.toHaveTextContent(/of 2|第 \d+ 个/);
   });
 
-  it("keeps same-name Account identity inside archive and correction workflows", async () => {
+  it("keeps stable same-name Account identity inside archive and correction workflows", async () => {
+    const firstId = accounts[2]!.id;
+    const secondId = "66666666-6666-4666-8666-666666666666";
     const duplicateAccounts = [
       { ...accounts[2]!, name: "Shared" },
       {
         ...accounts[2]!,
-        id: "66666666-6666-4666-8666-666666666666",
+        id: secondId,
         name: "Shared",
       },
     ] satisfies AccountResponse[];
+    const firstLabel = `Shared（Account ID ${firstId}）`;
+    const secondLabel = `Shared（Account ID ${secondId}）`;
     server.use(
       getListFinanceLedgersMockHandler([ledger]),
       getListFinanceCurrenciesMockHandler([
@@ -187,23 +281,21 @@ describe("Finance Accounts destination", () => {
     await user.click(
       await screen.findByRole(
         "button",
-        { name: "Actions for Shared, active asset in CNY, 2 of 2" },
+        { name: `Account 操作：${secondLabel}` },
         { timeout: 5_000 },
       ),
     );
     await user.click(
       await screen.findByRole("menuitem", {
-        name: "Archive Shared, active asset in CNY, 2 of 2",
+        name: `归档 Account：${secondLabel}`,
       }),
     );
     const confirmation = screen.getByRole("alertdialog", {
-      name: "Archive Shared, active asset in CNY, 2 of 2?",
+      name: `Archive ${secondLabel}?`,
     });
-    expect(confirmation).toHaveTextContent(
-      "Shared, active asset in CNY, 2 of 2",
-    );
+    expect(confirmation).toHaveTextContent(secondLabel);
     expect(confirmation).toHaveAccessibleDescription(
-      /Shared, active asset in CNY, 2 of 2/,
+      new RegExp(`Shared（Account ID ${secondId}）`),
     );
     await user.click(
       within(confirmation).getByRole("button", { name: "Cancel" }),
@@ -211,23 +303,23 @@ describe("Finance Accounts destination", () => {
 
     await user.click(
       screen.getByRole("button", {
-        name: "Actions for Shared, active asset in CNY, 1 of 2",
+        name: `Account 操作：${firstLabel}`,
       }),
     );
     await user.click(
       await screen.findByRole("menuitem", {
-        name: "Correct nature or currency for Shared, active asset in CNY, 1 of 2",
+        name: `更正 Account 性质或币种：${firstLabel}`,
       }),
     );
     const correction = screen.getByRole("dialog", {
       name: "Correct nature or currency",
     });
-    expect(correction).toHaveTextContent(
-      "Target Account: Shared, active asset in CNY, 1 of 2",
-    );
+    expect(correction).toHaveTextContent(`Target Account: ${firstLabel}`);
     expect(correction).toHaveAccessibleDescription(
-      /Shared, active asset in CNY, 1 of 2/,
+      new RegExp(`Shared（Account ID ${firstId}）`),
     );
+    expect(confirmation).not.toHaveTextContent(/of 2/);
+    expect(correction).not.toHaveTextContent(/of 2/);
   });
 
   it("invites creation without rendering lifecycle sections when no Accounts exist", async () => {
@@ -243,27 +335,22 @@ describe("Finance Accounts destination", () => {
 
     renderRoute(`/finance/accounts?ledger=${ledger.id}`);
 
+    const emptyHeading = await screen.findByRole(
+      "heading",
+      { name: "尚无 Account" },
+      { timeout: 5_000 },
+    );
+    expect(emptyHeading).toBeVisible();
+    expect(emptyHeading.closest('[data-slot="empty"]')).toHaveTextContent(
+      "创建 Account 后即可开始跟踪此 Ledger 中的头寸。",
+    );
     expect(
-      await screen.findByRole(
-        "heading",
-        { name: "No Accounts yet" },
-        { timeout: 5_000 },
-      ),
-    ).toBeVisible();
-    expect(
-      screen.getByText(
-        "Create an Account to start tracking a position in this Ledger.",
-      ),
-    ).toBeVisible();
-    expect(
-      screen.queryByRole("region", { name: "Active Accounts" }),
+      screen.queryByRole("region", { name: "启用的 Account" }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("region", { name: "Archived Accounts" }),
+      screen.queryByRole("region", { name: "已归档的 Account" }),
     ).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Create account" }),
-    ).toBeEnabled();
+    expect(screen.getByRole("button", { name: "新建 Account" })).toBeEnabled();
   });
 
   it("keeps archived positions visible and explains when no active Accounts remain", async () => {
@@ -279,21 +366,20 @@ describe("Finance Accounts destination", () => {
 
     renderRoute(`/finance/accounts?ledger=${ledger.id}`);
 
+    const noActiveHeading = await screen.findByRole(
+      "heading",
+      { name: "没有启用的 Account" },
+      { timeout: 5_000 },
+    );
+    expect(noActiveHeading).toBeVisible();
+    expect(noActiveHeading.closest('[data-slot="empty"]')).toHaveTextContent(
+      "已归档头寸仍属于此 Ledger。",
+    );
     expect(
-      await screen.findByRole(
-        "heading",
-        { name: "No active Accounts" },
-        { timeout: 5_000 },
-      ),
+      screen.getByRole("region", { name: "已归档的 Account" }),
     ).toBeVisible();
     expect(
-      screen.getByText("Archived positions remain part of this Ledger."),
-    ).toBeVisible();
-    expect(
-      screen.getByRole("region", { name: "Archived Accounts" }),
-    ).toBeVisible();
-    expect(
-      screen.queryByRole("region", { name: "Active Accounts" }),
+      screen.queryByRole("region", { name: "启用的 Account" }),
     ).not.toBeInTheDocument();
   });
 
@@ -337,12 +423,14 @@ describe("Finance Accounts destination", () => {
 
     const actions = await screen.findByRole(
       "button",
-      { name: "Actions for Operating cash" },
+      { name: "Account 操作：Operating cash" },
       { timeout: 5_000 },
     );
     await user.click(actions);
     await user.click(
-      await screen.findByRole("menuitem", { name: "Archive Operating cash" }),
+      await screen.findByRole("menuitem", {
+        name: "归档 Account：Operating cash",
+      }),
     );
 
     const confirmation = screen.getByRole("alertdialog", {
@@ -366,7 +454,9 @@ describe("Finance Accounts destination", () => {
 
     await user.click(actions);
     await user.click(
-      await screen.findByRole("menuitem", { name: "Archive Operating cash" }),
+      await screen.findByRole("menuitem", {
+        name: "归档 Account：Operating cash",
+      }),
     );
     await user.click(
       within(
@@ -388,17 +478,17 @@ describe("Finance Accounts destination", () => {
     await waitFor(() => {
       expect(
         within(
-          screen.getByRole("region", { name: "Archived Accounts" }),
+          screen.getByRole("region", { name: "已归档的 Account" }),
         ).getByRole("article", { name: "Operating cash" }),
       ).toBeVisible();
     });
     expect(archiveRequests).toBe(1);
     expect(listRequests).toBe(2);
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Operating cash archived.",
+      "已归档 Operating cash。",
     );
     expect(
-      screen.getByRole("button", { name: "Actions for Operating cash" }),
+      screen.getByRole("button", { name: "Account 操作：Operating cash" }),
     ).toHaveFocus();
     releaseRefresh();
   });
@@ -435,12 +525,14 @@ describe("Finance Accounts destination", () => {
 
     const actions = await screen.findByRole(
       "button",
-      { name: "Actions for Operating cash" },
+      { name: "Account 操作：Operating cash" },
       { timeout: 5_000 },
     );
     await user.click(actions);
     await user.click(
-      await screen.findByRole("menuitem", { name: "Archive Operating cash" }),
+      await screen.findByRole("menuitem", {
+        name: "归档 Account：Operating cash",
+      }),
     );
     const confirmation = screen.getByRole("alertdialog", {
       name: "Archive Operating cash?",
@@ -495,12 +587,14 @@ describe("Finance Accounts destination", () => {
 
     const actions = await screen.findByRole(
       "button",
-      { name: "Actions for Cash reserve" },
+      { name: "Account 操作：Cash reserve" },
       { timeout: 5_000 },
     );
     await user.click(actions);
     await user.click(
-      await screen.findByRole("menuitem", { name: "Unarchive Cash reserve" }),
+      await screen.findByRole("menuitem", {
+        name: "取消归档 Account：Cash reserve",
+      }),
     );
 
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
@@ -511,7 +605,7 @@ describe("Finance Accounts destination", () => {
     expect(error).not.toHaveTextContent(/postgres\.internal/i);
     expect(
       within(
-        screen.getByRole("region", { name: "Archived Accounts" }),
+        screen.getByRole("region", { name: "已归档的 Account" }),
       ).getByRole("article", { name: "Cash reserve" }),
     ).toBeVisible();
 
@@ -527,22 +621,24 @@ describe("Finance Accounts destination", () => {
     );
     await user.click(actions);
     await user.click(
-      await screen.findByRole("menuitem", { name: "Unarchive Cash reserve" }),
+      await screen.findByRole("menuitem", {
+        name: "取消归档 Account：Cash reserve",
+      }),
     );
 
     await waitFor(() => {
       expect(
         within(
-          screen.getByRole("region", { name: "Active Accounts" }),
+          screen.getByRole("region", { name: "启用的 Account" }),
         ).getByRole("article", { name: "Cash reserve" }),
       ).toBeVisible();
     });
     expect(listRequests).toBe(2);
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Cash reserve unarchived.",
+      "已取消归档 Cash reserve。",
     );
     expect(
-      screen.getByRole("button", { name: "Actions for Cash reserve" }),
+      screen.getByRole("button", { name: "Account 操作：Cash reserve" }),
     ).toHaveFocus();
     releaseRefresh();
   });
@@ -589,50 +685,52 @@ describe("Finance Accounts destination", () => {
 
     const firstActions = await screen.findByRole(
       "button",
-      { name: "Actions for Cash reserve" },
+      { name: "Account 操作：Cash reserve" },
       { timeout: 5_000 },
     );
     await user.click(firstActions);
     await user.click(
-      await screen.findByRole("menuitem", { name: "Unarchive Cash reserve" }),
+      await screen.findByRole("menuitem", {
+        name: "取消归档 Account：Cash reserve",
+      }),
     );
     const secondActions = screen.getByRole("button", {
-      name: "Actions for Travel reserve",
+      name: "Account 操作：Travel reserve",
     });
     await user.click(secondActions);
     await user.click(
       await screen.findByRole("menuitem", {
-        name: "Unarchive Travel reserve",
+        name: "取消归档 Account：Travel reserve",
       }),
     );
 
     expect(
-      screen.getByRole("button", { name: "Actions for Cash reserve" }),
+      screen.getByRole("button", { name: "Account 操作：Cash reserve" }),
     ).toBeDisabled();
     expect(
-      screen.getByRole("button", { name: "Edit Cash reserve" }),
+      screen.getByRole("button", { name: "编辑 Cash reserve" }),
     ).toBeDisabled();
     expect(
-      screen.getByRole("button", { name: "Actions for Travel reserve" }),
+      screen.getByRole("button", { name: "Account 操作：Travel reserve" }),
     ).toBeDisabled();
     expect(
-      screen.getByRole("button", { name: "Edit Travel reserve" }),
+      screen.getByRole("button", { name: "编辑 Travel reserve" }),
     ).toBeDisabled();
 
     releaseSecond();
     await waitFor(() => {
       expect(
-        screen.getByRole("button", { name: "Actions for Travel reserve" }),
+        screen.getByRole("button", { name: "Account 操作：Travel reserve" }),
       ).toBeEnabled();
     });
     expect(
-      screen.getByRole("button", { name: "Actions for Cash reserve" }),
+      screen.getByRole("button", { name: "Account 操作：Cash reserve" }),
     ).toBeDisabled();
 
     releaseFirst();
     await waitFor(() => {
       expect(
-        screen.getByRole("button", { name: "Actions for Cash reserve" }),
+        screen.getByRole("button", { name: "Account 操作：Cash reserve" }),
       ).toBeEnabled();
     });
   });
@@ -671,13 +769,13 @@ describe("Finance Accounts destination", () => {
 
     const actions = await screen.findByRole(
       "button",
-      { name: "Actions for Travel fund" },
+      { name: "Account 操作：Travel fund" },
       { timeout: 5_000 },
     );
     await user.click(actions);
     await user.click(
       await screen.findByRole("menuitem", {
-        name: "Correct nature or currency for Travel fund",
+        name: "更正 Account 性质或币种：Travel fund",
       }),
     );
 
@@ -709,7 +807,7 @@ describe("Finance Accounts destination", () => {
       await screen.findByRole("article", { name: "Travel fund" }),
     ).toHaveTextContent("0 USD");
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Travel fund corrected.",
+      "已更正 Travel fund。",
     );
     expect(actions).toHaveFocus();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -753,14 +851,14 @@ describe("Finance Accounts destination", () => {
       await screen.findByRole(
         "button",
         {
-          name: "Actions for Travel fund",
+          name: "Account 操作：Travel fund",
         },
         { timeout: 5_000 },
       ),
     );
     await user.click(
       await screen.findByRole("menuitem", {
-        name: "Correct nature or currency for Travel fund",
+        name: "更正 Account 性质或币种：Travel fund",
       }),
     );
     const dialog = screen.getByRole("dialog", {
@@ -791,7 +889,7 @@ describe("Finance Accounts destination", () => {
     });
     expect(updateRequests).toBe(1);
     expect(
-      screen.getByRole("button", { name: "Edit Travel fund" }),
+      screen.getByRole("button", { name: "编辑 Travel fund" }),
     ).toBeEnabled();
   });
 
@@ -835,13 +933,13 @@ describe("Finance Accounts destination", () => {
     await user.click(
       await screen.findByRole(
         "button",
-        { name: "Actions for Travel fund" },
+        { name: "Account 操作：Travel fund" },
         { timeout: 5_000 },
       ),
     );
     await user.click(
       await screen.findByRole("menuitem", {
-        name: "Correct nature or currency for Travel fund",
+        name: "更正 Account 性质或币种：Travel fund",
       }),
     );
     const dialog = screen.getByRole("dialog", {
@@ -864,12 +962,12 @@ describe("Finance Accounts destination", () => {
 
     const remountedActions = await screen.findByRole(
       "button",
-      { name: "Actions for Travel fund" },
+      { name: "Account 操作：Travel fund" },
       { timeout: 5_000 },
     );
     expect(remountedActions).toBeDisabled();
     expect(
-      screen.getByRole("button", { name: "Edit Travel fund" }),
+      screen.getByRole("button", { name: "编辑 Travel fund" }),
     ).toBeDisabled();
     await user.click(remountedActions);
     expect(screen.queryByRole("menuitem")).not.toBeInTheDocument();
@@ -918,13 +1016,13 @@ describe("Finance Accounts destination", () => {
     await user.click(
       await screen.findByRole(
         "button",
-        { name: "Actions for Travel fund" },
+        { name: "Account 操作：Travel fund" },
         { timeout: 5_000 },
       ),
     );
     await user.click(
       await screen.findByRole("menuitem", {
-        name: "Correct nature or currency for Travel fund",
+        name: "更正 Account 性质或币种：Travel fund",
       }),
     );
     const dialog = screen.getByRole("dialog", {
@@ -983,13 +1081,13 @@ describe("Finance Accounts destination", () => {
 
     const actions = await screen.findByRole(
       "button",
-      { name: "Actions for Travel fund" },
+      { name: "Account 操作：Travel fund" },
       { timeout: 5_000 },
     );
     await user.click(actions);
     await user.click(
       await screen.findByRole("menuitem", {
-        name: "Correct nature or currency for Travel fund",
+        name: "更正 Account 性质或币种：Travel fund",
       }),
     );
     const dialog = screen.getByRole("dialog", {
@@ -1033,13 +1131,13 @@ describe("Finance Accounts destination", () => {
     await user.click(
       await screen.findByRole(
         "button",
-        { name: "Actions for Cash reserve" },
+        { name: "Account 操作：Cash reserve" },
         { timeout: 5_000 },
       ),
     );
     await user.click(
       await screen.findByRole("menuitem", {
-        name: "View transactions for Cash reserve",
+        name: "查看 Transactions：Cash reserve",
       }),
     );
 
@@ -1052,12 +1150,18 @@ describe("Finance Accounts destination", () => {
       account_id: accounts[1]!.id,
       ledger: ledger.id,
     });
-    expect(
-      await screen.findByRole("heading", {
-        level: 1,
-        name: "Transactions",
-      }),
-    ).toBeVisible();
+    const heading = await screen.findByRole("heading", {
+      level: 1,
+      name: "Transactions",
+    });
+    expect(heading).toBeVisible();
+    await waitFor(() => expect(heading).toHaveFocus());
+    const appliedFilters = await screen.findByRole("group", {
+      name: "已应用筛选",
+    });
+    await waitFor(() =>
+      expect(appliedFilters).toHaveTextContent("Account Cash reserve"),
+    );
   });
 
   it("resolves Account creation before reading its current resource list", async () => {
@@ -1114,7 +1218,7 @@ describe("Finance Accounts destination", () => {
 
     const createButton = await screen.findByRole(
       "button",
-      { name: "Create account" },
+      { name: "新建 Account" },
       { timeout: 5_000 },
     );
     await user.click(createButton);
@@ -1158,7 +1262,7 @@ describe("Finance Accounts destination", () => {
     ).toBeVisible();
     expect(listRequests).toBe(2);
     expect(
-      within(screen.getByRole("region", { name: "Liabilities" }))
+      within(screen.getByRole("region", { name: "负债" }))
         .getAllByRole("article")
         .map((row) => row.getAttribute("aria-label")),
     ).toEqual(["Travel cash", "Zebra card"]);
@@ -1167,7 +1271,7 @@ describe("Finance Accounts destination", () => {
         .getAllByRole("status")
         .map((element) => element.textContent)
         .join(" "),
-    ).toContain("Travel cash created.");
+    ).toContain("已创建 Travel cash。");
     expect(createButton).toHaveFocus();
     expect(
       screen.queryByRole("dialog", { name: "Create account" }),
@@ -1200,7 +1304,7 @@ describe("Finance Accounts destination", () => {
     await user.click(
       await screen.findByRole(
         "button",
-        { name: "Create account" },
+        { name: "新建 Account" },
         { timeout: 5_000 },
       ),
     );
@@ -1257,7 +1361,7 @@ describe("Finance Accounts destination", () => {
     await user.click(
       await screen.findByRole(
         "button",
-        { name: "Create account" },
+        { name: "新建 Account" },
         { timeout: 5_000 },
       ),
     );
@@ -1308,7 +1412,7 @@ describe("Finance Accounts destination", () => {
     await user.click(
       await screen.findByRole(
         "button",
-        { name: "Create account" },
+        { name: "新建 Account" },
         { timeout: 5_000 },
       ),
     );
@@ -1356,7 +1460,7 @@ describe("Finance Accounts destination", () => {
 
       const editButton = await screen.findByRole(
         "button",
-        { name: "Edit Operating cash" },
+        { name: "编辑 Operating cash" },
         { timeout: 5_000 },
       );
       await user.click(editButton);
@@ -1420,7 +1524,7 @@ describe("Finance Accounts destination", () => {
 
     const editButton = await screen.findByRole(
       "button",
-      { name: "Edit Operating cash" },
+      { name: "编辑 Operating cash" },
       { timeout: 5_000 },
     );
     await user.click(editButton);
@@ -1457,11 +1561,11 @@ describe("Finance Accounts destination", () => {
     ).toBeVisible();
     expect(listRequests).toBe(2);
     expect(
-      within(screen.getByRole("region", { name: "Assets" }))
+      within(screen.getByRole("region", { name: "资产" }))
         .getAllByRole("article")
         .map((row) => row.getAttribute("aria-label")),
     ).toEqual(["Reserve", "Zebra cash"]);
-    expect(screen.getByRole("status")).toHaveTextContent("Zebra cash updated.");
+    expect(screen.getByRole("status")).toHaveTextContent("已更新 Zebra cash。");
     expect(editButton).toBeDisabled();
     const heading = screen.getByRole("heading", { level: 1, name: "Accounts" });
     expect(heading).toHaveFocus();
@@ -1497,7 +1601,7 @@ describe("Finance Accounts destination", () => {
     await user.click(
       await screen.findByRole(
         "button",
-        { name: "Edit Operating cash" },
+        { name: "编辑 Operating cash" },
         { timeout: 5_000 },
       ),
     );
@@ -1537,23 +1641,18 @@ describe("Finance Accounts destination", () => {
     );
     renderRoute(`/finance/accounts?ledger=${ledger.id}`);
 
+    const unavailableHeading = await screen.findByRole(
+      "heading",
+      { name: "Account 变更暂不可用" },
+      { timeout: 5_000 },
+    );
+    expect(unavailableHeading).toBeVisible();
+    expect(unavailableHeading.closest('[data-slot="empty"]')).toHaveTextContent(
+      "没有可用于新建或编辑 Account 的受支持币种。",
+    );
+    expect(screen.getByRole("button", { name: "新建 Account" })).toBeDisabled();
     expect(
-      await screen.findByRole(
-        "heading",
-        { name: "Account changes unavailable" },
-        { timeout: 5_000 },
-      ),
-    ).toBeVisible();
-    expect(
-      screen.getByText(
-        "No supported currencies are available for creating or editing an Account.",
-      ),
-    ).toBeVisible();
-    expect(
-      screen.getByRole("button", { name: "Create account" }),
-    ).toBeDisabled();
-    expect(
-      screen.getByRole("button", { name: "Edit Operating cash" }),
+      screen.getByRole("button", { name: "编辑 Operating cash" }),
     ).toBeDisabled();
     expect(
       screen.getByRole("article", { name: "Operating cash" }),
@@ -1578,7 +1677,7 @@ describe("Finance Accounts destination", () => {
     await user.click(
       await screen.findByRole(
         "button",
-        { name: "Create account" },
+        { name: "新建 Account" },
         { timeout: 5_000 },
       ),
     );
@@ -1626,7 +1725,7 @@ describe("Finance Accounts destination", () => {
     expect(
       await screen.findByRole(
         "status",
-        { name: "Loading Accounts" },
+        { name: "正在加载 Accounts" },
         { timeout: 5_000 },
       ),
     ).toBeVisible();
@@ -1637,7 +1736,7 @@ describe("Finance Accounts destination", () => {
 
     releaseAccounts();
     expect(
-      await screen.findByRole("heading", { name: "No Accounts yet" }),
+      await screen.findByRole("heading", { name: "尚无 Account" }),
     ).toBeVisible();
   });
 
@@ -1663,12 +1762,12 @@ describe("Finance Accounts destination", () => {
     const alert = await screen.findByRole("alert", undefined, {
       timeout: 5_000,
     });
-    expect(alert).toHaveTextContent("Accounts could not be loaded. Try again.");
+    expect(alert).toHaveTextContent("无法加载 Accounts，请重试。");
     expect(alert).not.toHaveTextContent(/db\.internal/i);
     expect(screen.getByRole("button", { name: "Personal" })).toBeVisible();
 
     server.use(getListFinanceAccountsMockHandler([accounts[2]!]));
-    await user.click(within(alert).getByRole("button", { name: "Retry" }));
+    await user.click(within(alert).getByRole("button", { name: "重试" }));
 
     expect(
       await screen.findByRole("article", { name: "Operating cash" }),
