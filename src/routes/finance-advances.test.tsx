@@ -873,7 +873,7 @@ it("confirms the preview once and exposes source and exact unpaid composition", 
     name: "Confirmed Advance source",
   });
   expect(
-    within(source).getByText(confirmedAdvance.transactionId),
+    await within(source).findByText(confirmedAdvance.transactionId),
   ).toBeVisible();
   expect(within(source).getByText("Travel cash")).toBeVisible();
   expect(

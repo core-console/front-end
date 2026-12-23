@@ -188,7 +188,7 @@ describe("Finance Overview", () => {
       name: "当日明细",
     });
     expect(day.querySelector("time")).toHaveAttribute("datetime", "2026-08-17");
-    expect(day).toHaveTextContent("0 笔 Transaction");
+    await waitFor(() => expect(day).toHaveTextContent("0 笔 Transaction"));
     await user.click(
       await within(day).findByRole("button", { name: "为此日期记账" }),
     );

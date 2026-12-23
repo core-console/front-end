@@ -330,11 +330,14 @@ it.each(["transactions", "overview"] as const)(
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
     if (origin === "overview") {
-      expect(
-        await screen.findByRole("status", {
-          name: "Finance Overview 状态通知",
-        }),
-      ).toHaveTextContent("余额已与目标一致，未创建 Balance Adjustment。");
+      const status = await screen.findByRole("status", {
+        name: "Finance Overview 状态通知",
+      });
+      await waitFor(() =>
+        expect(status).toHaveTextContent(
+          "余额已与目标一致，未创建 Balance Adjustment。",
+        ),
+      );
     } else {
       expect(
         await screen.findByText(
