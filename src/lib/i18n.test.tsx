@@ -134,6 +134,11 @@ describe("Accounts messages", () => {
       `无法归档 Shared（Account ID ${id}）：此 Account 已不可用。请刷新列表后重试。`,
     );
     expect(
+      localizeTermsText(accounts.problems.trackingStartDate("Shared", id)),
+    ).toBe(
+      `请为 Shared（Account ID ${id}） 选择不晚于最早 Transaction 的跟踪起始日期。`,
+    );
+    expect(
       renderToStaticMarkup(
         <>
           {localizeTerms(

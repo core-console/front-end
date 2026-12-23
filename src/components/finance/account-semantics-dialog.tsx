@@ -16,7 +16,10 @@ import {
   reconcileAccountList,
   removeAccountFromList,
 } from "@/components/finance/account-list-cache";
-import { getAccountProblemFeedback } from "@/components/finance/account-problem";
+import {
+  accountProblemSubject,
+  getAccountProblemFeedback,
+} from "@/components/finance/account-problem";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -32,6 +35,7 @@ import {
   NativeSelectOption,
 } from "@/components/ui/native-select";
 import {
+  locale,
   localizeTerms,
   localizeTermsText,
   messages,
@@ -66,11 +70,9 @@ export function AccountSemanticsDialog({
   const queryClient = useQueryClient();
   const [nature, setNature] = useState(account.nature);
   const [currencyCode, setCurrencyCode] = useState(account.currency);
-  const problemAlertRef = useRef<HTMLParagraphElement>(null);
-  const problemSubject = {
-    id: identity.ambiguous ? account.id : undefined,
-    name: account.name,
-  };
+  const submitRef = useRef<HTMLButtonElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const problemSubject = accountProblemSubject(account, identity);
   const natureLabel = (value: Account["nature"]) =>
     localizeTerms(value === "asset" ? fieldsCopy.asset : fieldsCopy.liability);
   const mutation = useUpdateFinanceAccount({
@@ -112,9 +114,19 @@ export function AccountSemanticsDialog({
   const resetMutation = mutation.reset;
 
   useEffect(() => {
-    if (!problemKey) return;
-    problemAlertRef.current?.focus();
-  }, [problemKey]);
+    if (!problemKey || mutation.isPending) return;
+    const active = document.activeElement;
+    if (
+      active instanceof HTMLElement &&
+      active !== document.body &&
+      active.closest('[role="dialog"],[role="alertdialog"]')
+    )
+      return;
+    const target = submitRef.current?.disabled
+      ? cancelRef.current
+      : submitRef.current;
+    target?.focus();
+  }, [mutation.isPending, problemKey]);
 
   useEffect(() => {
     if (!open) return;
@@ -149,6 +161,7 @@ export function AccountSemanticsDialog({
           document.getElementById("accounts-action-error") ??
           null
         }
+        lang={locale}
         showCloseButton={!mutation.isPending}
       >
         <DialogHeader className="min-w-0 pr-8">
@@ -239,9 +252,7 @@ export function AccountSemanticsDialog({
           {problemFeedback ? (
             <p
               className="text-sm [overflow-wrap:anywhere] text-destructive"
-              ref={problemAlertRef}
               role="alert"
-              tabIndex={-1}
             >
               {localizeTerms(problemFeedback.message)}
             </p>
@@ -250,6 +261,7 @@ export function AccountSemanticsDialog({
             <Button
               disabled={mutation.isPending}
               onClick={() => handleOpenChange(false)}
+              ref={cancelRef}
               type="button"
               variant="outline"
             >
@@ -259,7 +271,11 @@ export function AccountSemanticsDialog({
                   : accountsCopy.cancel,
               )}
             </Button>
-            <Button disabled={!hasChanges || mutation.isPending} type="submit">
+            <Button
+              disabled={!hasChanges || mutation.isPending}
+              ref={submitRef}
+              type="submit"
+            >
               {localizeTerms(
                 mutation.isPending ? correctCopy.applying : correctCopy.apply,
               )}

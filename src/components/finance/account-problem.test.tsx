@@ -72,6 +72,7 @@ describe("Account problem feedback", () => {
     expect(unavailable).toEqual({
       message: expect.anything(),
     });
+    expect(Object.keys(unavailable)).toEqual(["message"]);
     expect(localizeTermsText(unavailable.message)).toBe(
       "无法归档 Operating cash：Accounts 暂时不可用，请稍后重试。",
     );
@@ -103,13 +104,26 @@ describe("Account problem feedback", () => {
       field: "trackingStartDate",
       message: expect.anything(),
     });
+    expect(Object.keys(trackingStart).sort()).toEqual(["field", "message"]);
     expect(trackingStart.kind).toBeUndefined();
     expect(localizeTermsText(trackingStart.message)).toBe(
-      "请选择不晚于该 Account 最早 Transaction 的跟踪起始日期。",
+      "请为 Operating cash 选择不晚于最早 Transaction 的跟踪起始日期。",
     );
     const rendered = renderMessage(trackingStart);
-    expect(rendered).toContain('<span lang="en">Account</span>');
+    expect(rendered).not.toContain('<span lang="en">Account</span>');
     expect(rendered).toContain('<span lang="en">Transaction</span>');
+
+    const ambiguousTracking = getAccountProblemFeedback(
+      problemError("validation_error", trackingStartHistoryDetail),
+      "update",
+      { id: accountId, name: "Shared" },
+    );
+    expect(localizeTermsText(ambiguousTracking.message)).toBe(
+      `请为 Shared（Account ID ${accountId}） 选择不晚于最早 Transaction 的跟踪起始日期。`,
+    );
+    expect(renderMessage(ambiguousTracking)).toContain(
+      '<span lang="en">Account</span>',
+    );
 
     const otherValidation = getAccountProblemFeedback(
       problemError("validation_error", trackingStartHistoryDetail, 400),
@@ -126,6 +140,7 @@ describe("Account problem feedback", () => {
       { name: "Operating cash" },
     );
     expect(unknown).toEqual({ message: expect.anything() });
+    expect(Object.keys(unknown)).toEqual(["message"]);
     expect(localizeTermsText(unknown.message)).toBe(
       "无法归档 Operating cash，请重试。",
     );
@@ -138,6 +153,7 @@ describe("Account problem feedback", () => {
         name: "Cash reserve",
       },
     );
+    expect(Object.keys(missing)).toEqual(["message"]);
     expect(localizeTermsText(missing.message)).toBe(
       "无法取消归档 Cash reserve，请重试。",
     );

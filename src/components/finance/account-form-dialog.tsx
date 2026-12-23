@@ -18,7 +18,10 @@ import {
   type AccountIdentity,
 } from "@/components/finance/account-identity";
 import { reconcileAccountList } from "@/components/finance/account-list-cache";
-import { getAccountProblemFeedback } from "@/components/finance/account-problem";
+import {
+  accountProblemSubject,
+  getAccountProblemFeedback,
+} from "@/components/finance/account-problem";
 import { signedDecimalPattern } from "@/components/finance/finance-validation";
 import { formatFinanceMoney } from "@/components/finance/finance-money";
 import { localFinanceDate } from "@/components/finance/overview-date";
@@ -40,6 +43,7 @@ import {
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
+  locale,
   localizeTerms,
   localizeTermsText,
   messages,
@@ -116,14 +120,15 @@ export function AccountFormDialog({
   const nameRef = useRef<HTMLInputElement>(null);
   const openingBalanceRef = useRef<HTMLInputElement>(null);
   const trackingStartRef = useRef<HTMLInputElement>(null);
-  const serverErrorRef = useRef<HTMLParagraphElement>(null);
+  const submitRef = useRef<HTMLButtonElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
   const editIdentity = account
     ? (identity ?? accountIdentityFor([account], account))
     : undefined;
-  const problemSubject = {
-    id: account && editIdentity?.ambiguous ? account.id : undefined,
-    name: account?.name ?? "",
-  };
+  const problemSubject = accountProblemSubject(
+    account ?? { id: "", name: "" },
+    { ambiguous: editIdentity?.ambiguous ?? false },
+  );
 
   const finish = async (response: { data: unknown }) => {
     const savedAccount = AccountResponse.parse(response.data);
@@ -185,13 +190,22 @@ export function AccountFormDialog({
       ? null
       : (updateProblem?.message ?? null);
   const serverErrorKey = serverError ? localizeTermsText(serverError) : null;
-  const focusServerError = serverErrorKey !== null && !create.succeeded;
   const resetUpdateMutation = updateMutation.reset;
 
   useEffect(() => {
-    if (!focusServerError) return;
-    serverErrorRef.current?.focus();
-  }, [focusServerError, serverErrorKey]);
+    if (!serverErrorKey || pending) return;
+    const active = document.activeElement;
+    if (
+      active instanceof HTMLElement &&
+      active !== document.body &&
+      active.closest('[role="dialog"],[role="alertdialog"]')
+    )
+      return;
+    const target = submitRef.current?.disabled
+      ? cancelRef.current
+      : submitRef.current;
+    target?.focus();
+  }, [pending, serverErrorKey]);
 
   useEffect(() => {
     if (!open) return;
@@ -319,6 +333,7 @@ export function AccountFormDialog({
         className="max-h-[calc(100svh-2rem)] overflow-x-hidden overflow-y-auto sm:max-w-md"
         closeLabel={localizeTermsText(accountsCopy.close)}
         finalFocus={finalFocus}
+        lang={locale}
       >
         <DialogHeader className="min-w-0 pr-8">
           <DialogTitle
@@ -510,9 +525,7 @@ export function AccountFormDialog({
           {serverError ? (
             <p
               className="text-sm [overflow-wrap:anywhere] text-destructive"
-              ref={serverErrorRef}
               role="alert"
-              tabIndex={-1}
             >
               {localizeTerms(serverError)}
             </p>
@@ -533,6 +546,7 @@ export function AccountFormDialog({
             <Button
               disabled={pending}
               onClick={() => onOpenChange(false)}
+              ref={cancelRef}
               type="button"
               variant="outline"
             >
@@ -542,6 +556,7 @@ export function AccountFormDialog({
               disabled={
                 pending || (!account && (create.unresolved || !create.ready))
               }
+              ref={submitRef}
               type="submit"
             >
               {localizeTerms(

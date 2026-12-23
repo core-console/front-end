@@ -142,8 +142,9 @@ Fetch, Query, Zod, MSW, and Faker output lives under `src/api/generated/`, and
 
 The Accounts destination renders complete Account names across viewports, keeps
 each amount and currency together on one line, identifies duplicate names with a
-stable Account ID (full UUID in accessible names, titles, the Actions menu
-header, Edit dialog identity, archive/correction confirmations, and feedback)
+stable Account ID (short ID as the visible secondary cue in rows and the Edit
+dialog title, full UUID in accessible names, titles, the Actions menu header,
+the Edit dialog description, archive/correction confirmations, and feedback)
 instead of order-based numbering, and localizes its list, create/Edit/Correct/
 Archive dialogs, lifecycle feedback, and problem feedback to `zh-CN`. Lifecycle
 success feedback appears in a visible `Alert` above the list without

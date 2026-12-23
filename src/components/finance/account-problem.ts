@@ -1,7 +1,10 @@
-import { messages, type LocalizedMessage } from "@/lib/i18n";
+import type { AccountIdentity } from "@/components/finance/account-identity";
+import {
+  messages,
+  type AccountProblemAction,
+  type LocalizedMessage,
+} from "@/lib/i18n";
 import { problemFromError } from "@/lib/problem-details";
-
-import type { AccountProblemAction } from "@/lib/i18n";
 
 export type AccountProblemSubject = {
   /** Full Account ID included only when the display name is ambiguous. */
@@ -20,6 +23,17 @@ const trackingStartHistoryDetail =
 
 const problemCopy = messages.finance.accounts.problems;
 
+/** Full Account ID is attached only for ambiguous names. */
+export function accountProblemSubject(
+  account: { id: string; name: string },
+  identity: Pick<AccountIdentity, "ambiguous">,
+): AccountProblemSubject {
+  return {
+    id: identity.ambiguous ? account.id : undefined,
+    name: account.name,
+  };
+}
+
 export function getAccountProblemFeedback(
   error: unknown,
   action: AccountProblemAction,
@@ -36,7 +50,7 @@ export function getAccountProblemFeedback(
   ) {
     return {
       field: "trackingStartDate",
-      message: problemCopy.trackingStartDate,
+      message: problemCopy.trackingStartDate(subject.name, subject.id),
     };
   }
 

@@ -102,8 +102,10 @@ const unknownAlertText = (value: Case) =>
   isAccount(value) ? "创建结果未知" : "outcome is unknown";
 const notAdmittedAlertText = (value: Case) =>
   isAccount(value) ? "未被接收" : "not admitted";
-const storageFailedAlertText = (value: Case) =>
-  isAccount(value) ? /无法准备此|创建结果未知/ : "storage write failed";
+const preparationFailedAlertText = (value: Case) =>
+  isAccount(value) ? "无法准备此" : "storage write failed";
+const unknownOutcomeAlertText = (value: Case) =>
+  isAccount(value) ? "创建结果未知" : "storage write failed";
 const confirmedAlertText = (value: Case) =>
   isAccount(value) ? "已确认创建" : "creation is confirmed";
 
@@ -502,7 +504,7 @@ describe.each(cases)("$label durable form creates", (value) => {
     );
     const { dialog } = await openForm(value);
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      storageFailedAlertText(value),
+      preparationFailedAlertText(value),
     );
     expect(posts).toBe(0);
     expect(await readSubmissions(namespace)).toEqual([]);
@@ -528,7 +530,7 @@ describe.each(cases)("$label durable form creates", (value) => {
       });
     const { user, dialog, router } = await openForm(value);
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      storageFailedAlertText(value),
+      unknownOutcomeAlertText(value),
     );
     expect((await readSubmissions(namespace))[0]?.state).toBe("unresolved");
     failure.mockRestore();

@@ -26,7 +26,10 @@ import {
   reconcileAccountList,
   removeAccountFromList,
 } from "@/components/finance/account-list-cache";
-import { getAccountProblemFeedback } from "@/components/finance/account-problem";
+import {
+  accountProblemSubject,
+  getAccountProblemFeedback,
+} from "@/components/finance/account-problem";
 import { AccountSemanticsDialog } from "@/components/finance/account-semantics-dialog";
 import { buildFinanceSearch } from "@/components/finance/finance-route-state";
 import { formatFinanceMoney } from "@/components/finance/finance-money";
@@ -88,13 +91,6 @@ const actionsCopy = accountsCopy.actions;
 const columnsCopy = accountsCopy.columns;
 const detailsCopy = accountsCopy.details;
 const archiveCopy = accountsCopy.archiveDialog;
-
-function accountProblemSubject(account: Account, identity: AccountIdentity) {
-  return {
-    id: identity.ambiguous ? account.id : undefined,
-    name: account.name,
-  };
-}
 
 function accountMutationIdentity(value: unknown) {
   if (typeof value !== "object" || value === null) return null;
@@ -455,11 +451,11 @@ export function AccountsDestination({
   const dialogInvoker = useRef<HTMLButtonElement | null>(null);
   const restoreDialogFocus = useRef(false);
   const archiveCancelRef = useRef<HTMLButtonElement | null>(null);
+  const archiveConfirmRef = useRef<HTMLButtonElement | null>(null);
   const archiveAccountIdRef = useRef("");
   const archiveTargetRef = useRef<AccountWorkflowTarget | null>(null);
   const unarchiveAccountRef = useRef<Account | null>(null);
   const actionErrorRef = useRef<HTMLDivElement | null>(null);
-  const archiveErrorAlertRef = useRef<HTMLParagraphElement | null>(null);
   const accountsQuery = useListFinanceAccounts(ledgerId, {
     query: {
       select: (response) => AccountResponse.array().parse(response.data),
@@ -579,9 +575,19 @@ export function AccountsDestination({
     ? localizeTermsText(archiveProblem.message)
     : null;
   useEffect(() => {
-    if (!archiveProblemKey) return;
-    archiveErrorAlertRef.current?.focus();
-  }, [archiveProblemKey]);
+    if (!archiveProblemKey || archiveMutation.isPending) return;
+    const active = document.activeElement;
+    if (
+      active instanceof HTMLElement &&
+      active !== document.body &&
+      active.closest('[role="dialog"],[role="alertdialog"]')
+    )
+      return;
+    const target = archiveConfirmRef.current?.disabled
+      ? archiveCancelRef.current
+      : archiveConfirmRef.current;
+    target?.focus();
+  }, [archiveMutation.isPending, archiveProblemKey]);
   const unarchiveMutation = useUnarchiveFinanceAccount({
     mutation: {
       onError: (error, variables) => {
@@ -944,6 +950,7 @@ export function AccountsDestination({
             document.getElementById("finance-title")
           }
           initialFocus={archiveCancelRef}
+          lang={locale}
         >
           <AlertDialogHeader>
             <AlertDialogTitle>
@@ -974,9 +981,7 @@ export function AccountsDestination({
           {archiveProblem ? (
             <p
               className="text-sm [overflow-wrap:anywhere] text-destructive"
-              ref={archiveErrorAlertRef}
               role="alert"
-              tabIndex={-1}
             >
               {localizeTerms(archiveProblem.message)}
             </p>
@@ -997,6 +1002,7 @@ export function AccountsDestination({
                   ledgerId,
                 });
               }}
+              ref={archiveConfirmRef}
               variant="destructive"
             >
               {localizeTerms(

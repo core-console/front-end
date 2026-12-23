@@ -358,7 +358,7 @@ test("Account and Category preparation abort and concurrent tabs preserve submis
           .click();
         await expect(dialog.getByRole("alert")).toContainText(
           entry.operation === "createFinanceAccount"
-            ? /无法准备此|创建结果未知/
+            ? "无法准备此"
             : "Browser storage write failed",
         );
         expect(api.posts).toHaveLength(0);

@@ -393,7 +393,13 @@ test("recovers Category lifecycle conflicts and preserves locked Account semanti
   await expect(
     correction.getByRole("combobox", { name: "新性质" }),
   ).toHaveValue("liability");
-  await expect(correction.getByRole("alert")).toBeFocused();
+  await expect(correction).toHaveAttribute("lang", "zh-CN");
+  expect(
+    await correction.evaluate((element) =>
+      element.contains(document.activeElement),
+    ),
+  ).toBe(true);
+  await expect(correction.getByRole("alert")).not.toBeFocused();
   await expect(correction).not.toContainText("constraint internal secret");
   await expectNoAccessibilityViolations(page, correction, testInfo);
   await correction.getByRole("button", { name: "返回 Accounts" }).click();

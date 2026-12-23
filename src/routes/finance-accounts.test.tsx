@@ -297,6 +297,7 @@ describe("Finance Accounts destination", () => {
     const confirmation = screen.getByRole("alertdialog", {
       name: `归档 ${secondLabel}？`,
     });
+    expect(confirmation).toHaveAttribute("lang", "zh-CN");
     expect(confirmation).toHaveTextContent(secondLabel);
     expect(confirmation).not.toHaveTextContent("(");
     expect(confirmation).toHaveAccessibleDescription(
@@ -346,6 +347,7 @@ describe("Finance Accounts destination", () => {
     const correction = screen.getByRole("dialog", {
       name: "更正 Account 性质或币种",
     });
+    expect(correction).toHaveAttribute("lang", "zh-CN");
     expect(correction).toHaveTextContent(`目标 Account：${firstLabel}`);
     expect(correction).not.toHaveTextContent("(");
     expect(correction).toHaveAccessibleDescription(
@@ -1140,8 +1142,8 @@ describe("Finance Accounts destination", () => {
       "en",
     );
     expect(error).not.toHaveTextContent(/movement row 42/i);
-    expect(error).toHaveAttribute("tabindex", "-1");
-    await waitFor(() => expect(error).toHaveFocus());
+    expect(dialog).toContainElement(document.activeElement as HTMLElement);
+    expect(error).not.toHaveFocus();
     expect(nature).toHaveValue("liability");
     expect(currency).toHaveValue("USD");
     expect(screen.getAllByRole("dialog")).toHaveLength(1);
@@ -1341,6 +1343,7 @@ describe("Finance Accounts destination", () => {
       ),
     );
     const dialog = screen.getByRole("dialog", { name: "新建 Account" });
+    expect(dialog).toHaveAttribute("lang", "zh-CN");
     const name = within(dialog).getByLabelText("Account 名称");
     const openingBalance = within(dialog).getByLabelText("期初余额");
     await user.selectOptions(within(dialog).getByLabelText("币种"), "JPY");
@@ -1417,8 +1420,7 @@ describe("Finance Accounts destination", () => {
     );
     expect(alert).not.toHaveTextContent(/internal persistence/i);
     expect(within(alert).getByText("Account")).toHaveAttribute("lang", "en");
-    expect(alert).toHaveAttribute("tabindex", "-1");
-    await waitFor(() => expect(alert).toHaveFocus());
+    expect(alert).not.toHaveFocus();
     expect(dialog).not.toHaveTextContent(/internal persistence/i);
     expect(name).toHaveValue("Long-term reserve");
     expect(dialog).toBeVisible();
@@ -1676,11 +1678,7 @@ describe("Finance Accounts destination", () => {
 
     const fieldError = await within(dialog).findByRole("alert");
     expect(fieldError).toHaveTextContent(
-      "请选择不晚于该 Account 最早 Transaction 的跟踪起始日期。",
-    );
-    expect(within(fieldError).getByText("Account")).toHaveAttribute(
-      "lang",
-      "en",
+      "请为 Operating cash 选择不晚于最早 Transaction 的跟踪起始日期。",
     );
     expect(within(fieldError).getByText("Transaction")).toHaveAttribute(
       "lang",
@@ -1689,7 +1687,7 @@ describe("Finance Accounts destination", () => {
     expect(trackingStart).toHaveFocus();
     expect(trackingStart).toHaveAttribute("aria-invalid", "true");
     expect(trackingStart).toHaveAccessibleDescription(
-      "请选择不晚于该 Account 最早 Transaction 的跟踪起始日期。",
+      "请为 Operating cash 选择不晚于最早 Transaction 的跟踪起始日期。",
     );
     expect(trackingStart).toHaveValue("2026-09-01");
     expect(name).toHaveValue("Draft operating cash");
@@ -1872,6 +1870,7 @@ describe("Finance Accounts destination", () => {
     const dialog = screen.getByRole("dialog", {
       name: "编辑 Shared（Account ID 66666666）",
     });
+    expect(dialog).toHaveAttribute("lang", "zh-CN");
     const heading = within(dialog).getByRole("heading", {
       name: "编辑 Shared（Account ID 66666666）",
     });
@@ -1965,8 +1964,10 @@ describe("Finance Accounts destination", () => {
       "无法归档 Operating cash：Accounts 暂时不可用，请稍后重试。",
     );
     expect(alert).not.toHaveTextContent(/postgres\.internal/i);
-    expect(alert).toHaveAttribute("tabindex", "-1");
-    await waitFor(() => expect(alert).toHaveFocus());
+    expect(confirmation).toContainElement(
+      document.activeElement as HTMLElement,
+    );
+    expect(alert).not.toHaveFocus();
     expect(screen.getByRole("alertdialog")).toBeVisible();
     expect(
       within(confirmation).getByRole("button", { name: "归档 Account" }),
@@ -2081,8 +2082,9 @@ describe("Finance Accounts destination", () => {
     );
     expect(alert).not.toHaveTextContent(/postgres\.internal/i);
     expect(within(alert).getByText("Accounts")).toHaveAttribute("lang", "en");
-    expect(alert).toHaveAttribute("tabindex", "-1");
-    await waitFor(() => expect(alert).toHaveFocus());
+    expect(dialog).toHaveAttribute("lang", "zh-CN");
+    expect(dialog).toContainElement(document.activeElement as HTMLElement);
+    expect(alert).not.toHaveFocus();
     expect(dialog).toBeVisible();
     expect(openingBalance).toHaveValue("13000.00");
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();

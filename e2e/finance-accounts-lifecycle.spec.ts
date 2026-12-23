@@ -299,6 +299,7 @@ test("duplicate-name Edit dialog keeps stable identity, visible success Alert, z
       name: "编辑 Shared reserve（Account ID 00000002）",
     });
     await expect(dialog).toBeVisible();
+    await expect(dialog).toHaveAttribute("lang", "zh-CN");
     await waitForAnimations(page);
     const heading = dialog.getByRole("heading", {
       name: "编辑 Shared reserve（Account ID 00000002）",
@@ -398,6 +399,7 @@ test("duplicate-name Edit dialog keeps stable identity, visible success Alert, z
       name: `归档 ${secondLabel}？`,
     });
     await expect(confirmation).toBeVisible();
+    await expect(confirmation).toHaveAttribute("lang", "zh-CN");
     await waitForAnimations(page);
     await expect(confirmation).toContainText(`目标 Account：${secondLabel}。`);
     await expect(confirmation).toContainText("归档不会删除此 Account");
@@ -488,11 +490,14 @@ test("archive not-found shows a visible contextual error near the list and focus
   ).toBeVisible();
 
   await openMenu(page, region, OPERATING.name);
-  await page.getByRole("menuitem").last().click();
+  await page
+    .getByRole("menuitem", { name: "归档 Account：Operating cash" })
+    .click();
   const confirmation = page.getByRole("alertdialog", {
     name: "归档 Operating cash？",
   });
   await expect(confirmation).toBeVisible();
+  await expect(confirmation).toHaveAttribute("lang", "zh-CN");
   await confirmation.getByRole("button", { name: "归档 Account" }).click();
   await expect(confirmation).not.toBeVisible();
   await expect(
@@ -576,7 +581,9 @@ test("unarchive 503 and 404 show visible identity errors and recover focus witho
 
   await test.step("503 keeps the archived row, focuses the error alert, and shows it above the list", async () => {
     await openMenu(page, region, CASH_RESERVE.name);
-    await page.getByRole("menuitem").last().click();
+    await page
+      .getByRole("menuitem", { name: "取消归档 Account：Cash reserve" })
+      .click();
     await expect(page.getByRole("menu")).not.toBeVisible();
     const error = region.getByRole("alert");
     await expect(error).toBeVisible();
@@ -610,7 +617,9 @@ test("unarchive 503 and 404 show visible identity errors and recover focus witho
   await test.step("404 removes the stale row and moves focus to the error alert", async () => {
     unarchiveMode = "not-found";
     await openMenu(page, region, CASH_RESERVE.name);
-    await page.getByRole("menuitem").last().click();
+    await page
+      .getByRole("menuitem", { name: "取消归档 Account：Cash reserve" })
+      .click();
     await expect(
       region.getByRole("article", { name: CASH_RESERVE.name }),
     ).toHaveCount(0);
@@ -693,11 +702,14 @@ test("archive generic 503 stays retryable in the dialog while semantics-lock 409
 
   await test.step("generic archive failure keeps the dialog open with an in-dialog identity error and retries", async () => {
     await openMenu(page, region, OPERATING.name);
-    await page.getByRole("menuitem").last().click();
+    await page
+      .getByRole("menuitem", { name: "归档 Account：Operating cash" })
+      .click();
     const dialog = page.getByRole("alertdialog", {
       name: "归档 Operating cash？",
     });
     await expect(dialog).toBeVisible();
+    await expect(dialog).toHaveAttribute("lang", "zh-CN");
     await dialog.getByRole("button", { name: "归档 Account" }).click();
     const alert = dialog.getByRole("alert");
     await expect(alert).toBeVisible();
@@ -707,8 +719,14 @@ test("archive generic 503 stays retryable in the dialog while semantics-lock 409
     await expect(alert).not.toContainText("postgres.internal.example");
     await expect(dialog).toBeVisible();
     await expect(dialog).not.toHaveAttribute("aria-busy", "true");
-    await expect(alert).toBeFocused();
-    await expect(alert).toHaveAttribute("tabindex", "-1");
+    expect(
+      await dialog.evaluate((element) =>
+        element.contains(document.activeElement),
+      ),
+    ).toBe(true);
+    expect(
+      await alert.evaluate((element) => element === document.activeElement),
+    ).toBe(false);
     const confirm = dialog.getByRole("button", { name: "归档 Account" });
     await expect(confirm).toBeEnabled();
     await expectFullyLocalized(dialog);
@@ -721,7 +739,7 @@ test("archive generic 503 stays retryable in the dialog while semantics-lock 409
     expect(archiveCalls).toBe(2);
   });
 
-  await test.step("semantics-lock 409 keeps attempted values, focuses the localized identity error, and returns to the row trigger", async () => {
+  await test.step("semantics-lock 409 keeps attempted values, keeps focus in the dialog with a localized identity error, and returns to the row trigger", async () => {
     const label = `Shared reserve（Account ID ${SHARED_1.id}）`;
     await openMenu(page, region, label);
     await page
@@ -731,6 +749,7 @@ test("archive generic 503 stays retryable in the dialog while semantics-lock 409
       name: "更正 Account 性质或币种",
     });
     await expect(dialog).toBeVisible();
+    await expect(dialog).toHaveAttribute("lang", "zh-CN");
     await waitForAnimations(page);
     await expect(dialog).toHaveAccessibleDescription(
       `目标 Account：${label}。请单独更正其语义分类，不影响常规 Account 编辑。`,
@@ -741,11 +760,18 @@ test("archive generic 503 stays retryable in the dialog while semantics-lock 409
     await dialog.getByRole("button", { name: "应用更正" }).click();
     const alert = dialog.getByRole("alert");
     await expect(alert).toBeVisible();
-    await expect(alert).toBeFocused();
     await expect(alert).toContainText(
       `无法更正 Shared reserve（Account ID ${SHARED_1.id}）：已确立的财务头寸或 Transaction 历史记录不允许重新解释。你尝试提交的值已保留。`,
     );
     await expect(alert).not.toContainText("internal movement row 42");
+    expect(
+      await dialog.evaluate((element) =>
+        element.contains(document.activeElement),
+      ),
+    ).toBe(true);
+    expect(
+      await alert.evaluate((element) => element === document.activeElement),
+    ).toBe(false);
     await expect(nature).toHaveValue("liability");
     await expect(dialog).toBeVisible();
     await expectFullyLocalized(dialog);
@@ -851,11 +877,14 @@ test("96-character unbroken names stay inside hardened Archive and Edit dialogs 
         }, viewport);
 
       await openMenu(page, region, UNBROKEN_NAME);
-      await page.getByRole("menuitem").last().click();
+      await page
+        .getByRole("menuitem", { name: `归档 Account：${UNBROKEN_NAME}` })
+        .click();
       const archiveDialog = page.getByRole("alertdialog", {
         name: `归档 ${UNBROKEN_NAME}？`,
       });
       await expect(archiveDialog).toBeVisible();
+      await expect(archiveDialog).toHaveAttribute("lang", "zh-CN");
       await waitForAnimations(page);
       const archive = await dialogMetrics(archiveDialog);
       expect(archive.dialogInViewport).toBe(true);
@@ -896,6 +925,7 @@ test("96-character unbroken names stay inside hardened Archive and Edit dialogs 
         name: `编辑 ${UNBROKEN_NAME}`,
       });
       await expect(editDialog).toBeVisible();
+      await expect(editDialog).toHaveAttribute("lang", "zh-CN");
       await waitForAnimations(page);
       const edit = await dialogMetrics(editDialog);
       expect(edit.dialogInViewport).toBe(true);

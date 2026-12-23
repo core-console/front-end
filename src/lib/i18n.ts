@@ -1076,8 +1076,13 @@ export const messages = {
         returnToAccounts: "返回 Accounts",
       },
       problems: {
-        trackingStartDate:
-          "请选择不晚于该 {account} 最早 {transaction} 的跟踪起始日期。",
+        trackingStartDate: (name: string, id?: string): LocalizedMessage =>
+          accountScopedMessage(
+            "请为 ",
+            " 选择不晚于最早 {transaction} 的跟踪起始日期。",
+            name,
+            id,
+          ),
         failed: (
           action: AccountProblemAction,
           name: string,
