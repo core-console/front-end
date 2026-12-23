@@ -10,8 +10,8 @@ checks; `pnpm e2e` runs the browser layer. CI runs both as separate jobs.
 Vitest 5 (`jsdom`, React Testing Library, `user-event`, and `fake-indexeddb`)
 runs files colocated beside their source as `*.test.ts(x)`. Shared setup lives in
 `src/test/`, and generated MSW handlers are reused with unhandled frames rejected.
-The tree currently contains 58 test files under `src`: 8 `.test.ts` files and 50
-`.test.tsx` files, plus the script transformer test under `scripts/`, for 59
+The tree currently contains 64 test files under `src`: 8 `.test.ts` files and 56
+`.test.tsx` files, plus the script transformer test under `scripts/`, for 65
 Vitest files.
 
 - `pnpm test` starts watch mode; `pnpm test:run` runs once.
