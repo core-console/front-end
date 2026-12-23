@@ -20,208 +20,211 @@ test.beforeEach(async ({ page }) => {
   await mockCurrentUser(page);
 });
 
-test("renders accessible responsive Finance Accounts", async ({
+test("renders accessible responsive Finance Accounts and Categories", async ({
   page,
 }, testInfo) => {
+  test.setTimeout(90_000);
   const errors = collectBrowserErrors(page);
   await page.setViewportSize({ height: 900, width: 1024 });
-  await page.route("**/api/finance/ledgers", async (route) => {
-    await route.fulfill({ json: financeLedgers });
-  });
-  await page.route("**/api/finance/currencies", async (route) => {
-    await route.fulfill({ json: financeCurrencies });
-  });
-  await page.route("**/api/finance/ledgers/*/accounts", async (route) => {
-    await route.fulfill({ json: financeAccounts });
-  });
-  const accounts = page.getByRole("region", { exact: true, name: "Accounts" });
 
-  await page.goto(`/finance/accounts?ledger=${financeLedgers[0]!.id}`);
+  await test.step("Accounts", async () => {
+    await page.route("**/api/finance/ledgers", async (route) => {
+      await route.fulfill({ json: financeLedgers });
+    });
+    await page.route("**/api/finance/currencies", async (route) => {
+      await route.fulfill({ json: financeCurrencies });
+    });
+    await page.route("**/api/finance/ledgers/*/accounts", async (route) => {
+      await route.fulfill({ json: financeAccounts });
+    });
+    const accounts = page.getByRole("region", {
+      exact: true,
+      name: "Accounts",
+    });
 
-  await expect(
-    accounts.getByRole("heading", { name: "Active Accounts" }),
-  ).toBeVisible();
-  await expect(
-    accounts.getByRole("heading", { name: "Archived Accounts" }),
-  ).toBeVisible();
-  await expect(accounts.getByText("18,420.35 CNY")).toBeVisible();
-  expect(
-    await page.evaluate<boolean>(
-      "document.documentElement.scrollWidth <= document.documentElement.clientWidth",
-    ),
-  ).toBe(true);
-  await expectNoAccessibilityViolations(page, accounts, testInfo);
+    await page.goto(`/finance/accounts?ledger=${financeLedgers[0]!.id}`);
 
-  const accountActions = accounts.getByRole("button", {
-    name: "Actions for Operating cash",
-  });
-  await accountActions.click();
-  await page
-    .getByRole("menuitem", {
-      name: "Correct nature or currency for Operating cash",
-    })
-    .click();
-  const correction = page.getByRole("dialog", {
-    name: "Correct nature or currency",
-  });
-  await expect(correction.getByLabel("New nature")).toBeVisible();
-  await expect(correction.getByLabel("New currency")).toBeVisible();
-  await expectNoAccessibilityViolations(page, correction, testInfo);
-  await correction.press("Escape");
-  await expect(correction).not.toBeVisible();
-  await expect(accountActions).toBeFocused();
+    await expect(
+      accounts.getByRole("heading", { name: "Active Accounts" }),
+    ).toBeVisible();
+    await expect(
+      accounts.getByRole("heading", { name: "Archived Accounts" }),
+    ).toBeVisible();
+    await expect(accounts.getByText("18,420.35 CNY")).toBeVisible();
+    expect(
+      await page.evaluate<boolean>(
+        "document.documentElement.scrollWidth <= document.documentElement.clientWidth",
+      ),
+    ).toBe(true);
+    await expectNoAccessibilityViolations(page, accounts, testInfo);
 
-  await accountActions.click();
-  await page.getByRole("menuitem", { name: "Archive Operating cash" }).click();
-  const archiveConfirmation = page.getByRole("alertdialog", {
-    name: "Archive Operating cash?",
-  });
-  await expect(
-    archiveConfirmation.getByRole("button", { name: "Cancel" }),
-  ).toBeFocused();
-  await expectNoAccessibilityViolations(page, archiveConfirmation, testInfo);
-  await archiveConfirmation.getByRole("button", { name: "Cancel" }).click();
-  await expect(archiveConfirmation).not.toBeVisible();
-  await expect(accountActions).toBeFocused();
+    const accountActions = accounts.getByRole("button", {
+      name: "Actions for Operating cash",
+    });
+    await accountActions.click();
+    await page
+      .getByRole("menuitem", {
+        name: "Correct nature or currency for Operating cash",
+      })
+      .click();
+    const correction = page.getByRole("dialog", {
+      name: "Correct nature or currency",
+    });
+    await expect(correction.getByLabel("New nature")).toBeVisible();
+    await expect(correction.getByLabel("New currency")).toBeVisible();
+    await expectNoAccessibilityViolations(page, correction, testInfo);
+    await correction.press("Escape");
+    await expect(correction).not.toBeVisible();
+    await expect(accountActions).toBeFocused();
 
-  await accounts.getByRole("button", { name: "Create account" }).click();
-  const dialog = page.getByRole("dialog", { name: "Create account" });
-  await expect(dialog.getByLabel("Account name")).toBeEditable();
-  await expectNoAccessibilityViolations(page, dialog, testInfo);
-  await dialog.press("Escape");
-  await expect(dialog).not.toBeVisible();
-  await expect(
-    accounts.getByRole("button", { name: "Create account" }),
-  ).toBeFocused();
-  expectNoBrowserErrors(errors);
-});
+    await accountActions.click();
+    await page
+      .getByRole("menuitem", { name: "Archive Operating cash" })
+      .click();
+    const archiveConfirmation = page.getByRole("alertdialog", {
+      name: "Archive Operating cash?",
+    });
+    await expect(
+      archiveConfirmation.getByRole("button", { name: "Cancel" }),
+    ).toBeFocused();
+    await expectNoAccessibilityViolations(page, archiveConfirmation, testInfo);
+    await archiveConfirmation.getByRole("button", { name: "Cancel" }).click();
+    await expect(archiveConfirmation).not.toBeVisible();
+    await expect(accountActions).toBeFocused();
 
-test("renders accessible responsive Finance Categories", async ({
-  page,
-}, testInfo) => {
-  test.setTimeout(60_000);
-  const errors = collectBrowserErrors(page);
-  let currentCategories = [...financeCategories];
-  await page.setViewportSize({ height: 900, width: 1024 });
-  await page.route("**/api/finance/ledgers", async (route) => {
-    await route.fulfill({ json: financeLedgers });
-  });
-  await page.route("**/api/finance/ledgers/*/categories", async (route) => {
-    await route.fulfill({ json: currentCategories });
-  });
-  await page.route("**/api/finance/ledgers/*/categories/*", async (route) => {
-    const { name } = route.request().postDataJSON() as { name: string };
-    const updated = { ...currentCategories[0]!, name };
-    currentCategories[0] = updated;
-    await route.fulfill({ json: updated });
-  });
-  for (const action of ["archive", "unarchive"] as const) {
-    await page.route(
-      `**/api/finance/ledgers/*/categories/*/${action}`,
-      async (route) => {
-        const updated = CategoryResponse.parse({
-          ...currentCategories[0],
-          status: action === "archive" ? "archived" : "active",
-        });
-        currentCategories[0] = updated;
-        await route.fulfill({ json: updated });
-      },
-    );
-  }
-  const categories = page.getByRole("region", {
-    exact: true,
-    name: "Categories",
+    await accounts.getByRole("button", { name: "Create account" }).click();
+    const dialog = page.getByRole("dialog", { name: "Create account" });
+    await expect(dialog.getByLabel("Account name")).toBeEditable();
+    await expectNoAccessibilityViolations(page, dialog, testInfo);
+    await dialog.press("Escape");
+    await expect(dialog).not.toBeVisible();
+    await expect(
+      accounts.getByRole("button", { name: "Create account" }),
+    ).toBeFocused();
   });
 
-  await page.goto(`/finance/categories?ledger=${financeLedgers[0]!.id}`);
+  await test.step("Categories", async () => {
+    let currentCategories = [...financeCategories];
+    await page.route("**/api/finance/ledgers/*/categories", async (route) => {
+      await route.fulfill({ json: currentCategories });
+    });
+    await page.route("**/api/finance/ledgers/*/categories/*", async (route) => {
+      const { name } = route.request().postDataJSON() as { name: string };
+      const updated = { ...currentCategories[0]!, name };
+      currentCategories[0] = updated;
+      await route.fulfill({ json: updated });
+    });
+    for (const action of ["archive", "unarchive"] as const) {
+      await page.route(
+        `**/api/finance/ledgers/*/categories/*/${action}`,
+        async (route) => {
+          const updated = CategoryResponse.parse({
+            ...currentCategories[0],
+            status: action === "archive" ? "archived" : "active",
+          });
+          currentCategories[0] = updated;
+          await route.fulfill({ json: updated });
+        },
+      );
+    }
+    const categories = page.getByRole("region", {
+      exact: true,
+      name: "Categories",
+    });
 
-  await expect(
-    categories.getByRole("heading", { name: "Active Categories" }),
-  ).toBeVisible();
-  await expect(
-    categories.getByRole("heading", { name: "Archived Categories" }),
-  ).toBeVisible();
-  expect(
-    await page.evaluate<boolean>(
-      "document.documentElement.scrollWidth <= document.documentElement.clientWidth",
-    ),
-  ).toBe(true);
-  await expectNoAccessibilityViolations(page, categories, testInfo);
+    await page.goto(`/finance/categories?ledger=${financeLedgers[0]!.id}`);
 
-  const foodActions = categories.getByRole("button", {
-    name: "Actions for Food",
-  });
-  await foodActions.click();
-  await page.getByRole("menuitem", { name: "Rename Food" }).click();
-  const rename = page.getByRole("dialog", { name: "Rename Food" });
-  await expect(rename.getByLabel("Category name")).toHaveValue("Food");
-  await expectNoAccessibilityViolations(page, rename, testInfo);
-  await rename.press("Escape");
-  await expect(rename).not.toBeVisible();
-  await expect(foodActions).toBeFocused();
-
-  await foodActions.click();
-  await page.getByRole("menuitem", { name: "Archive Food" }).click();
-  const archiveConfirmation = page.getByRole("alertdialog", {
-    name: "Archive Food?",
-  });
-  await expect(
-    archiveConfirmation.getByRole("button", { name: "Cancel" }),
-  ).toBeFocused();
-  await expectNoAccessibilityViolations(page, archiveConfirmation, testInfo);
-  await archiveConfirmation.getByRole("button", { name: "Cancel" }).click();
-  await expect(archiveConfirmation).not.toBeVisible();
-  await expect(foodActions).toBeFocused();
-
-  await categories.getByRole("button", { name: "Create category" }).click();
-  const create = page.getByRole("dialog", { name: "Create category" });
-  await expect(create.getByLabel("Category name")).toBeEditable();
-  await expectNoAccessibilityViolations(page, create, testInfo);
-  await create.press("Escape");
-  await expect(create).not.toBeVisible();
-  await expect(
-    categories.getByRole("button", { name: "Create category" }),
-  ).toBeFocused();
-
-  const success = categories.getByRole("status");
-  const expectVisibleSuccess = async (message: string) => {
-    await expect(success).toHaveText(message);
-    await expect(success).toBeVisible();
-    const bounds = await success.boundingBox();
-    expect(bounds?.height).toBeGreaterThan(20);
-    expect(bounds?.width).toBeGreaterThan(200);
+    await expect(
+      categories.getByRole("heading", { name: "Active Categories" }),
+    ).toBeVisible();
+    await expect(
+      categories.getByRole("heading", { name: "Archived Categories" }),
+    ).toBeVisible();
+    expect(
+      await page.evaluate<boolean>(
+        "document.documentElement.scrollWidth <= document.documentElement.clientWidth",
+      ),
+    ).toBe(true);
     await expectNoAccessibilityViolations(page, categories, testInfo);
-  };
 
-  await foodActions.click();
-  await page.getByRole("menuitem", { name: "Rename Food" }).click();
-  const renameFood = page.getByRole("dialog", { name: "Rename Food" });
-  await renameFood.getByLabel("Category name").fill("Dining");
-  await renameFood.getByRole("button", { name: "Rename category" }).click();
-  await expect(renameFood).not.toBeVisible();
-  await expectVisibleSuccess("Dining renamed.");
-  const diningActions = categories.getByRole("button", {
-    name: "Actions for Dining",
+    const foodActions = categories.getByRole("button", {
+      name: "Actions for Food",
+    });
+    await foodActions.click();
+    await page.getByRole("menuitem", { name: "Rename Food" }).click();
+    const rename = page.getByRole("dialog", { name: "Rename Food" });
+    await expect(rename.getByLabel("Category name")).toHaveValue("Food");
+    await expectNoAccessibilityViolations(page, rename, testInfo);
+    await rename.press("Escape");
+    await expect(rename).not.toBeVisible();
+    await expect(foodActions).toBeFocused();
+
+    await foodActions.click();
+    await page.getByRole("menuitem", { name: "Archive Food" }).click();
+    const archiveConfirmation = page.getByRole("alertdialog", {
+      name: "Archive Food?",
+    });
+    await expect(
+      archiveConfirmation.getByRole("button", { name: "Cancel" }),
+    ).toBeFocused();
+    await expectNoAccessibilityViolations(page, archiveConfirmation, testInfo);
+    await archiveConfirmation.getByRole("button", { name: "Cancel" }).click();
+    await expect(archiveConfirmation).not.toBeVisible();
+    await expect(foodActions).toBeFocused();
+
+    await categories.getByRole("button", { name: "Create category" }).click();
+    const create = page.getByRole("dialog", { name: "Create category" });
+    await expect(create.getByLabel("Category name")).toBeEditable();
+    await expectNoAccessibilityViolations(page, create, testInfo);
+    await create.press("Escape");
+    await expect(create).not.toBeVisible();
+    await expect(
+      categories.getByRole("button", { name: "Create category" }),
+    ).toBeFocused();
+
+    const success = categories.getByRole("status");
+    const expectVisibleSuccess = async (message: string) => {
+      await expect(success).toHaveText(message);
+      await expect(success).toBeVisible();
+      const bounds = await success.boundingBox();
+      expect(bounds?.height).toBeGreaterThan(20);
+      expect(bounds?.width).toBeGreaterThan(200);
+      await expectNoAccessibilityViolations(page, categories, testInfo);
+    };
+
+    await foodActions.click();
+    await page.getByRole("menuitem", { name: "Rename Food" }).click();
+    const renameFood = page.getByRole("dialog", { name: "Rename Food" });
+    await renameFood.getByLabel("Category name").fill("Dining");
+    await renameFood.getByRole("button", { name: "Rename category" }).click();
+    await expect(renameFood).not.toBeVisible();
+    await expectVisibleSuccess("Dining renamed.");
+    const diningActions = categories.getByRole("button", {
+      name: "Actions for Dining",
+    });
+    await expect(diningActions).toBeFocused();
+
+    await diningActions.click();
+    await page.getByRole("menuitem", { name: "Archive Dining" }).click();
+    const archiveDining = page.getByRole("alertdialog", {
+      name: "Archive Dining?",
+    });
+    await expect(
+      archiveDining.getByRole("button", { name: "Cancel" }),
+    ).toBeFocused();
+    await archiveDining
+      .getByRole("button", { name: "Archive Category" })
+      .click();
+    await expect(archiveDining).not.toBeVisible();
+    await expectVisibleSuccess("Dining archived.");
+    await expect(diningActions).toBeFocused();
+
+    await diningActions.click();
+    await page.getByRole("menuitem", { name: "Unarchive Dining" }).click();
+    await expectVisibleSuccess("Dining unarchived.");
+    await expect(diningActions).toBeFocused();
   });
-  await expect(diningActions).toBeFocused();
 
-  await diningActions.click();
-  await page.getByRole("menuitem", { name: "Archive Dining" }).click();
-  const archiveDining = page.getByRole("alertdialog", {
-    name: "Archive Dining?",
-  });
-  await expect(
-    archiveDining.getByRole("button", { name: "Cancel" }),
-  ).toBeFocused();
-  await archiveDining.getByRole("button", { name: "Archive Category" }).click();
-  await expect(archiveDining).not.toBeVisible();
-  await expectVisibleSuccess("Dining archived.");
-  await expect(diningActions).toBeFocused();
-
-  await diningActions.click();
-  await page.getByRole("menuitem", { name: "Unarchive Dining" }).click();
-  await expectVisibleSuccess("Dining unarchived.");
-  await expect(diningActions).toBeFocused();
   expectNoBrowserErrors(errors);
 });
 

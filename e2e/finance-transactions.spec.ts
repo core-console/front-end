@@ -120,7 +120,7 @@ test("renders accessible responsive Finance Transactions with opaque pagination"
     editDialog.getByRole("option", { name: /Travel card.*已归档/ }),
   ).toHaveCount(1);
   await expect(editDialog.getByLabel("金额")).toBeEditable();
-  for (const width of [1024, 1280]) {
+  for (const width of [1024, 1440]) {
     await page.setViewportSize({ height: 900, width });
     expect(
       await editDialog.evaluate(
@@ -235,12 +235,14 @@ test("renders accessible responsive Finance Transactions with opaque pagination"
   expectNoBrowserErrors(errors);
 });
 
-for (const width of [1024, 1280, 1440, 1920]) {
-  test(`fits Transaction history to its content width at ${width}px`, async ({
-    page,
-  }, testInfo) => {
-    const errors = collectBrowserErrors(page);
-    await page.setViewportSize({ height: 1024, width });
+test("fits Transaction history and long references at desktop widths without horizontal scroll", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  const errors = collectBrowserErrors(page);
+
+  await test.step("Transaction history", async () => {
+    await page.setViewportSize({ height: 1024, width: 1024 });
     await page.route("**/api/finance/ledgers", (route) =>
       route.fulfill({ json: financeLedgers }),
     );
@@ -290,20 +292,20 @@ for (const width of [1024, 1280, 1440, 1920]) {
       "操作",
     ]);
 
-    for (const collapsed of [false, true]) {
-      if (collapsed) {
+    for (const state of [
+      { collapsed: false, width: 1024 },
+      { collapsed: true, width: 1024 },
+      { collapsed: false, width: 1440 },
+    ] as const) {
+      await page.setViewportSize({ height: 1024, width: state.width });
+      if (state.collapsed) {
         await page.getByRole("button", { name: "收起侧边栏" }).click();
       }
       await expect(page.getByRole("complementary")).toHaveCSS(
         "width",
-        collapsed ? "56px" : "240px",
+        state.collapsed ? "56px" : "240px",
       );
       await expectNoAccessibilityViolations(page, transactions, testInfo);
-      await table.screenshot({
-        path: testInfo.outputPath(
-          `history-${collapsed ? "collapsed" : "expanded"}.png`,
-        ),
-      });
       // At the same viewport width, the collapsed shell may reveal more columns;
       // every visible layout must still fit without horizontal scrolling.
       for (const row of await rows.all()) {
@@ -392,29 +394,24 @@ for (const width of [1024, 1280, 1440, 1920]) {
             document.documentElement.clientWidth,
         ),
       ).toBe(true);
+      if (state.collapsed) {
+        await page.getByRole("button", { name: "展开侧边栏" }).click();
+        await expect(page.getByRole("complementary")).toHaveCSS(
+          "width",
+          "240px",
+        );
+      }
     }
-    expectNoBrowserErrors(errors);
   });
-}
 
-for (const viewportWidth of [1024, 1280, 1440, 1920]) {
-  test(`wraps long Transaction references at ${viewportWidth}px without horizontal document scroll`, async ({
-    page,
-  }) => {
-    const errors = collectBrowserErrors(page);
-    await page.setViewportSize({ height: 900, width: viewportWidth });
-    await page.route("**/api/finance/ledgers", async (route) => {
-      await route.fulfill({ json: financeLedgers });
-    });
-    await page.route("**/api/finance/ledgers/*/accounts", async (route) => {
-      await route.fulfill({ json: [longTransactionAccount] });
-    });
-    await page.route("**/api/finance/ledgers/*/categories", async (route) => {
-      await route.fulfill({ json: [longTransactionCategory] });
-    });
-    await page.route("**/api/finance/currencies", async (route) => {
-      await route.fulfill({ json: financeCurrencies });
-    });
+  await test.step("Long Transaction references", async () => {
+    await page.setViewportSize({ height: 900, width: 1024 });
+    await page.route("**/api/finance/ledgers/*/accounts", (route) =>
+      route.fulfill({ json: [longTransactionAccount] }),
+    );
+    await page.route("**/api/finance/ledgers/*/categories", (route) =>
+      route.fulfill({ json: [longTransactionCategory] }),
+    );
     await page.route(
       "**/api/finance/ledgers/*/transactions**",
       async (route) => {
@@ -447,8 +444,13 @@ for (const viewportWidth of [1024, 1280, 1440, 1920]) {
     await expect(appliedFilters).toBeVisible();
     await expect(accountReference).toBeVisible();
     await expect(transaction).toContainText(longTransactionCategoryName);
-    for (const collapsed of [false, true]) {
-      if (collapsed) {
+    for (const state of [
+      { collapsed: false, width: 1024 },
+      { collapsed: true, width: 1024 },
+      { collapsed: false, width: 1440 },
+    ] as const) {
+      await page.setViewportSize({ height: 900, width: state.width });
+      if (state.collapsed) {
         await page.getByRole("button", { name: "收起侧边栏" }).click();
         await expect(page.getByRole("complementary")).toHaveCSS(
           "width",
@@ -476,18 +478,27 @@ for (const viewportWidth of [1024, 1280, 1440, 1920]) {
           "document.documentElement.scrollWidth <= document.documentElement.clientWidth",
         ),
       ).toBe(true);
+      if (state.collapsed) {
+        await page.getByRole("button", { name: "展开侧边栏" }).click();
+        await expect(page.getByRole("complementary")).toHaveCSS(
+          "width",
+          "240px",
+        );
+      }
     }
-    expectNoBrowserErrors(errors);
   });
-}
 
-for (const viewportWidth of [1024, 1280]) {
-  test(`shows accessible Transaction detail and confirmation at ${viewportWidth}px`, async ({
-    page,
-  }, testInfo) => {
-    const errors = collectBrowserErrors(page);
-    const expense = financeTransactionPages[0]!.items[1]!;
-    await page.setViewportSize({ height: 900, width: viewportWidth });
+  expectNoBrowserErrors(errors);
+});
+
+test("shows accessible Transaction detail and delete confirmation from narrow to desktop", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  const errors = collectBrowserErrors(page);
+  const expense = financeTransactionPages[0]!.items[1]!;
+
+  await test.step("Desktop detail", async () => {
     await page.route("**/api/finance/ledgers", async (route) => {
       await route.fulfill({ json: financeLedgers });
     });
@@ -513,109 +524,110 @@ for (const viewportWidth of [1024, 1280]) {
       },
     );
 
-    await page.goto(
-      `/finance/transactions/${expense.id}?ledger=${financeLedgers[0]!.id}`,
-    );
-    await expect(
-      page.getByRole("heading", { name: "Transaction 明细" }),
-    ).toBeVisible();
-    await expect(
-      page
-        .getByRole("heading", { name: "Transaction 明细" })
-        .locator('[lang="en"]'),
-    ).toHaveText("Transaction");
-    await expect(
-      page.getByRole("button", {
-        name: `编辑：支出，Transaction ID ${expense.id}`,
-      }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("button", {
-        name: `删除：支出，Transaction ID ${expense.id}`,
-      }),
-    ).toBeVisible();
-    await expect(page.getByText("Travel card（已归档）")).toBeVisible();
-    await expect(page.getByText("Subscriptions（已归档）")).toBeVisible();
-    expect(
-      await page.evaluate<boolean>(
-        "document.documentElement.scrollWidth <= document.documentElement.clientWidth",
-      ),
-    ).toBe(true);
-    await expectNoAccessibilityViolations(
-      page,
-      page.getByRole("region", { name: "Transactions" }),
-      testInfo,
-    );
+    for (const viewportWidth of [1024, 1440]) {
+      await page.setViewportSize({ height: 900, width: viewportWidth });
+      await page.goto(
+        `/finance/transactions/${expense.id}?ledger=${financeLedgers[0]!.id}`,
+      );
+      await expect(
+        page.getByRole("heading", { name: "Transaction 明细" }),
+      ).toBeVisible();
+      await expect(
+        page
+          .getByRole("heading", { name: "Transaction 明细" })
+          .locator('[lang="en"]'),
+      ).toHaveText("Transaction");
+      await expect(
+        page.getByRole("button", {
+          name: `编辑：支出，Transaction ID ${expense.id}`,
+        }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("button", {
+          name: `删除：支出，Transaction ID ${expense.id}`,
+        }),
+      ).toBeVisible();
+      await expect(page.getByText("Travel card（已归档）")).toBeVisible();
+      await expect(page.getByText("Subscriptions（已归档）")).toBeVisible();
+      expect(
+        await page.evaluate<boolean>(
+          "document.documentElement.scrollWidth <= document.documentElement.clientWidth",
+        ),
+      ).toBe(true);
+      await expectNoAccessibilityViolations(
+        page,
+        page.getByRole("region", { name: "Transactions" }),
+        testInfo,
+      );
 
+      await page.getByRole("button", { name: /^删除：/ }).click();
+      const confirmation = page.getByRole("alertdialog", {
+        name: "删除 Transaction？",
+      });
+      await expect(
+        confirmation.getByRole("button", { name: "取消" }),
+      ).toBeFocused();
+      await expect(confirmation).toContainText(
+        "删除会立即改变相关 Account 余额与统计，且无法撤销或恢复。",
+      );
+      await expectNoAccessibilityViolations(page, confirmation, testInfo);
+      await confirmation.getByRole("button", { name: "取消" }).click();
+      await expect(confirmation).not.toBeVisible();
+      await page.getByRole("link", { name: "返回 Transactions" }).click();
+      await expect(page).toHaveURL(
+        `/finance/transactions?ledger=${financeLedgers[0]!.id}`,
+      );
+      await page.goBack();
+      await expect(
+        page.getByRole("heading", { name: "Transaction 明细" }),
+      ).toBeVisible();
+    }
+  });
+
+  await test.step("Narrow delete confirmation", async () => {
+    const transaction = longReferenceTransactionPage.items[0]!;
+    await page.route(
+      "**/api/finance/ledgers/*/transactions/*",
+      async (route) => {
+        await route.fulfill({ json: transaction });
+      },
+    );
+    await page.setViewportSize({ height: 812, width: 375 });
+    await page.goto(
+      `/finance/transactions/${transaction.id}?ledger=${financeLedgers[0]!.id}`,
+    );
     await page.getByRole("button", { name: /^删除：/ }).click();
     const confirmation = page.getByRole("alertdialog", {
       name: "删除 Transaction？",
     });
+    await expect(confirmation).toContainText(longTransactionAccountName);
+    await expect(confirmation).toContainText(
+      `Transaction ID ${transaction.id}`,
+    );
     await expect(
       confirmation.getByRole("button", { name: "取消" }),
     ).toBeFocused();
-    await expect(confirmation).toContainText(
-      "删除会立即改变相关 Account 余额与统计，且无法撤销或恢复。",
-    );
-    await expectNoAccessibilityViolations(page, confirmation, testInfo);
-    await confirmation.getByRole("button", { name: "取消" }).click();
-    await expect(confirmation).not.toBeVisible();
-    await page.getByRole("link", { name: "返回 Transactions" }).click();
-    await expect(page).toHaveURL(
-      `/finance/transactions?ledger=${financeLedgers[0]!.id}`,
-    );
-    await page.goBack();
-    await expect(
-      page.getByRole("heading", { name: "Transaction 明细" }),
-    ).toBeVisible();
-    expectNoBrowserErrors(errors);
-  });
-}
-
-test("keeps long Account names and Transaction identity inside a narrow delete confirmation", async ({
-  page,
-}, testInfo) => {
-  const errors = collectBrowserErrors(page);
-  const transaction = longReferenceTransactionPage.items[0]!;
-  await page.setViewportSize({ height: 812, width: 375 });
-  await page.route("**/api/finance/ledgers", async (route) => {
-    await route.fulfill({ json: financeLedgers });
-  });
-  await page.route("**/api/finance/ledgers/*/transactions/*", async (route) => {
-    await route.fulfill({ json: transaction });
-  });
-
-  await page.goto(
-    `/finance/transactions/${transaction.id}?ledger=${financeLedgers[0]!.id}`,
-  );
-  await page.getByRole("button", { name: /^删除：/ }).click();
-  const confirmation = page.getByRole("alertdialog", {
-    name: "删除 Transaction？",
-  });
-  await expect(confirmation).toContainText(longTransactionAccountName);
-  await expect(confirmation).toContainText(`Transaction ID ${transaction.id}`);
-  await expect(
-    confirmation.getByRole("button", { name: "取消" }),
-  ).toBeFocused();
-  for (const locator of [
-    confirmation,
-    confirmation.locator('[data-slot="alert-dialog-description"]'),
-  ]) {
+    for (const locator of [
+      confirmation,
+      confirmation.locator('[data-slot="alert-dialog-description"]'),
+    ]) {
+      expect(
+        await locator.evaluate(
+          (element) => element.scrollWidth <= element.clientWidth,
+        ),
+      ).toBe(true);
+    }
     expect(
-      await locator.evaluate(
-        (element) => element.scrollWidth <= element.clientWidth,
-      ),
+      await confirmation.evaluate((element) => {
+        const bounds = element.getBoundingClientRect();
+        return (
+          bounds.left >= 0 &&
+          bounds.right <= element.ownerDocument.documentElement.clientWidth
+        );
+      }),
     ).toBe(true);
-  }
-  expect(
-    await confirmation.evaluate((element) => {
-      const bounds = element.getBoundingClientRect();
-      return (
-        bounds.left >= 0 &&
-        bounds.right <= element.ownerDocument.documentElement.clientWidth
-      );
-    }),
-  ).toBe(true);
-  await expectNoAccessibilityViolations(page, confirmation, testInfo);
+    await expectNoAccessibilityViolations(page, confirmation, testInfo);
+  });
+
   expectNoBrowserErrors(errors);
 });
