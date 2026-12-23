@@ -16,6 +16,7 @@ const emptyAttempt = {
   terminal: false,
   succeeded: false,
   rejected: false,
+  notAdmitted: false,
   resourceRefreshFailed: false,
   error: null as string | null,
 };
@@ -127,6 +128,9 @@ export function useFinanceCreate(
             succeeded:
               outcome?.kind === "created" || outcome?.kind === "noChange",
             rejected: outcome?.kind === "rejected",
+            notAdmitted:
+              result.record.state === "resolved" &&
+              result.record.resolution.kind === "notAdmitted",
             resourceRefreshFailed,
             error: result.message ?? null,
           }));
@@ -209,6 +213,10 @@ export function useFinanceCreate(
       (stored?.state === "resolved" &&
         stored.resolution.kind === "receipt" &&
         stored.resolution.receipt.outcome.kind === "rejected"),
+    notAdmitted:
+      visible.notAdmitted ||
+      (stored?.state === "resolved" &&
+        stored.resolution.kind === "notAdmitted"),
     ready: journal.ready && enabled,
     submit,
     edited,

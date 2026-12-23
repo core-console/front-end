@@ -10,8 +10,8 @@ checks; `pnpm e2e` runs the browser layer. CI runs both as separate jobs.
 Vitest 5 (`jsdom`, React Testing Library, `user-event`, and `fake-indexeddb`)
 runs files colocated beside their source as `*.test.ts(x)`. Shared setup lives in
 `src/test/`, and generated MSW handlers are reused with unhandled frames rejected.
-The tree currently contains 66 test files under `src`: 10 `.test.ts` files and
-56 `.test.tsx` files, plus the script transformer test under `scripts/`, for 67
+The tree currently contains 67 test files under `src`: 10 `.test.ts` files and
+57 `.test.tsx` files, plus the script transformer test under `scripts/`, for 68
 Vitest files.
 
 - `pnpm test` starts watch mode; `pnpm test:run` runs once.
@@ -46,8 +46,8 @@ pnpm exec playwright test e2e/<spec>.spec.ts --project=chromium --workers=1
 ```
 
 The default `pnpm e2e` run exercises the non-opt-in specs only: smoke, Finance
-workflow, keyboard/focus, and automated axe WCAG A/AA checks. It reports 116
-passed and 0 skipped across 27 spec files; the 12 opt-in real-backend specs are
+workflow, keyboard/focus, and automated axe WCAG A/AA checks. It reports 121
+passed and 0 skipped across 28 spec files; the 12 opt-in real-backend specs are
 not collected at all. Those 12 opt-in specs guard their tests with
 `test.skip(!process.env.<VAR>, ...)` and are therefore skipped whenever their
 environment variable is unset (including in `pnpm e2e:real-backend` without

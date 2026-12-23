@@ -65,10 +65,10 @@ test("renders accessible responsive Finance Accounts and Categories", async ({
       })
       .click();
     const correction = page.getByRole("dialog", {
-      name: "Correct nature or currency",
+      name: "更正 Account 性质或币种",
     });
-    await expect(correction.getByLabel("New nature")).toBeVisible();
-    await expect(correction.getByLabel("New currency")).toBeVisible();
+    await expect(correction.getByLabel("新性质")).toBeVisible();
+    await expect(correction.getByLabel("新币种")).toBeVisible();
     await expectNoAccessibilityViolations(page, correction, testInfo);
     await correction.press("Escape");
     await expect(correction).not.toBeVisible();
@@ -79,19 +79,19 @@ test("renders accessible responsive Finance Accounts and Categories", async ({
       .getByRole("menuitem", { name: "归档 Account：Operating cash" })
       .click();
     const archiveConfirmation = page.getByRole("alertdialog", {
-      name: "Archive Operating cash?",
+      name: "归档 Operating cash？",
     });
     await expect(
-      archiveConfirmation.getByRole("button", { name: "Cancel" }),
+      archiveConfirmation.getByRole("button", { name: "取消" }),
     ).toBeFocused();
     await expectNoAccessibilityViolations(page, archiveConfirmation, testInfo);
-    await archiveConfirmation.getByRole("button", { name: "Cancel" }).click();
+    await archiveConfirmation.getByRole("button", { name: "取消" }).click();
     await expect(archiveConfirmation).not.toBeVisible();
     await expect(accountActions).toBeFocused();
 
     await accounts.getByRole("button", { name: "新建 Account" }).click();
-    const dialog = page.getByRole("dialog", { name: "Create account" });
-    await expect(dialog.getByLabel("Account name")).toBeEditable();
+    const dialog = page.getByRole("dialog", { name: "新建 Account" });
+    await expect(dialog.getByLabel("Account 名称")).toBeEditable();
     await expectNoAccessibilityViolations(page, dialog, testInfo);
     await dialog.press("Escape");
     await expect(dialog).not.toBeVisible();
@@ -381,21 +381,22 @@ test("recovers Category lifecycle conflicts and preserves locked Account semanti
     })
     .click();
   const correction = page.getByRole("dialog", {
-    name: "Correct nature or currency",
+    name: "更正 Account 性质或币种",
   });
   await correction
-    .getByRole("combobox", { name: "New nature" })
+    .getByRole("combobox", { name: "新性质" })
     .selectOption("liability");
-  await correction.getByRole("button", { name: "Apply correction" }).click();
+  await correction.getByRole("button", { name: "应用更正" }).click();
   await expect(correction.getByRole("alert")).toContainText(
-    "An established financial position or Transaction history prevents reinterpretation.",
+    "无法更正 Operating cash：已确立的财务头寸或 Transaction 历史记录不允许重新解释。你尝试提交的值已保留。",
   );
   await expect(
-    correction.getByRole("combobox", { name: "New nature" }),
+    correction.getByRole("combobox", { name: "新性质" }),
   ).toHaveValue("liability");
+  await expect(correction.getByRole("alert")).toBeFocused();
   await expect(correction).not.toContainText("constraint internal secret");
   await expectNoAccessibilityViolations(page, correction, testInfo);
-  await correction.getByRole("button", { name: "Return to Accounts" }).click();
+  await correction.getByRole("button", { name: "返回 Accounts" }).click();
   await expect(accountActions).toBeFocused();
   expect(errors.pageErrors).toEqual([]);
   expect(errors.consoleErrors).toEqual([

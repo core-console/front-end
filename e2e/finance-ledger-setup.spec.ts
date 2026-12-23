@@ -299,17 +299,15 @@ test("carries a new Ledger through setup, four entries, history, detail, and nav
   await page.getByRole("link", { name: "Accounts", exact: true }).click();
   for (const account of [financeAccounts[0]!, financeAccounts[2]!]) {
     await page.getByRole("button", { name: "新建 Account" }).click();
-    const dialog = page.getByRole("dialog", { name: "Create account" });
+    const dialog = page.getByRole("dialog", { name: "新建 Account" });
     await dialog
-      .getByRole("textbox", { name: "Account name" })
+      .getByRole("textbox", { name: "Account 名称" })
       .fill(account.name);
     await dialog
-      .getByRole("textbox", { name: "Opening balance" })
+      .getByRole("textbox", { name: "期初余额" })
       .fill(account.openingBalance.amount);
-    await dialog
-      .getByLabel("Tracking start date")
-      .fill(account.trackingStartDate);
-    await dialog.getByRole("button", { name: "Create account" }).click();
+    await dialog.getByLabel("跟踪起始日期").fill(account.trackingStartDate);
+    await dialog.getByRole("button", { name: "新建 Account" }).click();
     await expect(dialog).not.toBeVisible();
   }
   await page.getByRole("link", { name: "Categories", exact: true }).click();

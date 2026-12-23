@@ -1,19 +1,32 @@
+import { messages, type LocalizedMessage } from "@/lib/i18n";
 import { problemFromError } from "@/lib/problem-details";
 
-type AccountProblemFeedback = {
+import type { AccountProblemAction } from "@/lib/i18n";
+
+export type AccountProblemSubject = {
+  /** Full Account ID included only when the display name is ambiguous. */
+  id?: string | undefined;
+  name: string;
+};
+
+export type AccountProblemFeedback = {
   field?: "trackingStartDate";
   kind?: "accountNotFound" | "semanticsLocked";
-  message: string;
+  message: LocalizedMessage;
 };
 
 const trackingStartHistoryDetail =
   "Tracking Start Date cannot be later than associated Transaction history.";
 
+const problemCopy = messages.finance.accounts.problems;
+
 export function getAccountProblemFeedback(
   error: unknown,
-  fallback: string,
+  action: AccountProblemAction,
+  subject: AccountProblemSubject,
 ): AccountProblemFeedback {
   const problem = problemFromError(error);
+  const fallback = problemCopy.failed(action, subject.name, subject.id);
 
   if (!problem) return { message: fallback };
 
@@ -23,29 +36,28 @@ export function getAccountProblemFeedback(
   ) {
     return {
       field: "trackingStartDate",
-      message:
-        "Choose a Tracking Start Date on or before the Account's earliest Transaction.",
+      message: problemCopy.trackingStartDate,
     };
   }
 
   switch (problem.code) {
     case "validation_error":
-      return { message: "Check the Account fields and try again." };
+      return {
+        message: problemCopy.validation(action, subject.name, subject.id),
+      };
     case "finance_account_not_found":
       return {
         kind: "accountNotFound",
-        message:
-          "This Account is no longer available. Refresh the list and try again.",
+        message: problemCopy.notFound(action, subject.name, subject.id),
       };
     case "finance_account_semantics_locked":
       return {
         kind: "semanticsLocked",
-        message:
-          "An established financial position or Transaction history prevents reinterpretation. Your attempted values have been kept.",
+        message: problemCopy.semanticsLocked(action, subject.name, subject.id),
       };
     case "database_unavailable":
       return {
-        message: "Accounts are temporarily unavailable. Try again later.",
+        message: problemCopy.unavailable(action, subject.name, subject.id),
       };
     default:
       return { message: fallback };

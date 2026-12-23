@@ -166,6 +166,12 @@ const createTriggerName = (entry: Entry) =>
   entry.operation === "createFinanceAccount"
     ? "新建 Account"
     : `Create ${entry.label.toLowerCase()}`;
+const nameFieldLabel = (entry: Entry) =>
+  entry.operation === "createFinanceAccount"
+    ? "Account 名称"
+    : `${entry.label} name`;
+const cancelButtonName = (entry: Entry) =>
+  entry.operation === "createFinanceAccount" ? "取消" : "Cancel";
 
 async function create(page: Page, entry: Entry) {
   await page.goto(
@@ -173,20 +179,17 @@ async function create(page: Page, entry: Entry) {
   );
   await page.getByRole("button", { name: createTriggerName(entry) }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel(`${entry.label} name`).fill("Reserve");
-  if (entry.operation === "createFinanceAccount") {
-    await dialog.getByLabel("Nature").selectOption("liability");
-    await dialog
-      .getByLabel("Opening balance")
-      .fill(accountBody.openingBalance.amount);
-    await dialog
-      .getByLabel("Tracking start date")
-      .fill(accountBody.trackingStartDate);
+  const isAccount = entry.operation === "createFinanceAccount";
+  await dialog.getByLabel(nameFieldLabel(entry)).fill("Reserve");
+  if (isAccount) {
+    await dialog.getByLabel("性质").selectOption("liability");
+    await dialog.getByLabel("期初余额").fill(accountBody.openingBalance.amount);
+    await dialog.getByLabel("跟踪起始日期").fill(accountBody.trackingStartDate);
   }
-  await dialog
-    .getByRole("button", { name: `Create ${entry.label.toLowerCase()}` })
-    .click();
-  await expect(dialog.getByRole("alert")).toContainText("outcome is unknown");
+  await dialog.getByRole("button", { name: createTriggerName(entry) }).click();
+  await expect(dialog.getByRole("alert")).toContainText(
+    isAccount ? "创建结果未知" : "outcome is unknown",
+  );
   return dialog;
 }
 
@@ -249,13 +252,13 @@ test("Account and Category recover real IndexedDB after reload and Ledger naviga
                 .preparedBeforeDispatch,
           ),
         ).toBe(true);
-        await dialog.getByLabel(`${entry.label} name`).fill("Later edit");
+        await dialog.getByLabel(nameFieldLabel(entry)).fill("Later edit");
         await expect(
-          dialog.getByRole("button", {
-            name: `Create ${entry.label.toLowerCase()}`,
-          }),
+          dialog.getByRole("button", { name: createTriggerName(entry) }),
         ).toBeDisabled();
-        await dialog.getByRole("button", { name: "Cancel" }).click();
+        await dialog
+          .getByRole("button", { name: cancelButtonName(entry) })
+          .click();
         await page.goto(`/finance/${entry.slug}?ledger=${secondLedger.id}`);
         await page.reload();
         const recovery = page.getByRole("region", {
@@ -349,12 +352,14 @@ test("Account and Category preparation abort and concurrent tabs preserve submis
           .getByRole("button", { name: createTriggerName(entry) })
           .click();
         const dialog = page.getByRole("dialog");
-        await dialog.getByLabel(`${entry.label} name`).fill("Reserve");
+        await dialog.getByLabel(nameFieldLabel(entry)).fill("Reserve");
         await dialog
-          .getByRole("button", { name: `Create ${entry.label.toLowerCase()}` })
+          .getByRole("button", { name: createTriggerName(entry) })
           .click();
         await expect(dialog.getByRole("alert")).toContainText(
-          "Browser storage write failed",
+          entry.operation === "createFinanceAccount"
+            ? /无法准备此|创建结果未知/
+            : "Browser storage write failed",
         );
         expect(api.posts).toHaveLength(0);
         await page.reload();
@@ -370,7 +375,9 @@ test("Account and Category preparation abort and concurrent tabs preserve submis
         const errors = capturePageErrors(page);
         const api = await installApi(context, entry);
         const dialog = await create(page, entry);
-        await dialog.getByRole("button", { name: "Cancel" }).click();
+        await dialog
+          .getByRole("button", { name: cancelButtonName(entry) })
+          .click();
         const second = await context.newPage();
         const secondErrors = capturePageErrors(second);
         await second.goto(`/finance/${entry.slug}?ledger=${secondLedger.id}`);
