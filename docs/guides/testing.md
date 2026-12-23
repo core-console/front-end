@@ -25,25 +25,37 @@ There is no coverage threshold; add regressions for new behavior.
 
 ## End-to-end tests
 
-Playwright 1.66.1 runs the `chromium` project from `e2e/` against a production
-build served by Vite preview on `http://127.0.0.1:4173`. `playwright.config.ts`
+Playwright 1.66.1 runs two projects from `e2e/` against a production build
+served by Vite preview on `http://127.0.0.1:4173`. `playwright.config.ts`
 builds and previews the app for the run, reuses an existing local server outside
-CI, and uses one worker and one retry in CI. Unexpected `pageerror` or
+CI, and uses two workers and one retry in CI. Unexpected `pageerror` or
 `console.error` fails tests, and fixed sleeps are not used for stability.
+
+- `chromium` is the default project selected by `pnpm e2e`. It runs the
+  route-mocked specs only and ignores `*-integrated.spec.ts`.
+- `real-backend` is the opt-in manual gate selected by
+  `pnpm e2e:real-backend`. It collects only the 12 `*-integrated.spec.ts`
+  specs, which stay in `e2e/` and run with one worker because they may share a
+  guarded backend database.
 
 ```sh
 pnpm e2e:install
 pnpm e2e
-pnpm exec playwright test e2e/<spec>.spec.ts --workers=1
+pnpm e2e:real-backend
+pnpm exec playwright test e2e/<spec>.spec.ts --project=chromium --workers=1
 ```
 
 The default `pnpm e2e` run exercises the non-opt-in specs only: smoke, Finance
-workflow, keyboard/focus, and automated axe WCAG A/AA checks. Twelve opt-in
-real-backend specs guard their tests with `test.skip(!process.env.<VAR>, ...)`
-and are therefore skipped whenever their environment variable is unset (including
-in CI). Those 12 specs declare 39 `test(...)` definitions in source, which
-Playwright expands to 51 test cases through parameterized loops; a default run
-reports them as skipped. CI does not configure an external backend.
+workflow, keyboard/focus, and automated axe WCAG A/AA checks. It reports 254
+passed and 0 skipped; the 12 opt-in real-backend specs are not collected at
+all. Those 12 opt-in specs guard their tests with
+`test.skip(!process.env.<VAR>, ...)` and are therefore skipped whenever their
+environment variable is unset (including in `pnpm e2e:real-backend` without
+configured backends). In source they declare 39 `test(...)` definitions, which
+Playwright expands to 51 test cases through parameterized loops.
+`pnpm e2e:real-backend --list` discovers all 51 cases without starting the
+preview server. CI runs only `pnpm e2e` and does not configure an external
+backend.
 
 ### Opt-in real-backend matrix
 
