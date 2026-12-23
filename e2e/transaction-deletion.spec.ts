@@ -1,4 +1,3 @@
-import { AxeBuilder } from "@axe-core/playwright";
 import {
   expect,
   test,
@@ -17,37 +16,11 @@ import {
   MeResponse,
 } from "../src/api/generated/schemas/index.ts";
 import { partitionFailedResourceLoads } from "../src/test/browser-errors.ts";
-
-const accessibilityTags = [
-  "wcag2a",
-  "wcag2aa",
-  "wcag21a",
-  "wcag21aa",
-  "wcag22aa",
-] as const;
-
-type BrowserErrors = {
-  consoleErrors: Array<{ location: string; message: string }>;
-  pageErrors: string[];
-};
-
-function collectBrowserErrors(page: Page): BrowserErrors {
-  const errors: BrowserErrors = { consoleErrors: [], pageErrors: [] };
-  page.on("pageerror", (error) => errors.pageErrors.push(error.message));
-  page.on("console", (message) => {
-    if (message.type() === "error")
-      errors.consoleErrors.push({
-        location: message.location().url,
-        message: message.text(),
-      });
-  });
-  return errors;
-}
-
-function expectNoBrowserErrors(errors: BrowserErrors) {
-  expect(errors.pageErrors).toEqual([]);
-  expect(errors.consoleErrors).toEqual([]);
-}
+import { analyzeAccessibility, waitForAnimations } from "./support/axe.ts";
+import {
+  collectBrowserErrorDetails,
+  expectNoBrowserErrorDetails,
+} from "./support/page-errors.ts";
 
 async function expectNoAccessibilityViolations(
   page: Page,
@@ -55,16 +28,8 @@ async function expectNoAccessibilityViolations(
   testInfo?: TestInfo,
 ) {
   await expect(surface).toBeVisible();
-  await page.locator("body").evaluate(async (element) => {
-    await Promise.all(
-      element
-        .getAnimations({ subtree: true })
-        .map((animation) => animation.finished.catch(() => undefined)),
-    );
-  });
-  const results = await new AxeBuilder({ page })
-    .withTags([...accessibilityTags])
-    .analyze();
+  await waitForAnimations(page);
+  const results = await analyzeAccessibility(page);
   if (results.violations.length && testInfo) {
     await testInfo.attach("axe-violations", {
       body: JSON.stringify(results.violations, null, 2),
@@ -248,7 +213,7 @@ function overview(includeDay: boolean) {
 test("localizes the deletion confirmation for every kind and cancels with Escape from detail", async ({
   page,
 }, testInfo) => {
-  const errors = collectBrowserErrors(page);
+  const errors = collectBrowserErrorDetails(page);
   let deletes = 0;
   await page.route("**/api/**", async (route) => {
     const request = route.request();
@@ -382,13 +347,13 @@ test("localizes the deletion confirmation for every kind and cancels with Escape
     await expect(deleteButton).toBeFocused();
   }
   expect(deletes).toBe(0);
-  expectNoBrowserErrors(errors);
+  expectNoBrowserErrorDetails(errors);
 });
 
 test("holds a pending detail deletion once, reports protected rejection, then reconciles success", async ({
   page,
 }, testInfo) => {
-  const errors = collectBrowserErrors(page);
+  const errors = collectBrowserErrorDetails(page);
   let deletes = 0;
   let posts = 0;
   let protectedUrl = "";
@@ -541,7 +506,7 @@ test("holds a pending detail deletion once, reports protected rejection, then re
 test("cancels, confirms and refreshes selected-day Overview deletion without stale history", async ({
   page,
 }, testInfo) => {
-  const errors = collectBrowserErrors(page);
+  const errors = collectBrowserErrorDetails(page);
   let deleted = false;
   let deletes = 0;
   let overviewReads = 0;
@@ -656,13 +621,13 @@ test("cancels, confirms and refreshes selected-day Overview deletion without sta
     transactionsRegion.getByRole("row", { name: /收入，2026-08-16/ }),
   ).toHaveCount(0);
   expect(posts).toBe(0);
-  expectNoBrowserErrors(errors);
+  expectNoBrowserErrorDetails(errors);
 });
 
 test("deletes from the history row overflow menu, restores the stable heading focus and refreshes Overview", async ({
   page,
 }, testInfo) => {
-  const errors = collectBrowserErrors(page);
+  const errors = collectBrowserErrorDetails(page);
   let deleted = false;
   let deletes = 0;
   let overviewReads = 0;
@@ -785,13 +750,13 @@ test("deletes from the history row overflow menu, restores the stable heading fo
     selectedDay.getByRole("button", { name: new RegExp(income.id) }),
   ).toHaveCount(0);
   expect(posts).toBe(0);
-  expectNoBrowserErrors(errors);
+  expectNoBrowserErrorDetails(errors);
 });
 
 test("keeps the localized delete confirmation contained at every desktop width and sidebar state", async ({
   page,
 }, testInfo) => {
-  const errors = collectBrowserErrors(page);
+  const errors = collectBrowserErrorDetails(page);
   const longAccountName = "A".repeat(100);
   const stressAccountId = "22222222-2222-4222-8222-222222222229";
   const stressTransaction = FinanceTransactionResponse.parse({
@@ -899,5 +864,5 @@ test("keeps the localized delete confirmation contained at every desktop width a
       await expect(deleteButton).toBeFocused();
     }
   }
-  expectNoBrowserErrors(errors);
+  expectNoBrowserErrorDetails(errors);
 });

@@ -10,11 +10,14 @@ import {
 } from "./support/browser-assertions.ts";
 import { mockCurrentUser } from "./support/console-fixtures.ts";
 import {
-  financeAccounts,
   financeCategories,
-  financeCurrencies,
   financeLedgers,
 } from "./support/finance-fixtures.ts";
+import {
+  mockFinanceAccounts,
+  mockFinanceCurrencies,
+  mockFinanceLedgers,
+} from "./support/route-mocks.ts";
 
 test.beforeEach(async ({ page }) => {
   await mockCurrentUser(page);
@@ -28,15 +31,9 @@ test("renders accessible responsive Finance Accounts and Categories", async ({
   await page.setViewportSize({ height: 900, width: 1024 });
 
   await test.step("Accounts", async () => {
-    await page.route("**/api/finance/ledgers", async (route) => {
-      await route.fulfill({ json: financeLedgers });
-    });
-    await page.route("**/api/finance/currencies", async (route) => {
-      await route.fulfill({ json: financeCurrencies });
-    });
-    await page.route("**/api/finance/ledgers/*/accounts", async (route) => {
-      await route.fulfill({ json: financeAccounts });
-    });
+    await mockFinanceLedgers(page);
+    await mockFinanceCurrencies(page);
+    await mockFinanceAccounts(page);
     const accounts = page.getByRole("region", {
       exact: true,
       name: "Accounts",
@@ -241,15 +238,9 @@ test("recovers Category lifecycle conflicts and preserves locked Account semanti
   });
   const categories = [financeCategories[0]!, duplicate, financeCategories[1]!];
   let unarchiveAttempts = 0;
-  await page.route("**/api/finance/ledgers", async (route) => {
-    await route.fulfill({ json: financeLedgers });
-  });
-  await page.route("**/api/finance/currencies", async (route) => {
-    await route.fulfill({ json: financeCurrencies });
-  });
-  await page.route("**/api/finance/ledgers/*/accounts", async (route) => {
-    await route.fulfill({ json: financeAccounts });
-  });
+  await mockFinanceLedgers(page);
+  await mockFinanceCurrencies(page);
+  await mockFinanceAccounts(page);
   await page.route("**/api/finance/ledgers/*/accounts/*", async (route) => {
     await route.fulfill({
       json: {

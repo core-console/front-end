@@ -18,12 +18,17 @@ import { enableFastQueryRetries } from "./support/fast-retry.ts";
 import {
   financeAccounts,
   financeCategories,
-  financeCurrencies,
   financeLedgers,
   financeTransactionPages,
   longTransactionAccountName,
   mockOverviewDetails,
 } from "./support/finance-fixtures.ts";
+import {
+  mockFinanceAccounts,
+  mockFinanceCategories,
+  mockFinanceCurrencies,
+  mockFinanceLedgers,
+} from "./support/route-mocks.ts";
 
 test.beforeEach(async ({ page }) => {
   await mockCurrentUser(page);
@@ -59,15 +64,11 @@ test("replaces an archived Account Adjustment in an accessible narrow dialog", a
     throw new Error("Expected an updated Adjustment");
   let current = adjustment;
   await page.setViewportSize({ height: 812, width: 375 });
-  await page.route("**/api/finance/ledgers", async (route) => {
-    await route.fulfill({ json: financeLedgers });
-  });
+  await mockFinanceLedgers(page);
   await page.route("**/api/finance/ledgers/*/accounts", async (route) => {
     await route.fulfill({ json: [archivedAccount, financeAccounts[0]!] });
   });
-  await page.route("**/api/finance/currencies", async (route) => {
-    await route.fulfill({ json: financeCurrencies });
-  });
+  await mockFinanceCurrencies(page);
   await page.route("**/api/finance/ledgers/*/transactions/*", async (route) => {
     await route.fulfill({ json: current });
   });
@@ -157,18 +158,12 @@ test("keeps an Adjustment draft and exact context through a browser conflict", a
   await page.setViewportSize({ height: 900, width: 1024 });
   const submitted: unknown[] = [];
   let contextReads = 0;
-  await page.route("**/api/finance/ledgers", async (route) => {
-    await route.fulfill({ json: financeLedgers });
-  });
-  await page.route("**/api/finance/currencies", async (route) => {
-    await route.fulfill({ json: financeCurrencies });
-  });
+  await mockFinanceLedgers(page);
+  await mockFinanceCurrencies(page);
   await page.route("**/api/finance/ledgers/*/accounts", async (route) => {
     await route.fulfill({ json: [financeAccounts[0]] });
   });
-  await page.route("**/api/finance/ledgers/*/categories", async (route) => {
-    await route.fulfill({ json: financeCategories });
-  });
+  await mockFinanceCategories(page);
   await page.route("**/api/finance/ledgers/*/transactions?*", async (route) => {
     await route.fulfill({ json: { items: [], nextCursor: null } });
   });
@@ -295,18 +290,10 @@ test("keeps history usable after a database error and handles a removed detail",
   let allowNextPage = false;
   let failedPageRequests = 0;
   await page.setViewportSize({ height: 900, width: 1024 });
-  await page.route("**/api/finance/ledgers", async (route) => {
-    await route.fulfill({ json: financeLedgers });
-  });
-  await page.route("**/api/finance/currencies", async (route) => {
-    await route.fulfill({ json: financeCurrencies });
-  });
-  await page.route("**/api/finance/ledgers/*/accounts", async (route) => {
-    await route.fulfill({ json: financeAccounts });
-  });
-  await page.route("**/api/finance/ledgers/*/categories", async (route) => {
-    await route.fulfill({ json: financeCategories });
-  });
+  await mockFinanceLedgers(page);
+  await mockFinanceCurrencies(page);
+  await mockFinanceAccounts(page);
+  await mockFinanceCategories(page);
   await page.route("**/api/finance/ledgers/*/transactions?*", async (route) => {
     const cursor = new URL(route.request().url()).searchParams.get("cursor");
     if (cursor && !allowNextPage) {
@@ -407,9 +394,7 @@ test("does not resurrect detail after pending deletion across Back, Forward, and
     releaseDelete = resolve;
   });
   await mockOverviewDetails(page);
-  await page.route("**/api/finance/ledgers", async (route) => {
-    await route.fulfill({ json: financeLedgers });
-  });
+  await mockFinanceLedgers(page);
   await page.route("**/api/finance/ledgers/*/transactions?*", async (route) => {
     await route.fulfill({
       json: { items: deleted ? [] : [transaction], nextCursor: null },
@@ -538,18 +523,10 @@ test("keeps ordinary Expense dialog and archived edit keyboard focus, locale bou
     transactionDate: "2026-12-13",
   };
   let items: unknown[] = [expense];
-  await page.route("**/api/finance/ledgers", async (route) => {
-    await route.fulfill({ json: financeLedgers });
-  });
-  await page.route("**/api/finance/currencies", async (route) => {
-    await route.fulfill({ json: financeCurrencies });
-  });
-  await page.route("**/api/finance/ledgers/*/accounts", async (route) => {
-    await route.fulfill({ json: financeAccounts });
-  });
-  await page.route("**/api/finance/ledgers/*/categories", async (route) => {
-    await route.fulfill({ json: financeCategories });
-  });
+  await mockFinanceLedgers(page);
+  await mockFinanceCurrencies(page);
+  await mockFinanceAccounts(page);
+  await mockFinanceCategories(page);
   await page.route("**/api/finance/ledgers/*/transactions*", async (route) => {
     if (route.request().method() === "POST") {
       posts += 1;

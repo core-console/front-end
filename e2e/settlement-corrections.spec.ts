@@ -1,12 +1,5 @@
 /// <reference lib="dom" />
-import { AxeBuilder } from "@axe-core/playwright";
-import {
-  test,
-  expect,
-  type Browser,
-  type BrowserContext,
-  type Page,
-} from "@playwright/test";
+import { test, expect, type BrowserContext, type Page } from "@playwright/test";
 import {
   ledger,
   person,
@@ -18,13 +11,10 @@ import {
   receiptCorrectionReceipt as correctionReceipt,
 } from "../src/test/settlement-correction-fixtures.ts";
 import { submissionTestUser } from "../src/test/submission-fixtures.ts";
-async function freshPage(browser: Browser) {
-  const baseURL = test.info().project.use.baseURL;
-  if (!baseURL) throw new Error("Expected configured baseURL");
-  const context = await browser.newContext({ baseURL });
-  const page = await context.newPage();
-  return { context, page };
-}
+import { expectNoAxeViolations } from "./support/axe.ts";
+import { capturePageErrors } from "./support/page-errors.ts";
+import { hasNoHorizontalOverflow } from "./support/browser-assertions.ts";
+import { createFreshPage } from "./support/isolated-page.ts";
 async function api(context: BrowserContext, mode = "created") {
   const posts: { key: string; owner: string; version: string; body: string }[] =
     [];
@@ -117,36 +107,6 @@ async function api(context: BrowserContext, mode = "created") {
     },
   };
 }
-function errorsOn(page: Page, conflict = false) {
-  const errors: string[] = [];
-  page.on("pageerror", (e) => errors.push(e.message));
-  page.on("console", (m) => {
-    if (
-      conflict &&
-      m.text() ===
-        "Failed to load resource: the server responded with a status of 409 (Conflict)"
-    )
-      return;
-    if (m.type() === "error") errors.push(m.text());
-  });
-  return errors;
-}
-async function axe(page: Page) {
-  await page.locator("body").evaluate(async (b) => {
-    await Promise.all(
-      b
-        .getAnimations({ subtree: true })
-        .map((a) => a.finished.catch(() => undefined)),
-    );
-  });
-  expect(
-    (
-      await new AxeBuilder({ page })
-        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-        .analyze()
-    ).violations,
-  ).toEqual([]);
-}
 async function draft(page: Page) {
   await page.goto(
     `/finance/repayments?ledger=${ledger.id}&settlement_id=${before.id}`,
@@ -165,18 +125,13 @@ async function draft(page: Page) {
     .fill("70.00");
   return dialog;
 }
-async function noHorizontalOverflow(page: Page) {
-  return page.evaluate(
-    () => document.documentElement.scrollWidth <= window.innerWidth,
-  );
-}
 
 test("correction complete preview, pending lock, Escape invoker restore, explicit confirmation, retained history, keyboard and axe at 1024px and 1440px", async ({
   page,
   context,
 }) => {
   await page.setViewportSize({ width: 1024, height: 1024 });
-  const errors = errorsOn(page);
+  const errors = capturePageErrors(page);
   const state = await api(context);
   let release!: () => void;
   const held = new Promise<void>((resolve) => {
@@ -210,20 +165,20 @@ test("correction complete preview, pending lock, Escape invoker restore, explici
   await expect(
     dialog.getByRole("region", { name: "Before receipt facts" }),
   ).toContainText("100.00 CNY");
-  await axe(page);
-  expect(await noHorizontalOverflow(page)).toBe(true);
+  await expectNoAxeViolations(page);
+  expect(await hasNoHorizontalOverflow(page)).toBe(true);
   await page.setViewportSize({ width: 1440, height: 1024 });
-  expect(await noHorizontalOverflow(page)).toBe(true);
+  expect(await hasNoHorizontalOverflow(page)).toBe(true);
   await page.keyboard.press("Enter");
   await expect(dialog).toBeHidden();
   await expect(
     page.getByRole("region", { name: "Cash repayment Correction history" }),
   ).toContainText("Revision 1");
   await expect(page.locator("#finance-title")).toBeFocused();
-  await axe(page);
-  expect(await noHorizontalOverflow(page)).toBe(true);
+  await expectNoAxeViolations(page);
+  expect(await hasNoHorizontalOverflow(page)).toBe(true);
   await page.setViewportSize({ width: 1024, height: 1024 });
-  expect(await noHorizontalOverflow(page)).toBe(true);
+  expect(await hasNoHorizontalOverflow(page)).toBe(true);
   expect(state.posts).toHaveLength(1);
   expect(state.posts[0]!.version).toBe("1");
   expect(errors).toEqual([]);
@@ -234,9 +189,9 @@ test("stale evidence, terminal lookup and exact-key retry recover Correction gua
 }) => {
   test.setTimeout(60_000);
   await test.step("stale Correction preserves draft and requires refreshed preview and a new explicit confirmation", async () => {
-    const { context, page } = await freshPage(browser);
+    const { context, page } = await createFreshPage(browser);
     try {
-      const errors = errorsOn(page, true);
+      const errors = capturePageErrors(page, { ignoreConflict: true });
       const state = await api(context, "stale");
       const dialog = await draft(page);
       await dialog.getByRole("button", { name: "Preview Correction" }).click();
@@ -266,9 +221,9 @@ test("stale evidence, terminal lookup and exact-key retry recover Correction gua
     }
   });
   await test.step("terminal lookup recovers a lost response without executing another command", async () => {
-    const { context, page } = await freshPage(browser);
+    const { context, page } = await createFreshPage(browser);
     try {
-      const errors = errorsOn(page);
+      const errors = capturePageErrors(page);
       const state = await api(context, "lookup");
       const dialog = await draft(page);
       await dialog.getByRole("button", { name: "Preview Correction" }).click();
@@ -304,9 +259,9 @@ test("stale evidence, terminal lookup and exact-key retry recover Correction gua
     }
   });
   await test.step("fresh page recovers original uncertain command through exact-key retry without duplicate Correction", async () => {
-    const { context, page } = await freshPage(browser);
+    const { context, page } = await createFreshPage(browser);
     try {
-      const errors = errorsOn(page);
+      const errors = capturePageErrors(page);
       const state = await api(context, "loss");
       const dialog = await draft(page);
       await dialog.getByRole("button", { name: "Preview Correction" }).click();

@@ -1,4 +1,3 @@
-import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { partitionFailedResourceLoads } from "../src/test/browser-errors.ts";
@@ -18,43 +17,15 @@ import {
   MeResponse,
   TransactionHistoryPageResponse,
 } from "../src/api/generated/schemas/index.ts";
-
-const accessibilityTags = [
-  "wcag2a",
-  "wcag2aa",
-  "wcag21a",
-  "wcag21aa",
-  "wcag22aa",
-] as const;
-
-type BrowserErrors = {
-  consoleErrors: Array<{ location: string; message: string }>;
-  pageErrors: string[];
-};
-
-function collectBrowserErrors(page: Page): BrowserErrors {
-  const errors: BrowserErrors = {
-    consoleErrors: [],
-    pageErrors: [],
-  };
-  page.on("pageerror", (error) => errors.pageErrors.push(error.message));
-  page.on("console", (message) => {
-    if (message.type() === "error")
-      errors.consoleErrors.push({
-        location: message.location().url,
-        message: message.text(),
-      });
-  });
-  return errors;
-}
-
-function expectNoBrowserErrors(errors: BrowserErrors) {
-  expect(errors.pageErrors).toEqual([]);
-  expect(errors.consoleErrors).toEqual([]);
-}
+import { expectNoAxeViolations as expectPageAxeClean } from "./support/axe.ts";
+import {
+  collectBrowserErrorDetails,
+  expectNoBrowserErrorDetails,
+  type BrowserErrorDetails,
+} from "./support/page-errors.ts";
 
 function expectOnlyDeliberateServiceFailures(
-  errors: BrowserErrors,
+  errors: BrowserErrorDetails,
   deliberateUrls: readonly string[],
 ) {
   expect(errors.pageErrors).toEqual([]);
@@ -342,20 +313,6 @@ async function installApi(
   };
 }
 
-async function accessible(page: Page) {
-  await page.locator("body").evaluate(async (element) => {
-    await Promise.all(
-      element
-        .getAnimations({ subtree: true })
-        .map((animation) => animation.finished.catch(() => undefined)),
-    );
-  });
-  expect(
-    (await new AxeBuilder({ page }).withTags([...accessibilityTags]).analyze())
-      .violations,
-  ).toEqual([]);
-}
-
 async function fullyVisibleRows(page: Page) {
   return page.locator("tbody tr").evaluateAll(
     (rows) =>
@@ -369,7 +326,7 @@ async function fullyVisibleRows(page: Page) {
 test("compact history keeps its table, filters, and both sidebars usable at every desktop width", async ({
   page,
 }, testInfo) => {
-  const errors = collectBrowserErrors(page);
+  const errors = collectBrowserErrorDetails(page);
   await installApi(page);
   await page.goto(`/finance/transactions?ledger=${ledger.id}`);
   const transactions = page.getByRole("region", {
@@ -443,13 +400,13 @@ test("compact history keeps its table, filters, and both sidebars usable at ever
     path: testInfo.outputPath("history-jpy-row.png"),
   });
   await page.evaluate(() => window.scrollTo(0, 0));
-  expectNoBrowserErrors(errors);
+  expectNoBrowserErrorDetails(errors);
 });
 
 test("applies unambiguous filters and preserves portable Ledger context", async ({
   page,
 }, testInfo) => {
-  const errors = collectBrowserErrors(page);
+  const errors = collectBrowserErrorDetails(page);
   const teamLedger = LedgerResponse.parse({
     id: "55555555-5555-4555-8555-555555555555",
     name: "Team fund",
@@ -887,13 +844,13 @@ test("applies unambiguous filters and preserves portable Ledger context", async 
     "已应用筛选：从 2026-12-09 · 支出 · Category 未分类",
   );
   await expectNoAxeViolations(page, transactions);
-  await expectNoBrowserErrors(errors);
+  await expectNoBrowserErrorDetails(errors);
 });
 
 test("long Money, references, collisions, and archived roles never overflow the history", async ({
   page,
 }, testInfo) => {
-  const errors = collectBrowserErrors(page);
+  const errors = collectBrowserErrorDetails(page);
   const longAccount = AccountResponse.parse({
     ...accounts[0]!,
     id: "22222222-2222-4222-8222-222222222299",
@@ -1127,13 +1084,13 @@ test("long Money, references, collisions, and archived roles never overflow the 
   await table.screenshot({
     path: testInfo.outputPath("history-stress.png"),
   });
-  expectNoBrowserErrors(errors);
+  expectNoBrowserErrorDetails(errors);
 });
 
 test("retries the same append cursor, keeps earlier rows, and announces unique additions", async ({
   page,
 }, testInfo) => {
-  const errors = collectBrowserErrors(page);
+  const errors = collectBrowserErrorDetails(page);
   await enableFastQueryRetries(page);
   const firstPage = TransactionHistoryPageResponse.parse({
     items: ordinaryTransactions().slice(0, 10),
@@ -1179,7 +1136,7 @@ test("retries the same append cursor, keeps earlier rows, and announces unique a
 test("announces consecutive equal-sized appends and deduplicates cross-page IDs", async ({
   page,
 }, testInfo) => {
-  const errors = collectBrowserErrors(page);
+  const errors = collectBrowserErrorDetails(page);
   const items = ordinaryTransactions();
   const firstPage = TransactionHistoryPageResponse.parse({
     items: items.slice(0, 16),
@@ -1214,13 +1171,13 @@ test("announces consecutive equal-sized appends and deduplicates cross-page IDs"
   await page.screenshot({
     path: testInfo.outputPath("history-repeat-append.png"),
   });
-  expectNoBrowserErrors(errors);
+  expectNoBrowserErrorDetails(errors);
 });
 
 test("contains initial failure and empty states without losing the filter region", async ({
   page,
 }) => {
-  const errors = collectBrowserErrors(page);
+  const errors = collectBrowserErrorDetails(page);
   await enableFastQueryRetries(page);
   const api = await installApi(page, { initialFailure: true });
   await page.goto(`/finance/transactions?ledger=${ledger.id}`);
@@ -1258,7 +1215,7 @@ test("contains initial failure and empty states without losing the filter region
 test("recovers a failed Account dependency through keyboard retry without losing filter work", async ({
   page,
 }) => {
-  const errors = collectBrowserErrors(page);
+  const errors = collectBrowserErrorDetails(page);
   const deliberateFailureUrls: string[] = [];
   const requests: string[] = [];
   let accountsFail = true;
@@ -1313,7 +1270,7 @@ test("recovers a failed Account dependency through keyboard retry without losing
   ).toBeVisible();
   const date = page.getByLabel("起始日期");
   await date.fill("2026-12-03");
-  await accessible(page);
+  await expectPageAxeClean(page);
   const before = requests.length;
   accountsFail = false;
   let releaseAccounts!: () => void;
@@ -1337,14 +1294,14 @@ test("recovers a failed Account dependency through keyboard retry without losing
   expect(
     requests.filter((request) => /^(POST|PUT|DELETE) /.test(request)),
   ).toEqual([]);
-  await accessible(page);
+  await expectPageAxeClean(page);
   expectOnlyDeliberateServiceFailures(errors, deliberateFailureUrls);
 });
 
 test("keeps the Transaction table and filters within 1024, 1280, and 1440 viewports", async ({
   page,
 }) => {
-  const errors = collectBrowserErrors(page);
+  const errors = collectBrowserErrorDetails(page);
   await installApi(page);
   await page.goto(`/finance/transactions?ledger=${ledger.id}`);
   const transactions = page.getByRole("region", {
@@ -1392,13 +1349,13 @@ test("keeps the Transaction table and filters within 1024, 1280, and 1440 viewpo
       }
     }
   }
-  expectNoBrowserErrors(errors);
+  expectNoBrowserErrorDetails(errors);
 });
 
 test("keyboard menu activation restores the invoking row control after edit and delete dismissal", async ({
   page,
 }, testInfo) => {
-  const errors = collectBrowserErrors(page);
+  const errors = collectBrowserErrorDetails(page);
   await installApi(page);
   await page.goto(`/finance/transactions?ledger=${ledger.id}`);
   const expenseId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaa001";
@@ -1473,13 +1430,13 @@ test("keyboard menu activation restores the invoking row control after edit and 
   await page.screenshot({
     path: testInfo.outputPath("history-menu-focus.png"),
   });
-  expectNoBrowserErrors(errors);
+  expectNoBrowserErrorDetails(errors);
 });
 
 test("returns from a later history page with filters, loaded rows, scroll and exact focus", async ({
   page,
 }, testInfo) => {
-  const errors = collectBrowserErrors(page);
+  const errors = collectBrowserErrorDetails(page);
   const allRows = ordinaryTransactions();
   const pages = [
     TransactionHistoryPageResponse.parse({
@@ -1569,13 +1526,13 @@ test("returns from a later history page with filters, loaded rows, scroll and ex
       .getByRole("row", { name: new RegExp(`Transaction ID ${target.id}$`) })
       .getByRole("link", { name: /^查看/ }),
   ).toBeFocused();
-  expectNoBrowserErrors(errors);
+  expectNoBrowserErrorDetails(errors);
 });
 
 test("reloads direct detail and switches Ledger without carrying Transaction identity", async ({
   page,
 }) => {
-  const errors = collectBrowserErrors(page);
+  const errors = collectBrowserErrorDetails(page);
   const teamLedger = LedgerResponse.parse({
     id: "55555555-5555-4555-8555-555555555555",
     name: "Team fund",
@@ -1630,10 +1587,10 @@ test("reloads direct detail and switches Ledger without carrying Transaction ide
   await expect(
     page.getByRole("region", { exact: true, name: "Transactions" }),
   ).toBeVisible();
-  expectNoBrowserErrors(errors);
+  expectNoBrowserErrorDetails(errors);
 });
 
 async function expectNoAxeViolations(page: Page, surface: Locator) {
   await expect(surface).toBeVisible();
-  await accessible(page);
+  await expectPageAxeClean(page);
 }

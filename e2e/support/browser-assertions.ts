@@ -1,4 +1,3 @@
-import { AxeBuilder } from "@axe-core/playwright";
 import {
   expect,
   type Locator,
@@ -6,15 +5,9 @@ import {
   type TestInfo,
 } from "@playwright/test";
 
-const accessibilityTags = [
-  "wcag2a",
-  "wcag2aa",
-  "wcag21a",
-  "wcag21aa",
-  "wcag22aa",
-] as const;
+import { analyzeAccessibility, waitForAnimations } from "./axe.ts";
 
-type AxeResults = Awaited<ReturnType<AxeBuilder["analyze"]>>;
+type AxeResults = Awaited<ReturnType<typeof analyzeAccessibility>>;
 
 export const collectBrowserErrors = (page: Page) => {
   const pageErrors: string[] = [];
@@ -108,25 +101,20 @@ const formatAxeViolations = (violations: AxeResults["violations"]) =>
     })
     .join("\n");
 
+export const hasNoHorizontalOverflow = (page: Page) =>
+  page.evaluate(
+    () => document.documentElement.scrollWidth <= window.innerWidth,
+  );
+
 export const expectNoAccessibilityViolations = async (
   page: Page,
   surface: Locator,
   testInfo: TestInfo,
 ) => {
   await surface.waitFor({ state: "visible" });
-  await page.locator("body").evaluate(async (element) => {
-    await Promise.all(
-      element
-        .getAnimations({ subtree: true })
-        .map((animation: { finished: Promise<unknown> }) =>
-          animation.finished.catch(() => undefined),
-        ),
-    );
-  });
+  await waitForAnimations(page);
 
-  const results = await new AxeBuilder({ page })
-    .withTags([...accessibilityTags])
-    .analyze();
+  const results = await analyzeAccessibility(page);
 
   if (results.violations.length === 0) {
     return;

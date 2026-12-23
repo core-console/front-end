@@ -1,13 +1,5 @@
 /// <reference lib="dom" />
-import { AxeBuilder } from "@axe-core/playwright";
-import {
-  test,
-  expect,
-  type Page,
-  type Browser,
-  type BrowserContext,
-  type TestInfo,
-} from "@playwright/test";
+import { test, expect, type Page, type BrowserContext } from "@playwright/test";
 import { CreateFinanceSettlementBody } from "../src/api/generated/schemas/index.ts";
 import {
   creditPreview,
@@ -29,45 +21,10 @@ import {
   settlementHistoryRow,
 } from "../src/test/settlement-fixtures.ts";
 import { submissionTestUser } from "../src/test/submission-fixtures.ts";
+import { expectNoAxeViolations } from "./support/axe.ts";
+import { capturePageErrors } from "./support/page-errors.ts";
+import { withFreshContext } from "./support/isolated-page.ts";
 
-async function freshContext(
-  browser: Browser,
-  testInfo: TestInfo,
-  run: (page: Page, context: BrowserContext) => Promise<void>,
-) {
-  const baseURL = testInfo.project.use.baseURL;
-  if (!baseURL) throw new Error("Playwright baseURL is required");
-  const context = await browser.newContext({ baseURL });
-  try {
-    await run(await context.newPage(), context);
-  } finally {
-    await context.close();
-  }
-}
-function captureErrors(page: Page) {
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
-  });
-  return errors;
-}
-async function axe(page: Page) {
-  await page.locator("body").evaluate(async (body) => {
-    await Promise.all(
-      body
-        .getAnimations({ subtree: true })
-        .map((animation) => animation.finished.catch(() => undefined)),
-    );
-  });
-  expect(
-    (
-      await new AxeBuilder({ page })
-        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-        .analyze()
-    ).violations,
-  ).toEqual([]);
-}
 async function api(
   context: BrowserContext,
   options: {
@@ -320,8 +277,8 @@ test("keyboard retain-credit choice, pending guard and gross positions at 1024px
   browser,
 }, testInfo) => {
   await test.step("retain-credit pending guard at 1024px", async () => {
-    await freshContext(browser, testInfo, async (page, context) => {
-      const errors = captureErrors(page);
+    await withFreshContext(browser, testInfo, async (page, context) => {
+      const errors = capturePageErrors(page);
       const backend = await api(context);
       await page.setViewportSize({ width: 1024, height: 900 });
       await page.goto(
@@ -330,7 +287,7 @@ test("keyboard retain-credit choice, pending guard and gross positions at 1024px
       const dialog = await draft(page);
       await expect(dialog).toContainText("Retained credit Liability");
       await expect(dialog).toContainText("2.00 CNY");
-      await axe(page);
+      await expectNoAxeViolations(page);
       const release = backend.hold();
       try {
         await page.keyboard.press("Enter");
@@ -360,21 +317,21 @@ test("keyboard retain-credit choice, pending guard and gross positions at 1024px
           ),
         )
         .toBe(true);
-      await axe(page);
+      await expectNoAxeViolations(page);
       expect(errors).toEqual([]);
     });
   });
 
   await test.step("no-debt receipt at 1280px", async () => {
-    await freshContext(browser, testInfo, async (page, context) => {
-      const errors = captureErrors(page);
+    await withFreshContext(browser, testInfo, async (page, context) => {
+      const errors = capturePageErrors(page);
       await api(context, { noDebt: true, liability: true });
       await page.setViewportSize({ width: 1280, height: 1024 });
       await page.goto(`/finance/repayments?ledger=${ledger.id}`);
       const dialog = await draft(page, "50");
       await expect(dialog).toContainText("Receiving Liability decreases");
       await expect(dialog).toContainText("No eligible debt is paid");
-      await axe(page);
+      await expectNoAxeViolations(page);
       await page.keyboard.press("Enter");
       await expect(
         page.getByRole("region", { name: "Confirmed Settlement" }),
@@ -387,7 +344,7 @@ test("keyboard retain-credit choice, pending guard and gross positions at 1024px
       await expect(
         page.getByRole("list", { name: "Receipt-backed credit origins" }),
       ).toContainText("Available 50.00 CNY");
-      await axe(page);
+      await expectNoAxeViolations(page);
       expect(errors).toEqual([]);
     });
   });
@@ -398,8 +355,8 @@ test("version 2 lost response survives reload and lookup or retry retains the or
 }, testInfo) => {
   for (const recovery of ["lookup", "retry"] as const) {
     await test.step(recovery, async () => {
-      await freshContext(browser, testInfo, async (page, context) => {
-        const errors = captureErrors(page);
+      await withFreshContext(browser, testInfo, async (page, context) => {
+        const errors = capturePageErrors(page);
         const backend = await api(context, { mode: "unknown" });
         await page.goto(`/finance/repayments?ledger=${ledger.id}`);
         const dialog = await draft(page);
@@ -428,7 +385,7 @@ test("version 2 lost response survives reload and lookup or retry retains the or
         expect(backend.posts).toHaveLength(recovery === "lookup" ? 1 : 2);
         if (recovery === "retry")
           expect(backend.posts[1]).toEqual(backend.posts[0]);
-        await axe(page);
+        await expectNoAxeViolations(page);
         expect(errors).toEqual([]);
       });
     });
@@ -439,7 +396,7 @@ test("stale credit preview retains choice and requires another reviewed confirma
   page,
   context,
 }) => {
-  const errors = captureErrors(page);
+  const errors = capturePageErrors(page);
   const backend = await api(context, { mode: "stale" });
   await page.goto(`/finance/repayments?ledger=${ledger.id}`);
   const dialog = await draft(page);
@@ -457,7 +414,7 @@ test("stale credit preview retains choice and requires another reviewed confirma
   await dialog.getByRole("button", { name: "Refresh preview" }).click();
   await expect(dialog).toContainText("22.00 CNY");
   expect(backend.posts).toHaveLength(1);
-  await axe(page);
+  await expectNoAxeViolations(page);
   await dialog.getByRole("button", { name: "Confirm repayment" }).click();
   await expect(
     page.getByRole("region", { name: "Confirmed Settlement" }),
@@ -475,7 +432,7 @@ test("creating another Advance leaves receipt-backed credit unapplied", async ({
   page,
   context,
 }) => {
-  const errors = captureErrors(page);
+  const errors = capturePageErrors(page);
   const backend = await api(context, { existingCredit: true });
   await page.goto(
     `/finance/repayments?ledger=${ledger.id}&participant_id=${person.id}`,
@@ -516,6 +473,6 @@ test("creating another Advance leaves receipt-backed credit unapplied", async ({
   await expect(
     page.getByRole("table", { name: "Participant positions by currency" }),
   ).toContainText("23.01 CNY");
-  await axe(page);
+  await expectNoAxeViolations(page);
   expect(errors).toEqual([]);
 });

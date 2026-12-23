@@ -14,6 +14,7 @@ import {
   financeTransactionPages,
   mockOverviewDetails,
 } from "./support/finance-fixtures.ts";
+import { mockFinanceLedgers } from "./support/route-mocks.ts";
 
 test.beforeEach(async ({ page }) => {
   await mockCurrentUser(page);
@@ -28,9 +29,7 @@ test("enables Other transaction actions at full contrast and preserves keyboard 
   const accountsReady = new Promise<void>((resolve) => {
     releaseAccounts = resolve;
   });
-  await page.route("**/api/finance/ledgers", async (route) => {
-    await route.fulfill({ json: financeLedgers });
-  });
+  await mockFinanceLedgers(page);
   await page.route("**/api/finance/ledgers/*/accounts", async (route) => {
     await accountsReady;
     await route.fulfill({ json: financeAccounts });
@@ -94,9 +93,7 @@ test.describe("Finance Overview civil dates in Pacific/Apia", () => {
   }) => {
     const errors = collectBrowserErrors(page);
     await mockOverviewDetails(page);
-    await page.route("**/api/finance/ledgers", async (route) => {
-      await route.fulfill({ json: financeLedgers });
-    });
+    await mockFinanceLedgers(page);
     await page.route(
       "**/api/finance/ledgers/*/overview?month=*",
       async (route) => {

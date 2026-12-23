@@ -1,10 +1,8 @@
 /// <reference lib="dom" />
-import { AxeBuilder } from "@axe-core/playwright";
 import {
   chromium,
   expect,
   test,
-  type Browser,
   type BrowserContext,
   type Page,
 } from "@playwright/test";
@@ -16,8 +14,10 @@ import {
   createdCategoryReceipt,
   submissionTestUser,
 } from "../src/test/submission-fixtures.ts";
+import { analyzeAccessibility } from "./support/axe.ts";
+import { capturePageErrors } from "./support/page-errors.ts";
+import { withIsolatedPage } from "./support/isolated-page.ts";
 
-const baseURL = "http://127.0.0.1:4173";
 const ledger = { id: "11111111-1111-4111-8111-111111111111", name: "Personal" };
 const secondLedger = {
   id: "66666666-6666-4666-8666-666666666666",
@@ -52,28 +52,6 @@ const entries: Entry[] = [
     receipt: createdCategoryReceipt,
   },
 ];
-
-function captureErrors(page: Page) {
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
-  });
-  return errors;
-}
-
-async function withIsolatedPage(
-  browser: Browser,
-  run: (page: Page, context: BrowserContext) => Promise<void>,
-) {
-  const context = await browser.newContext({ baseURL });
-  try {
-    const page = await context.newPage();
-    await run(page, context);
-  } finally {
-    await context.close();
-  }
-}
 
 async function installApi(context: BrowserContext, entry: Entry) {
   const posts: {
@@ -224,7 +202,7 @@ test("Account and Category recover real IndexedDB after reload and Ledger naviga
   for (const entry of entries) {
     await test.step(`${entry.label} recovery`, async () => {
       await withIsolatedPage(browser, async (page, context) => {
-        const errors = captureErrors(page);
+        const errors = capturePageErrors(page);
         const api = await installApi(context, entry);
         await page.addInitScript(() => {
           const committed = new Set<string>();
@@ -298,19 +276,7 @@ test("Account and Category recover real IndexedDB after reload and Ledger naviga
               .evaluate((element) => getComputedStyle(element).opacity),
           )
           .toBe("1");
-        expect(
-          (
-            await new AxeBuilder({ page })
-              .withTags([
-                "wcag2a",
-                "wcag2aa",
-                "wcag21a",
-                "wcag21aa",
-                "wcag22aa",
-              ])
-              .analyze()
-          ).violations,
-        ).toEqual([]);
+        expect((await analyzeAccessibility(page)).violations).toEqual([]);
         api.allowRetry();
         await recovery
           .getByRole("button", { name: "Retry original submission" })
@@ -356,7 +322,7 @@ test("Account and Category preparation abort and concurrent tabs preserve submis
   for (const entry of entries) {
     await test.step(`${entry.label} preparation transaction abort`, async () => {
       await withIsolatedPage(browser, async (page, context) => {
-        const errors = captureErrors(page);
+        const errors = capturePageErrors(page);
         const api = await installApi(context, entry);
         await page.addInitScript(() => {
           const add = IDBObjectStore.prototype.add;
@@ -398,12 +364,12 @@ test("Account and Category preparation abort and concurrent tabs preserve submis
 
     await test.step(`${entry.label} concurrent tabs delayed response`, async () => {
       await withIsolatedPage(browser, async (page, context) => {
-        const errors = captureErrors(page);
+        const errors = capturePageErrors(page);
         const api = await installApi(context, entry);
         const dialog = await create(page, entry);
         await dialog.getByRole("button", { name: "Cancel" }).click();
         const second = await context.newPage();
-        const secondErrors = captureErrors(second);
+        const secondErrors = capturePageErrors(second);
         await second.goto(`/finance/${entry.slug}?ledger=${secondLedger.id}`);
         await expect(
           second.getByRole("button", { name: "Retry original submission" }),
@@ -455,7 +421,7 @@ test("Account recovers across persistent Chromium profile restart without automa
   try {
     const originalApi = await installApi(context, accountEntry);
     const page = await context.newPage();
-    const errors = captureErrors(page);
+    const errors = capturePageErrors(page);
     await create(page, accountEntry);
     const original = originalApi.posts[0];
     await context.close();
@@ -465,7 +431,7 @@ test("Account recovers across persistent Chromium profile restart without automa
     const resumed = await installApi(context, accountEntry);
     resumed.allowRetry();
     const reopened = await context.newPage();
-    const reopenedErrors = captureErrors(reopened);
+    const reopenedErrors = capturePageErrors(reopened);
     await reopened.goto(
       `http://127.0.0.1:4173/finance/accounts?ledger=${secondLedger.id}`,
     );

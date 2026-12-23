@@ -10,8 +10,6 @@ import {
 import { mockCurrentUser } from "./support/console-fixtures.ts";
 import {
   financeAccounts,
-  financeCategories,
-  financeCurrencies,
   financeLedgers,
   financeTransactionPages,
   longReferenceTransactionPage,
@@ -20,6 +18,12 @@ import {
   longTransactionCategory,
   longTransactionCategoryName,
 } from "./support/finance-fixtures.ts";
+import {
+  mockFinanceAccounts,
+  mockFinanceCategories,
+  mockFinanceCurrencies,
+  mockFinanceLedgers,
+} from "./support/route-mocks.ts";
 
 test.beforeEach(async ({ page }) => {
   await mockCurrentUser(page);
@@ -30,12 +34,8 @@ test("renders accessible responsive Finance Transactions with opaque pagination"
 }, testInfo) => {
   const errors = collectBrowserErrors(page);
   await page.setViewportSize({ height: 900, width: 1024 });
-  await page.route("**/api/finance/ledgers", async (route) => {
-    await route.fulfill({ json: financeLedgers });
-  });
-  await page.route("**/api/finance/ledgers/*/accounts", async (route) => {
-    await route.fulfill({ json: financeAccounts });
-  });
+  await mockFinanceLedgers(page);
+  await mockFinanceAccounts(page);
   await page.route(
     "**/api/finance/ledgers/*/accounts/*/balance-adjustment-context**",
     async (route) => {
@@ -56,12 +56,8 @@ test("renders accessible responsive Finance Transactions with opaque pagination"
       });
     },
   );
-  await page.route("**/api/finance/ledgers/*/categories", async (route) => {
-    await route.fulfill({ json: financeCategories });
-  });
-  await page.route("**/api/finance/currencies", async (route) => {
-    await route.fulfill({ json: financeCurrencies });
-  });
+  await mockFinanceCategories(page);
+  await mockFinanceCurrencies(page);
   await page.route("**/api/finance/ledgers/*/transactions**", async (route) => {
     const cursor = new URL(route.request().url()).searchParams.get("cursor");
     await route.fulfill({
@@ -243,18 +239,10 @@ test("fits Transaction history and long references at desktop widths without hor
 
   await test.step("Transaction history", async () => {
     await page.setViewportSize({ height: 1024, width: 1024 });
-    await page.route("**/api/finance/ledgers", (route) =>
-      route.fulfill({ json: financeLedgers }),
-    );
-    await page.route("**/api/finance/currencies", (route) =>
-      route.fulfill({ json: financeCurrencies }),
-    );
-    await page.route("**/api/finance/ledgers/*/accounts", (route) =>
-      route.fulfill({ json: financeAccounts }),
-    );
-    await page.route("**/api/finance/ledgers/*/categories", (route) =>
-      route.fulfill({ json: financeCategories }),
-    );
+    await mockFinanceLedgers(page);
+    await mockFinanceCurrencies(page);
+    await mockFinanceAccounts(page);
+    await mockFinanceCategories(page);
     await page.route("**/api/finance/ledgers/*/transactions?*", (route) =>
       route.fulfill({
         json: {
@@ -499,18 +487,10 @@ test("shows accessible Transaction detail and delete confirmation from narrow to
   const expense = financeTransactionPages[0]!.items[1]!;
 
   await test.step("Desktop detail", async () => {
-    await page.route("**/api/finance/ledgers", async (route) => {
-      await route.fulfill({ json: financeLedgers });
-    });
-    await page.route("**/api/finance/ledgers/*/accounts", async (route) => {
-      await route.fulfill({ json: financeAccounts });
-    });
-    await page.route("**/api/finance/ledgers/*/categories", async (route) => {
-      await route.fulfill({ json: financeCategories });
-    });
-    await page.route("**/api/finance/currencies", async (route) => {
-      await route.fulfill({ json: financeCurrencies });
-    });
+    await mockFinanceLedgers(page);
+    await mockFinanceAccounts(page);
+    await mockFinanceCategories(page);
+    await mockFinanceCurrencies(page);
     await page.route(
       "**/api/finance/ledgers/*/transactions**",
       async (route) => {

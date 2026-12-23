@@ -1,10 +1,8 @@
 /// <reference lib="dom" />
-import { AxeBuilder } from "@axe-core/playwright";
 import {
   chromium,
   expect,
   test,
-  type Browser,
   type BrowserContext,
   type Page,
 } from "@playwright/test";
@@ -16,8 +14,10 @@ import {
   createdLedgerReceipt,
   submissionTestUser,
 } from "../src/test/submission-fixtures.ts";
+import { analyzeAccessibility } from "./support/axe.ts";
+import { capturePageErrors } from "./support/page-errors.ts";
+import { withIsolatedPage } from "./support/isolated-page.ts";
 
-const baseURL = "http://127.0.0.1:4173";
 const existing = {
   id: "11111111-1111-4111-8111-111111111111",
   name: "Existing",
@@ -32,28 +32,6 @@ type RequestEvidence = {
   owner: string;
   body: unknown;
 };
-
-function captureErrors(page: Page) {
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
-  });
-  return errors;
-}
-
-async function withIsolatedPage(
-  browser: Browser,
-  run: (page: Page, context: BrowserContext) => Promise<void>,
-) {
-  const context = await browser.newContext({ baseURL });
-  try {
-    const page = await context.newPage();
-    await run(page, context);
-  } finally {
-    await context.close();
-  }
-}
 
 async function installApi(context: BrowserContext, additional: boolean) {
   const posts: RequestEvidence[] = [];
@@ -223,7 +201,7 @@ test("recovers first and additional Ledger after reload with keyboard retry, axe
       additional ? "additional Ledger" : "first Ledger",
       async () => {
         await withIsolatedPage(browser, async (page, context) => {
-          const errors = captureErrors(page);
+          const errors = capturePageErrors(page);
           const api = await installApi(context, additional);
           await page.addInitScript(() => {
             const committedKeys = new Set<string>();
@@ -287,17 +265,7 @@ test("recovers first and additional Ledger after reload with keyboard retry, axe
                 .evaluate((element) => getComputedStyle(element).opacity),
             )
             .toBe("1");
-          const violations = (
-            await new AxeBuilder({ page })
-              .withTags([
-                "wcag2a",
-                "wcag2aa",
-                "wcag21a",
-                "wcag21aa",
-                "wcag22aa",
-              ])
-              .analyze()
-          ).violations;
+          const { violations } = await analyzeAccessibility(page);
           expect(violations).toEqual([]);
           api.allowRetry();
           const retry = recovery.getByRole("button", {
@@ -354,7 +322,7 @@ test("recovers an unresolved Ledger across a persistent Chromium profile restart
   try {
     const api = await installApi(context, false);
     const page = await context.newPage();
-    const errors = captureErrors(page);
+    const errors = capturePageErrors(page);
     await beginCreate(page, false);
     const original = api.posts[0]!;
     await context.close();
@@ -364,7 +332,7 @@ test("recovers an unresolved Ledger across a persistent Chromium profile restart
     const resumed = await installApi(context, false);
     resumed.allowRetry();
     const reopened = await context.newPage();
-    const reopenedErrors = captureErrors(reopened);
+    const reopenedErrors = capturePageErrors(reopened);
     await reopened.goto("http://127.0.0.1:4173/finance/accounts");
     await expect(
       reopened.getByRole("region", { name: "Finance submission recovery" }),
@@ -389,7 +357,7 @@ test("durable preparation failures: IndexedDB abort, page termination and incomp
 }) => {
   await test.step("IndexedDB preparation abort", async () => {
     await withIsolatedPage(browser, async (page, context) => {
-      const errors = captureErrors(page);
+      const errors = capturePageErrors(page);
       const api = await installApi(context, false);
       await page.addInitScript(() => {
         const add = IDBObjectStore.prototype.add;
@@ -425,7 +393,7 @@ test("durable preparation failures: IndexedDB abort, page termination and incomp
 
   await test.step("page termination before transport dispatch", async () => {
     await withIsolatedPage(browser, async (page, context) => {
-      const errors = captureErrors(page);
+      const errors = capturePageErrors(page);
       const api = await installApi(context, false);
       await page.addInitScript(() => {
         const fetchOriginal = window.fetch;
@@ -460,7 +428,7 @@ test("durable preparation failures: IndexedDB abort, page termination and incomp
       expect(api.posts).toHaveLength(0);
       await page.close();
       const resumed = await context.newPage();
-      const resumedErrors = captureErrors(resumed);
+      const resumedErrors = capturePageErrors(resumed);
       await resumed.goto("/finance/accounts");
       await expect(
         resumed.getByRole("region", { name: "Finance submission recovery" }),
@@ -485,7 +453,7 @@ test("durable preparation failures: IndexedDB abort, page termination and incomp
 
   await test.step("incompatible stored command", async () => {
     await withIsolatedPage(browser, async (page, context) => {
-      const errors = captureErrors(page);
+      const errors = capturePageErrors(page);
       const api = await installApi(context, false);
       await beginCreate(page, false);
       await page.evaluate(async () => {
@@ -532,11 +500,11 @@ test("an acknowledged submission stays removed when a stale tab receives a delay
   page,
   context,
 }) => {
-  const errors = captureErrors(page);
+  const errors = capturePageErrors(page);
   const api = await installApi(context, true);
   await beginCreate(page, true);
   const second = await context.newPage();
-  const otherErrors = captureErrors(second);
+  const otherErrors = capturePageErrors(second);
   await second.goto("/finance/accounts");
   await expect(
     second.getByRole("region", { name: "Finance submission recovery" }),

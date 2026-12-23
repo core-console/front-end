@@ -1,12 +1,5 @@
 /// <reference lib="dom" />
-import { AxeBuilder } from "@axe-core/playwright";
-import {
-  test,
-  expect,
-  type Browser,
-  type Page,
-  type BrowserContext,
-} from "@playwright/test";
+import { test, expect, type Page, type BrowserContext } from "@playwright/test";
 import { CreateFinanceSettlementBody } from "../src/api/generated/schemas/index.ts";
 import {
   advanceLedger as ledger,
@@ -25,38 +18,10 @@ import {
   settlementHistoryRow,
 } from "../src/test/settlement-fixtures.ts";
 import { submissionTestUser } from "../src/test/submission-fixtures.ts";
+import { expectNoAxeViolations } from "./support/axe.ts";
+import { capturePageErrors } from "./support/page-errors.ts";
+import { createFreshPage } from "./support/isolated-page.ts";
 
-function captureErrors(page: Page) {
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
-  });
-  return errors;
-}
-async function freshPage(browser: Browser) {
-  const baseURL = test.info().project.use.baseURL;
-  if (!baseURL) throw new Error("Expected configured baseURL");
-  const context = await browser.newContext({ baseURL });
-  const page = await context.newPage();
-  return { context, page };
-}
-async function axe(page: Page) {
-  await page.locator("body").evaluate(async (body) => {
-    await Promise.all(
-      body
-        .getAnimations({ subtree: true })
-        .map((animation) => animation.finished.catch(() => undefined)),
-    );
-  });
-  expect(
-    (
-      await new AxeBuilder({ page })
-        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-        .analyze()
-    ).violations,
-  ).toEqual([]);
-}
 async function api(
   context: BrowserContext,
   mode: "created" | "stale" | "unknown" = "created",
@@ -239,13 +204,13 @@ test("keyboard preview, discard, pending guard and Income result at 1024px", asy
   page,
   context,
 }) => {
-  const errors = captureErrors(page);
+  const errors = capturePageErrors(page);
   const backend = await api(context);
   await page.setViewportSize({ width: 1024, height: 1000 });
   await page.goto(`/finance/repayments?ledger=${ledger.id}`);
   let dialog = await draft(page);
   await expect(dialog).toContainText("No Participant credit is created");
-  await axe(page);
+  await expectNoAxeViolations(page);
   await page.keyboard.press("Escape");
   await expect(
     page.getByRole("button", { name: "Record repayment", exact: true }),
@@ -269,7 +234,7 @@ test("keyboard preview, discard, pending guard and Income result at 1024px", asy
   await expect(
     page.getByRole("heading", { name: "Repayments", exact: true }),
   ).toBeFocused();
-  await axe(page);
+  await expectNoAxeViolations(page);
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
@@ -283,9 +248,9 @@ test("stale regeneration, lost-response retry and terminal lookup preserve expli
 }) => {
   test.setTimeout(60_000);
   await test.step("stale regeneration failure preserves explicit Income until the user adjusts and reconfirms", async () => {
-    const { context, page } = await freshPage(browser);
+    const { context, page } = await createFreshPage(browser);
     try {
-      const errors = captureErrors(page);
+      const errors = capturePageErrors(page);
       const backend = await api(context, "stale");
       await page.goto(`/finance/repayments?ledger=${ledger.id}`);
       const dialog = await draft(page);
@@ -311,7 +276,7 @@ test("stale regeneration, lost-response retry and terminal lookup preserve expli
         dialog.getByRole("button", { name: "Confirm repayment" }),
       ).toHaveCount(0);
       expect(backend.posts).toHaveLength(1);
-      await axe(page);
+      await expectNoAxeViolations(page);
       await dialog.getByLabel("Accepted Income amount").fill("22");
       await dialog.getByRole("button", { name: "Preview repayment" }).click();
       await expect(
@@ -338,9 +303,9 @@ test("stale regeneration, lost-response retry and terminal lookup preserve expli
   });
   for (const recovery of ["retry", "lookup"] as const) {
     await test.step(`uncertain Income survives reload and ${recovery} retains the complete original command`, async () => {
-      const { context, page } = await freshPage(browser);
+      const { context, page } = await createFreshPage(browser);
       try {
-        const errors = captureErrors(page);
+        const errors = capturePageErrors(page);
         const backend = await api(context, "unknown");
         await page.goto(`/finance/repayments?ledger=${ledger.id}`);
         const dialog = await draft(page);
@@ -356,7 +321,7 @@ test("stale regeneration, lost-response retry and terminal lookup preserve expli
           page.getByRole("button", { name: "Record repayment", exact: true }),
         ).toBeDisabled();
         expect(backend.posts).toHaveLength(1);
-        await axe(page);
+        await expectNoAxeViolations(page);
         if (recovery === "lookup") {
           backend.resolveLookup();
           await retained.getByRole("button", { name: "Check outcome" }).click();
@@ -374,7 +339,7 @@ test("stale regeneration, lost-response retry and terminal lookup preserve expli
         await expect(
           page.getByRole("region", { name: "Confirmed Settlement" }),
         ).toContainText("Accepted surplus Income");
-        await axe(page);
+        await expectNoAxeViolations(page);
         expect(errors).toEqual([]);
       } finally {
         await context.close();
