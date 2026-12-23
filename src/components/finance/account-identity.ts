@@ -34,6 +34,19 @@ export function accountIdentityLabel(
     : `${account.name} (Account ID ${account.id})`;
 }
 
+function makeAccountIdentity(
+  account: NamedAccount,
+  ambiguous: boolean,
+  language?: typeof locale,
+): AccountIdentity {
+  return {
+    ambiguous,
+    id: account.id,
+    label: accountIdentityLabel(account, ambiguous, language),
+    shortId: shortAccountId(account.id),
+  };
+}
+
 export function accountIdentityFor(
   accounts: ReadonlyArray<NamedAccount>,
   account: NamedAccount,
@@ -43,12 +56,7 @@ export function accountIdentityFor(
     (candidate) =>
       candidate.id !== account.id && candidate.name === account.name,
   );
-  return {
-    ambiguous,
-    id: account.id,
-    label: accountIdentityLabel(account, ambiguous, language),
-    shortId: shortAccountId(account.id),
-  };
+  return makeAccountIdentity(account, ambiguous, language);
 }
 
 export function buildAccountIdentities(
@@ -61,13 +69,14 @@ export function buildAccountIdentities(
   }
   const identities = new Map<string, AccountIdentity>();
   for (const account of accounts) {
-    const ambiguous = (nameCounts.get(account.name) ?? 0) > 1;
-    identities.set(account.id, {
-      ambiguous,
-      id: account.id,
-      label: accountIdentityLabel(account, ambiguous, language),
-      shortId: shortAccountId(account.id),
-    });
+    identities.set(
+      account.id,
+      makeAccountIdentity(
+        account,
+        (nameCounts.get(account.name) ?? 0) > 1,
+        language,
+      ),
+    );
   }
   return identities;
 }

@@ -8,6 +8,7 @@ import {
 import { waitForAnimations } from "./support/axe.ts";
 import {
   collectBrowserErrors,
+  expectLanguage,
   expectNoAccessibilityViolations,
   expectNoBrowserErrors,
 } from "./support/browser-assertions.ts";
@@ -17,6 +18,7 @@ import {
   mockFinanceCategories,
   mockFinanceCurrencies,
   mockFinanceLedgers,
+  mockJsonRoute,
 } from "./support/route-mocks.ts";
 
 const ledger = financeLedgers[0]!;
@@ -151,16 +153,10 @@ test.beforeEach(async ({ page }) => {
   await mockCurrentUser(page);
 });
 
-const mockAccounts = async (page: Page, accounts: unknown) => {
-  await page.route("**/api/finance/ledgers/*/accounts", async (route) => {
-    await route.fulfill({ json: accounts });
-  });
-};
-
 const openAccounts = async (page: Page, accounts: unknown) => {
   await mockFinanceLedgers(page);
   await mockFinanceCurrencies(page);
-  await mockAccounts(page, accounts);
+  await mockJsonRoute(page, "**/api/finance/ledgers/*/accounts", accounts);
   await page.goto(`/finance/accounts?ledger=${ledger.id}`);
 };
 
@@ -386,25 +382,15 @@ test("keeps tail-different Account names, single-unit Money, localization, and a
       expect(overflow.wrapperOverflow, "card overflow").toEqual([]);
 
       // Localized surface with correct language boundaries and dates.
-      expect(
-        await accounts.evaluate(
-          (region) =>
-            region.querySelector('[lang="zh-CN"]')?.getAttribute("lang") ??
-            null,
-        ),
-      ).toBe("zh-CN");
-      expect(
-        await page
-          .locator("#finance-title")
-          .evaluate((heading) =>
-            heading.closest("[lang]")?.getAttribute("lang"),
-          ),
-      ).toBe("en");
-      await expect(
-        accounts
-          .getByRole("heading", { name: "启用的 Account" })
-          .locator('span[lang="en"]'),
-      ).toHaveText("Account");
+      const activeHeading = accounts.getByRole("heading", {
+        name: "启用的 Account",
+      });
+      await expectLanguage(activeHeading, "zh-CN");
+      await expectLanguage(page.locator("#finance-title"), "en");
+      await expectLanguage(
+        activeHeading.getByText("Account", { exact: true }),
+        "en",
+      );
       for (const label of ["当前余额", "期初余额", "跟踪起始日期"]) {
         await expect(
           accounts.getByText(label).filter({ visible: true }).first(),
@@ -559,7 +545,7 @@ test("identifies duplicate Account names with stable Account ID and keeps long o
     await actions.click();
     const menu = page.getByRole("menu");
     await expect(menu).toBeVisible();
-    await expect(menu).toHaveAttribute("lang", "zh-CN");
+    await expectLanguage(menu, "zh-CN");
     await expect(menu).toContainText("Shared reserve");
     await expect(menu).toContainText(`Account ID ${duplicates[1]!.id}`);
     await expect(
@@ -584,7 +570,11 @@ test("identifies duplicate Account names with stable Account ID and keeps long o
   });
 
   await test.step("row order changes do not change Account identity", async () => {
-    await mockAccounts(page, [...dataset].reverse());
+    await mockJsonRoute(
+      page,
+      "**/api/finance/ledgers/*/accounts",
+      [...dataset].reverse(),
+    );
     await page.reload();
     await expect(
       accounts.getByRole("article", { name: firstLabel }),
@@ -714,7 +704,7 @@ test("opens Account history with the exact account_id filter, focus target, and 
   await mockFinanceLedgers(page);
   await mockFinanceCurrencies(page);
   await mockFinanceCategories(page);
-  await mockAccounts(page, mixedAccounts);
+  await mockJsonRoute(page, "**/api/finance/ledgers/*/accounts", mixedAccounts);
   await page.route("**/api/finance/ledgers/*/transactions?*", async (route) => {
     const url = new URL(route.request().url());
     listRequests.push(url.search);

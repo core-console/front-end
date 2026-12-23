@@ -64,7 +64,9 @@ describe("Account identity", () => {
     });
     expect(reversed.get(firstShared.id)).toEqual(forward.get(firstShared.id));
     expect(reversed.get(secondShared.id)).toEqual(forward.get(secondShared.id));
-    expect(JSON.stringify(forward)).not.toMatch(/of 2|第 \d+ 个/);
+    for (const identity of [...forward.values(), ...reversed.values()]) {
+      expect(identity.label).not.toMatch(/of 2|第 \d+ 个/);
+    }
   });
 
   it("keeps English labels for non-zh callers and exposes plain workflow labels", () => {

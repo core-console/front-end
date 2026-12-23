@@ -30,6 +30,7 @@ import { getAccountProblemFeedback } from "@/components/finance/account-problem"
 import { AccountSemanticsDialog } from "@/components/finance/account-semantics-dialog";
 import { buildFinanceSearch } from "@/components/finance/finance-route-state";
 import { formatFinanceMoney } from "@/components/finance/finance-money";
+import { formatOverviewDateWithoutWeekday } from "@/components/finance/overview-date";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -89,16 +90,20 @@ function accountMutationIdentity(value: unknown) {
   return { accountId: value.accountId, ledgerId: value.ledgerId };
 }
 
-function formatFinanceDate(value: string) {
-  const [year, month, day] = value.split("-").map(Number);
-  const date = new Date(0);
-  date.setUTCFullYear(year!, month! - 1, day!);
-  return new Intl.DateTimeFormat(locale, {
-    day: "numeric",
-    month: "short",
-    timeZone: "UTC",
-    year: "numeric",
-  }).format(date);
+type AccountsFeedbackKind = keyof typeof accountsCopy.feedback;
+
+function accountFeedbackNode(
+  accounts: ReadonlyArray<Account>,
+  kind: AccountsFeedbackKind,
+  account: Account,
+) {
+  const identity = accountIdentityFor(accounts, account, locale);
+  return localizeTerms(
+    accountsCopy.feedback[kind](
+      account.name,
+      identity.ambiguous ? account.id : undefined,
+    ),
+  );
 }
 
 function AccountRow({
@@ -143,7 +148,7 @@ function AccountRow({
       label: detailsCopy.trackingStart,
       value: (
         <time dateTime={account.trackingStartDate}>
-          {formatFinanceDate(account.trackingStartDate)}
+          {formatOverviewDateWithoutWeekday(account.trackingStartDate, locale)}
         </time>
       ),
     },
@@ -163,7 +168,6 @@ function AccountRow({
       aria-busy={mutationPending}
       aria-label={identity.label}
       className="grid gap-x-4 gap-y-3 border-b border-border px-4 py-3 last:border-b-0 @4xl/accounts:col-span-full @4xl/accounts:grid-cols-subgrid @4xl/accounts:items-center @4xl/accounts:px-0"
-      data-account-id={account.id}
     >
       <div className="flex min-w-0 flex-col gap-0.5">
         <h4
@@ -179,7 +183,6 @@ function AccountRow({
         {identity.ambiguous ? (
           <p
             className="text-xs [overflow-wrap:anywhere] text-muted-foreground"
-            data-account-short-id={identity.shortId}
             title={fullIdentityTitle}
           >
             {localizeTerms(accountsCopy.identityId(identity.shortId))}
@@ -425,7 +428,7 @@ export function AccountsDestination({
     useState<AccountWorkflowTarget | null>(null);
   const [archiveTarget, setArchiveTarget] =
     useState<AccountWorkflowTarget | null>(null);
-  const [feedback, setFeedback] = useState("");
+  const [feedback, setFeedback] = useState<ReactNode>("");
   const [actionError, setActionError] = useState("");
   const [focusAccountActionId, setFocusAccountActionId] = useState("");
   const dialogInvoker = useRef<HTMLButtonElement | null>(null);
@@ -494,13 +497,10 @@ export function AccountsDestination({
       },
       onSuccess: (response) => {
         const archived = AccountResponse.parse(response.data);
-        const label = accountIdentityFor(
-          accountsQuery.data ?? [],
-          archived,
-          locale,
-        ).label;
         reconcileAccountList(queryClient, ledgerId, archived);
-        setFeedback(localizeTermsText(accountsCopy.feedback.archived(label)));
+        setFeedback(
+          accountFeedbackNode(accountsQuery.data ?? [], "archived", archived),
+        );
         setActionError("");
         setArchiveTarget(null);
         void queryClient.invalidateQueries({
@@ -531,13 +531,10 @@ export function AccountsDestination({
       },
       onSuccess: (response) => {
         const active = AccountResponse.parse(response.data);
-        const label = accountIdentityFor(
-          accountsQuery.data ?? [],
-          active,
-          locale,
-        ).label;
         reconcileAccountList(queryClient, ledgerId, active);
-        setFeedback(localizeTermsText(accountsCopy.feedback.unarchived(label)));
+        setFeedback(
+          accountFeedbackNode(accountsQuery.data ?? [], "unarchived", active),
+        );
         setActionError("");
         void queryClient.invalidateQueries({
           queryKey: getListFinanceAccountsQueryKey(ledgerId),
@@ -622,17 +619,10 @@ export function AccountsDestination({
   }
 
   const identities = buildAccountIdentities(accountsQuery.data, locale);
-  const accountLabelFor = (account: Account) =>
-    accountIdentityFor(
-      [
-        ...accountsQuery.data.filter(
-          (candidate) => candidate.id !== account.id,
-        ),
-        account,
-      ],
-      account,
-      locale,
-    ).label;
+  // Deferred English dialogs keep the English identity label until UI-03B
+  // localizes them, so their copy never mixes zh-CN punctuation.
+  const dialogLabelFor = (account: Account) =>
+    accountIdentityFor(accountsQuery.data, account).label;
 
   return (
     <div
@@ -710,7 +700,7 @@ export function AccountsDestination({
                 archiveMutation.reset();
                 setArchiveTarget({
                   account,
-                  label: accountLabelFor(account),
+                  label: dialogLabelFor(account),
                 });
               }}
               onCorrect={(account, invoker) => {
@@ -719,7 +709,7 @@ export function AccountsDestination({
                 setFeedback("");
                 setSemanticTarget({
                   account,
-                  label: accountLabelFor(account),
+                  label: dialogLabelFor(account),
                 });
               }}
               onEdit={(account, invoker) => {
@@ -770,9 +760,7 @@ export function AccountsDestination({
           }}
           onSaved={(account) =>
             setFeedback(
-              localizeTermsText(
-                accountsCopy.feedback.created(accountLabelFor(account)),
-              ),
+              accountFeedbackNode(accountsQuery.data, "created", account),
             )
           }
           open={createOpen}
@@ -788,9 +776,7 @@ export function AccountsDestination({
           }}
           onSaved={(account) =>
             setFeedback(
-              localizeTermsText(
-                accountsCopy.feedback.updated(accountLabelFor(account)),
-              ),
+              accountFeedbackNode(accountsQuery.data, "updated", account),
             )
           }
           open
@@ -807,9 +793,7 @@ export function AccountsDestination({
           }}
           onSaved={(account) =>
             setFeedback(
-              localizeTermsText(
-                accountsCopy.feedback.corrected(accountLabelFor(account)),
-              ),
+              accountFeedbackNode(accountsQuery.data, "corrected", account),
             )
           }
           onUnavailable={setActionError}

@@ -61,9 +61,27 @@ describe("Accounts messages", () => {
     expect(
       localizeTermsText(messages.finance.accounts.actions.archiveFor("Shared")),
     ).toBe("归档 Account：Shared");
-    expect(
-      localizeTermsText(messages.finance.accounts.feedback.archived("Shared")),
-    ).toBe("已归档 Shared。");
+    const id = "20000000-0000-4000-8000-000000000001";
+    for (const [kind, prefix] of [
+      ["archived", "已归档"],
+      ["unarchived", "已取消归档"],
+      ["created", "已创建"],
+      ["updated", "已更新"],
+      ["corrected", "已更正"],
+    ] as const) {
+      expect(
+        renderToStaticMarkup(
+          <>
+            {localizeTerms(
+              messages.finance.accounts.feedback[kind]("Shared", id),
+            )}
+          </>,
+        ),
+      ).toBe(`${prefix} Shared（<span lang="en">Account</span> ID ${id}）。`);
+      expect(
+        localizeTermsText(messages.finance.accounts.feedback[kind]("Shared")),
+      ).toBe(`${prefix} Shared。`);
+    }
   });
 });
 

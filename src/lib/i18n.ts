@@ -82,6 +82,19 @@ export function localizeTermsText(message: LocalizedMessage): string {
   );
 }
 
+function accountFeedbackMessage(
+  prefix: string,
+  name: string,
+  id?: string,
+): LocalizedMessage {
+  return id
+    ? localizedValue(`${prefix} {{name}}（{account} ID {{id}}）。`, {
+        id,
+        name,
+      })
+    : localizedValue(`${prefix} {{name}}。`, { name });
+}
+
 // The first locale is a typed catalog; no provider or locale state is needed.
 export const messages = {
   app: {
@@ -919,16 +932,16 @@ export const messages = {
           localizedValue("取消归档 {account}：{{label}}", { label }),
       },
       feedback: {
-        archived: (label: string): LocalizedMessage =>
-          localizedValue("已归档 {{label}}。", { label }),
-        unarchived: (label: string): LocalizedMessage =>
-          localizedValue("已取消归档 {{label}}。", { label }),
-        created: (label: string): LocalizedMessage =>
-          localizedValue("已创建 {{label}}。", { label }),
-        updated: (label: string): LocalizedMessage =>
-          localizedValue("已更新 {{label}}。", { label }),
-        corrected: (label: string): LocalizedMessage =>
-          localizedValue("已更正 {{label}}。", { label }),
+        archived: (name: string, id?: string): LocalizedMessage =>
+          accountFeedbackMessage("已归档", name, id),
+        unarchived: (name: string, id?: string): LocalizedMessage =>
+          accountFeedbackMessage("已取消归档", name, id),
+        created: (name: string, id?: string): LocalizedMessage =>
+          accountFeedbackMessage("已创建", name, id),
+        updated: (name: string, id?: string): LocalizedMessage =>
+          accountFeedbackMessage("已更新", name, id),
+        corrected: (name: string, id?: string): LocalizedMessage =>
+          accountFeedbackMessage("已更正", name, id),
       },
     },
     quickEntry: {
