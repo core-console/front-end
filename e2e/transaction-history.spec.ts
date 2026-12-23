@@ -1252,6 +1252,146 @@ test("contains initial failure and empty states without losing the filter region
   expectOnlyDeliberateServiceFailures(errors, api.deliberateFailureUrls);
 });
 
+test("recovers a failed Account dependency through keyboard retry without losing filter work", async ({
+  page,
+}) => {
+  const errors = collectBrowserErrors(page);
+  const deliberateFailureUrls: string[] = [];
+  const requests: string[] = [];
+  let accountsFail = true;
+  let accountsGate: Promise<void> | null = null;
+  await page.route("**/api/**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    requests.push(`${request.method()} ${url.pathname}${url.search}`);
+    if (url.pathname === "/api/me") return route.fulfill({ json: user });
+    if (url.pathname === "/api/finance/ledgers")
+      return route.fulfill({ json: [ledger] });
+    if (url.pathname === "/api/finance/currencies")
+      return route.fulfill({ json: currencies });
+    if (url.pathname.endsWith("/accounts")) {
+      if (accountsFail) {
+        deliberateFailureUrls.push(request.url());
+        return route.fulfill({
+          status: 503,
+          json: {
+            code: "database_unavailable",
+            detail: "private database address",
+            status: 503,
+            title: "Service Unavailable",
+            type: "about:blank",
+          },
+        });
+      }
+      if (accountsGate) await accountsGate;
+      return route.fulfill({ json: accounts });
+    }
+    if (url.pathname.endsWith("/categories"))
+      return route.fulfill({ json: categories });
+    if (url.pathname.endsWith("/transactions") && request.method() === "GET")
+      return route.fulfill({ json: ordinaryPage });
+    throw new Error(
+      `Unexpected API request: ${request.method()} ${url.pathname}`,
+    );
+  });
+  const entry = `/finance/transactions?ledger=${ledger.id}&from=2026-12-01&to=2026-12-31&account_id=${cnyCash.id}&category_id=${food.id}`;
+  await page.goto(entry);
+  const transactions = page.getByRole("region", {
+    exact: true,
+    name: "Transactions",
+  });
+  const retry = page.getByRole("button", { name: /重试加载\s*Account/ });
+  await expect(retry).toBeEnabled({ timeout: 20_000 });
+  await expect(transactions.getByRole("alert")).not.toContainText(
+    "private database address",
+  );
+  await expect(
+    transactions.getByRole("row", { name: /Transaction ID/ }).first(),
+  ).toBeVisible();
+  const date = page.getByLabel("起始日期");
+  await date.fill("2026-12-03");
+  await accessible(page);
+  const before = requests.length;
+  accountsFail = false;
+  let releaseAccounts!: () => void;
+  accountsGate = new Promise<void>((resolve) => {
+    releaseAccounts = resolve;
+  });
+  await retry.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("正在重试加载Account…")).toBeVisible();
+  await expect(retry).toBeDisabled();
+  await expect(retry).toBeFocused();
+  await page.keyboard.press("Enter");
+  releaseAccounts();
+  await expect(page.getByText("Account数据已恢复。")).toBeVisible();
+  await expect(retry).toBeFocused();
+  await expect(date).toHaveValue("2026-12-03");
+  await expect(page).toHaveURL(entry);
+  expect(requests.slice(before)).toEqual([
+    `GET /api/finance/ledgers/${ledger.id}/accounts`,
+  ]);
+  expect(
+    requests.filter((request) => /^(POST|PUT|DELETE) /.test(request)),
+  ).toEqual([]);
+  await accessible(page);
+  expectOnlyDeliberateServiceFailures(errors, deliberateFailureUrls);
+});
+
+test("keeps the Transaction table and filters within 1024, 1280, and 1440 viewports", async ({
+  page,
+}) => {
+  const errors = collectBrowserErrors(page);
+  await installApi(page);
+  await page.goto(`/finance/transactions?ledger=${ledger.id}`);
+  const transactions = page.getByRole("region", {
+    exact: true,
+    name: "Transactions",
+  });
+  const table = transactions.getByRole("table", {
+    name: /Transaction 流水/,
+  });
+  const filters = transactions.getByRole("form", {
+    name: "筛选 Transaction",
+  });
+  const sidebar = page.getByRole("complementary", {
+    name: "Core Console 侧边栏",
+  });
+  await expect(table).toBeVisible();
+  await expect(filters).toBeVisible();
+  for (const width of [1024, 1280, 1440]) {
+    await page.setViewportSize({ height: 900, width });
+    for (const collapsed of [false, true]) {
+      if (collapsed) {
+        await page.getByRole("button", { name: "收起侧边栏" }).click();
+      }
+      await expect(sidebar).toHaveCSS("width", collapsed ? "56px" : "240px");
+      for (const surface of [table, filters]) {
+        expect(
+          await surface.evaluate(
+            (element) => element.scrollWidth <= element.clientWidth,
+          ),
+        ).toBe(true);
+        const bounds = await surface.boundingBox();
+        expect(bounds).not.toBeNull();
+        expect(bounds!.x).toBeGreaterThanOrEqual(-1);
+        expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width + 1);
+      }
+      expect(
+        await page.evaluate(
+          () =>
+            document.documentElement.scrollWidth <=
+            document.documentElement.clientWidth,
+        ),
+      ).toBe(true);
+      if (collapsed) {
+        await page.getByRole("button", { name: "展开侧边栏" }).click();
+      }
+    }
+  }
+  expectNoBrowserErrors(errors);
+});
+
 test("keyboard menu activation restores the invoking row control after edit and delete dismissal", async ({
   page,
 }, testInfo) => {
